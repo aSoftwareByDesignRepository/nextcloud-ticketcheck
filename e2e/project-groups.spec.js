@@ -13,6 +13,11 @@ const PROJECTS_URL = process.env.E2E_AGENT_PROJECTS_URL || `${BASE}/apps/ticketc
  * row appears → unlink via row menu → danger confirm → row gone. Net zero.
  */
 test.describe('Project detail — linked groups', () => {
+	// Viewport projects run on parallel workers against the SAME instance
+	// (first project, same 'team' search). Mutation journeys partition the
+	// picked group by testInfo.parallelIndex so concurrent runs never
+	// touch the same link row — a loser's DELETE would correctly 404
+	// group_not_found and its DOM row would never clear.
 	async function openFirstProject(page) {
 		await page.goto(PROJECTS_URL, { waitUntil: 'domcontentloaded' });
 		await skipIfLoginPage(page);
@@ -42,7 +47,7 @@ test.describe('Project detail — linked groups', () => {
 		).toBeGreaterThan(0);
 	});
 
-	test('link dialog: search, pick, link, then unlink restores state', async ({ page }) => {
+	test('link dialog: search, pick, link, then unlink restores state', async ({ page }, testInfo) => {
 		const detailLink = await openFirstProject(page);
 		if (!detailLink) return;
 
@@ -67,27 +72,28 @@ test.describe('Project detail — linked groups', () => {
 		const count = await options.count();
 		expect(count).toBeGreaterThan(0);
 
-		// Pick the first linkable (non-reserved) option → submit arms.
+		// Pick a linkable (non-reserved) option by worker offset → submit
+		// arms. Concurrent viewport projects choose different gids.
 		const reserved = new Set(['admin', 'helpdesk_customers', 'helpdesk_agents', 'helpdesk_admins']);
-		let picked = null;
+		const linkable = [];
 		for (let i = 0; i < count; i += 1) {
 			const label = await options.nth(i).locator('.tc-select-combobox__option-label').innerText();
 			if (!reserved.has(label.trim())) {
-				picked = options.nth(i);
-				break;
+				linkable.push(i);
 			}
 		}
-		if (!picked) {
+		if (!linkable.length) {
 			test.skip(true, 'no linkable (non-reserved) group found in search results');
 			return;
 		}
-		await picked.click();
+		await options.nth(linkable[testInfo.parallelIndex % linkable.length]).click();
 		await expect(page.locator('#link-group-submit')).toBeEnabled();
 
 		// Choose a role and submit — a row must appear without reload.
 		await page.locator('#link-group-role').selectOption('Support User');
 		await page.locator('#link-group-submit').click();
-		const row = page.locator('li.tc-project-group-row').first();
+		const gid = await page.locator('#link-group-id').inputValue();
+		const row = page.locator('li.tc-project-group-row[data-group-id="' + gid + '"]');
 		await expect(row).toBeVisible({ timeout: 10_000 });
 
 		// Unlink restores net-zero state: row menu → unlink → danger confirm.
@@ -103,7 +109,7 @@ test.describe('Project detail — linked groups', () => {
 		await expect(row).toHaveCount(0, { timeout: 10_000 });
 	});
 
-	test('link flow is keyboard-complete with a correct combobox a11y tree', async ({ page }) => {
+	test('link flow is keyboard-complete with a correct combobox a11y tree', async ({ page }, testInfo) => {
 		const detailLink = await openFirstProject(page);
 		if (!detailLink) return;
 
@@ -136,21 +142,22 @@ test.describe('Project detail — linked groups', () => {
 		const count = await options.count();
 		expect(count).toBeGreaterThan(0);
 
-		// Arrow down to the first linkable (non-reserved) option — the
-		// combobox must track it via aria-activedescendant + aria-selected.
+		// Arrow down to a linkable (non-reserved) option chosen by worker
+		// offset — the combobox must track it via aria-activedescendant +
+		// aria-selected.
 		const reserved = new Set(['admin', 'helpdesk_customers', 'helpdesk_agents', 'helpdesk_admins']);
-		let targetIndex = -1;
+		const linkable = [];
 		for (let i = 0; i < count; i += 1) {
 			const label = await options.nth(i).locator('.tc-select-combobox__option-label').innerText();
 			if (!reserved.has(label.trim())) {
-				targetIndex = i;
-				break;
+				linkable.push(i);
 			}
 		}
-		if (targetIndex < 0) {
+		if (!linkable.length) {
 			test.skip(true, 'no linkable (non-reserved) group found in search results');
 			return;
 		}
+		const targetIndex = linkable[testInfo.parallelIndex % linkable.length];
 		for (let i = 0; i <= targetIndex; i += 1) {
 			await page.keyboard.press('ArrowDown');
 		}
@@ -170,7 +177,8 @@ test.describe('Project detail — linked groups', () => {
 		await page.locator('#link-group-submit').focus();
 		await page.keyboard.press('Enter');
 
-		const row = page.locator('li.tc-project-group-row').first();
+		const gid = await page.locator('#link-group-id').inputValue();
+		const row = page.locator('li.tc-project-group-row[data-group-id="' + gid + '"]');
 		await expect(row).toBeVisible({ timeout: 10_000 });
 
 		// Unlink keyboard-only: menu → unlink item → danger confirm.

@@ -106,4 +106,34 @@ final class PermissionServiceEffectiveRoleTest extends TestCase
 		$none = $this->service(null, []);
 		$this->assertFalse($none->isProjectMember(7, 'u1'));
 	}
+
+	public function testLinkedMembershipFeedsStaffScope(): void
+	{
+		// US-002 AC-7: a group-linked user with no direct row must still
+		// satisfy the project-membership branch of the access gates —
+		// hasEnabledHelpdeskScope reaches hasProjectMembership via the
+		// resolver, not the legacy direct-only query.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('userHasAnyMembership')->with('u1')->willReturn(true);
+
+		$this->assertTrue($this->service($resolver, [])->hasEnabledHelpdeskScope('u1'));
+	}
+
+	public function testNoMembershipLeavesStaffScopeClosed(): void
+	{
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('userHasAnyMembership')->willReturn(false);
+
+		$this->assertFalse($this->service($resolver, [])->hasEnabledHelpdeskScope('u1'));
+	}
+
+	public function testLinkedAdminFeedsBulkDelete(): void
+	{
+		// A group-derived project Admin gets the bulk-delete affordance —
+		// canBulkDeleteTickets reads the effective map, not direct rows.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('userHasAdminMembership')->with('u1')->willReturn(true);
+
+		$this->assertTrue($this->service($resolver, [])->canBulkDeleteTickets());
+	}
 }

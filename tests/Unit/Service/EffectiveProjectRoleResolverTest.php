@@ -195,11 +195,19 @@ final class EffectiveProjectRoleResolverTest extends TestCase
 		$this->groupManager->method('isInGroup')->willReturn(false);
 		$this->userManager->method('get')->willReturn($this->user('u1'));
 		$this->groupManager->method('getUserGroupIds')->willReturn(['g1']);
+		// OCP\DB\Exception::getReason() is null on the base class; the real
+		// DbalException derives it — pin it so isMissingSchemaObject fires.
 		$this->groupMapper->method('findByGroupIds')
-			->willThrowException(new \OCP\DB\Exception(
-				'table missing',
-				\OCP\DB\Exception::REASON_DATABASE_OBJECT_NOT_FOUND,
-			));
+			->willThrowException(new class('table missing', \OCP\DB\Exception::REASON_DATABASE_OBJECT_NOT_FOUND) extends \OCP\DB\Exception {
+				public function __construct(string $message, private int $reason)
+				{
+					parent::__construct($message);
+				}
+				public function getReason(): ?int
+				{
+					return $this->reason;
+				}
+			});
 
 		$this->assertSame('Agent', $this->resolver()->getEffectiveRole(7, 'u1'));
 	}
@@ -271,6 +279,47 @@ final class EffectiveProjectRoleResolverTest extends TestCase
 		$this->groupManager->method('get')->willReturn(null);
 
 		$this->assertSame([], $this->resolver()->getEffectiveMembers(7));
+	}
+
+	public function testGroupMapBackendErrorFailsClosed(): void
+	{
+		// Non-schema backend failure on the link map (spec §9.4): group
+		// legs denied, direct rows still apply, one warn — never a 500.
+		$this->directRows = [['project_id' => 7, 'role' => 'Agent']];
+		$this->groupManager->method('isInGroup')->willReturn(false);
+		$this->userManager->method('get')->willReturn($this->user('u1'));
+		$this->groupManager->method('getUserGroupIds')->willReturn(['g1']);
+		$this->groupMapper->method('findByGroupIds')
+			->willThrowException(new \RuntimeException('backend hiccup'));
+
+		$r = $this->resolver();
+		$this->assertSame('Agent', $r->getEffectiveRole(7, 'u1'));
+		$this->assertSame([7 => 'Agent'], $r->getUserProjectRoles('u1'));
+	}
+
+	public function testExpansionCapsAtLimit(): void
+	{
+		$this->directRows = [];
+		$users = [];
+		for ($i = 0; $i < EffectiveProjectRoleResolver::EXPANSION_CAP + 50; $i++) {
+			$users[] = $this->user('u' . $i);
+		}
+		$this->groupMapper->method('findByProjectId')->willReturn([
+			$this->link(7, 'big', 'Agent'),
+		]);
+		$this->groupManager->method('get')->willReturn($this->group('big', $users));
+		$this->groupManager->method('isInGroup')->willReturn(false);
+		$this->userManager->method('get')->willReturnCallback(
+			fn (string $uid) => $this->user($uid)
+		);
+
+		$members = $this->resolver()->getEffectiveMembers(7);
+		$this->assertCount(EffectiveProjectRoleResolver::EXPANSION_CAP, $members);
+		// Deterministic truncation: the same call yields the same set.
+		$this->assertSame(
+			array_column($members, 'user_id'),
+			array_column($this->resolver()->getEffectiveMembers(7), 'user_id')
+		);
 	}
 
 	public function testInvalidateRoleMapsRefetchesLinks(): void

@@ -260,6 +260,19 @@ final class ProjectGroupServiceTest extends TestCase
 		$this->service()->linkGroup(7, 'g1', 'Agent');
 	}
 
+	public function testGuestGatePrecedesAppAdminBypass(): void
+	{
+		// The guest gate runs BEFORE the app-admin bypass — a guest actor
+		// must never reach link writes even when admin flags return true.
+		$this->session->method('getUser')->willReturn($this->actor());
+		$this->permissions->method('isGuest')->willReturn(true);
+		$this->permissions->method('isAppAdmin')->willReturn(true);
+
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('Access denied');
+		$this->service()->linkGroup(7, 'g1', 'Agent');
+	}
+
 	public function testAppAdminBypassesRankCheck(): void
 	{
 		$this->session->method('getUser')->willReturn($this->actor());

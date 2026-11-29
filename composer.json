@@ -63,6 +63,9 @@
         ],
         "test:mutation:member-hint": [
             "php tests/Mutation/run-member-hint-mutations.php"
+        ],
+        "test:mutation:project-groups": [
+            "php tests/Mutation/run-project-groups-mutations.php"
         ]
     },
     "config": {
