@@ -76,7 +76,7 @@ class SessionCsrfMiddleware extends Middleware
 					$presented = (string)($this->request->getParam('tkc_csrf') ?? '');
 				}
 				$cookie = (string)$this->request->getCookie(PortalSessionService::CSRF_COOKIE);
-				if ($session === null || $presented === '' || $cookie === '' || $presented !== $cookie) {
+				if ($session === null || $presented === '' || $cookie === '' || !hash_equals($cookie, $presented)) {
 					throw new SessionCsrfException();
 				}
 				$resolver = $this->actorResolver;

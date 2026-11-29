@@ -31,8 +31,10 @@ function sql(stmt) {
 test.describe('TICKET_DETAIL_GEO_CONTRACT', () => {
 	let ticketId = 0;
 
-	test('geo block + defect-report backlink + linkified description', async ({ page }) => {
-		const number = 'HD-E2E-' + Date.now().toString().slice(-8);
+	test('geo block + defect-report backlink + linkified description', async ({ page }, testInfo) => {
+		// Same-millisecond Date.now() collides across parallel projects —
+		// workerIndex makes the seeded ticket_number unique per worker.
+		const number = 'HD-E2E-' + Date.now().toString().slice(-6) + testInfo.workerIndex;
 		sql(
 			`INSERT INTO oc_helpdesk_tickets` +
 			` (ticket_number, title, description, customer_email, customer_name, category, priority, status,` +
