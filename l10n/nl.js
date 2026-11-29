@@ -434,7 +434,7 @@ OC.L10N.register(
 	"change_priority" : "Prioriteit wijzigen",
 	"change_status" : "Status wijzigen",
 	"Changed ticket %1$s status from %2$s to %3$s" : "Veranderde ticket %1$s status van %2$s naar %3$s",
-	"Check Partner" : "Controleer partner",
+	"Check Partner" : "Check Partner",
 	"Check the label." : "Controleer het label.",
 	"Choose a passphrase of at least 12 characters." : "Kies een wachtwoordzin van minstens 12 tekens.",
 	"Choose exactly" : "Exact kiezen",

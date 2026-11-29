@@ -434,7 +434,7 @@ OC.L10N.register(
 	"change_priority" : "Endre prioritet",
 	"change_status" : "Endre status",
 	"Changed ticket %1$s status from %2$s to %3$s" : "Endret sak %1$s status fra %2$s til %3$s",
-	"Check Partner" : "Se partner",
+	"Check Partner" : "Check Partner",
 	"Check the label." : "Sjekk etiketten.",
 	"Choose a passphrase of at least 12 characters." : "Velg en passordfrase på minst 12 tegn.",
 	"Choose exactly" : "Velg nøyaktig",

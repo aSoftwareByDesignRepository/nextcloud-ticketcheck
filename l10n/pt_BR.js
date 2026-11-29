@@ -434,7 +434,7 @@ OC.L10N.register(
 	"change_priority" : "Alterar prioridade",
 	"change_status" : "Alterar status",
 	"Changed ticket %1$s status from %2$s to %3$s" : "Status do ticket %1$s alterado de %2$s para %3$s",
-	"Check Partner" : "Verifique o parceiro",
+	"Check Partner" : "Check Partner",
 	"Check the label." : "Verifique a etiqueta.",
 	"Choose a passphrase of at least 12 characters." : "Escolha uma senha longa com pelo menos 12 caracteres.",
 	"Choose exactly" : "Escolher exatamente",

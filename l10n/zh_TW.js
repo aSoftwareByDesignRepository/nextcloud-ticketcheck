@@ -434,7 +434,7 @@ OC.L10N.register(
 	"change_priority" : "更改優先順序",
 	"change_status" : "更改狀態",
 	"Changed ticket %1$s status from %2$s to %3$s" : "已將工單 %1$s 的狀態從 %2$s 改為 %3$s",
-	"Check Partner" : "Check 合作夥伴",
+	"Check Partner" : "Check Partner",
 	"Check the label." : "請檢查標籤。",
 	"Choose a passphrase of at least 12 characters." : "請選擇至少 12 個字元的密碼短語。",
 	"Choose exactly" : "精確選擇",
