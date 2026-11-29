@@ -378,6 +378,7 @@ class SettingsController extends Controller
             'external_customer_mail_enabled' => $this->config->getAppValue('ticketcheck', 'external_customer_mail_enabled', 'yes'),
             'inbound_email_address' => $this->config->getAppValue('ticketcheck', 'inbound_email_address', ''),
             'inbound_email_enabled' => $this->config->getAppValue('ticketcheck', 'inbound_email_enabled', 'no'),
+            'inbound_email_webhook_provider' => $this->config->getAppValue('ticketcheck', 'inbound_email_webhook_provider', 'generic'),
         ];
     }
 

@@ -21,7 +21,7 @@ The Helpdesk app provides a complete standalone helpdesk and customer support sy
 - **Built-in Projects and Customers Management**: Complete CRM functionality integrated
 - **Secure Guest Portal**: Restricted access for customers with isolated styling
 - **Automated Email Notifications**: Background jobs for ticket updates and SLA monitoring
-- **Inbound Email**: Webhook endpoint for SendGrid/Mailgun to capture customer replies as ticket comments
+- **Inbound Email**: Webhook endpoint for Mailgun (or generic signed providers) to capture customer replies as ticket comments
 - **Email Threading (Reply-To)**: Configurable Reply-To header (support+{ticketId}@domain) for routing replies
 - **Canned Responses**: Pre-defined templates with variable substitution for faster agent replies
 - **Ticket Merge**: Combine duplicate tickets; move comments and attachments to target
@@ -175,7 +175,7 @@ The app provides a REST API for integration:
 - `DELETE /api/kb/articles/{id}` - Delete article
 
 ### Inbound Email Webhook
-- `POST /inbound-email/webhook` - Receive inbound emails (SendGrid/Mailgun). Requires `X-Webhook-Token` header. Config: `inbound_email_webhook_token`, `inbound_email_address`, `inbound_email_enabled`.
+- `POST /inbound-email/webhook` - Receive inbound emails (Mailgun or generic signed providers). Requires `X-Webhook-Token` header. Config: `inbound_email_webhook_token`, `inbound_email_address`, `inbound_email_enabled`. Note: SendGrid Inbound Parse is not supported — its signature covers the raw multipart body, which PHP's input model makes unrecoverable.
 
 ## Development
 

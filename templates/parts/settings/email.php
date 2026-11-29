@@ -99,6 +99,11 @@ $emailSettings = $_['emailSettings'] ?? [];
 					<div class="helpdesk-alert helpdesk-alert--info tc-field tc-field--full-width" role="status">
 						<p class="helpdesk-alert__text"><?php p($l->t('inbound_email_webhook_security_help')); ?></p>
 					</div>
+					<?php if (($emailSettings['inbound_email_webhook_provider'] ?? 'generic') === 'sendgrid') { ?>
+						<div class="helpdesk-alert helpdesk-alert--warning tc-field tc-field--full-width" role="alert">
+							<p class="helpdesk-alert__text"><?php p($l->t('inbound_email_webhook_sendgrid_unsupported')); ?></p>
+						</div>
+					<?php } ?>
 				</div>
 
 				<div class="helpdesk-form-actions helpdesk-form-actions--compact">

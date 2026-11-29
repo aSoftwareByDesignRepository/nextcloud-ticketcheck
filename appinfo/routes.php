@@ -156,7 +156,7 @@ return [
         ['name' => 'knowledgeBase#portalGetComments', 'url' => '/portal/kb/articles/{id}/comments', 'verb' => 'GET', 'requirements' => ['id' => '\\d+']],
 
         // Settings routes
-        // Inbound email webhook (SendGrid/Mailgun)
+        // Inbound email webhook (Mailgun/generic)
         ['name' => 'inboundEmail#webhook', 'url' => '/inbound-email/webhook', 'verb' => 'POST'],
 
         ['name' => 'settings#index', 'url' => '/settings', 'verb' => 'GET'],

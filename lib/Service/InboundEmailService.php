@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Inbound email service for helpdesk app
  *
- * Shared normalized processor for the webhook channel (SendGrid/Mailgun)
+ * Shared normalized processor for the webhook channel (Mailgun/generic)
  * and the IMAP polling channel (InboundMailSyncService). Claim-before-
  * process dedupe lives here so both channels collapse duplicate delivery
  * to a single side effect (spec §9.3).
@@ -130,7 +130,7 @@ class InboundEmailService
 				break;
 			}
 		}
-		// SendGrid-style headers blob may carry Message-ID + Return-Path.
+		// A `headers` blob (SendGrid-style providers) may carry Message-ID + Return-Path.
 		$rawHeader = '';
 		if (isset($payload['headers']) && is_string($payload['headers'])) {
 			$rawHeader = $payload['headers'];

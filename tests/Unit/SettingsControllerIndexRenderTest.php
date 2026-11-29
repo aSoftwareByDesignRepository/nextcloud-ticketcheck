@@ -298,4 +298,30 @@ class SettingsControllerIndexRenderTest extends TestCase
 		$response = $this->makeController($permission)->section('../access');
 		self::assertSame(404, $response->getStatus());
 	}
+
+	public function testEmailSectionExposesWebhookProviderForSendgridWarning(): void
+	{
+		// MQC-10: the template shows a warning alert when the configured
+		// provider is sendgrid — the payload must carry the raw value.
+		$permission = $this->createMock(PermissionService::class);
+		$permission->method('canManageSettings')->willReturn(true);
+		$permission->method('isGuest')->willReturn(false);
+		$permission->method('isAgent')->willReturn(false);
+		$permission->method('canExportData')->willReturn(false);
+		$permission->method('isKnowledgeBaseIndexAvailable')->willReturn(true);
+		$permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')->willReturnCallback(
+			static fn (string $app, string $key, string $default = ''): string =>
+				$key === 'inbound_email_webhook_provider' ? 'sendgrid' : $default
+		);
+
+		$response = $this->makeController($permission, null, null, null, null, null, null, $config)
+			->section('email');
+
+		self::assertInstanceOf(TemplateResponse::class, $response);
+		$params = $response->getParams();
+		self::assertSame('sendgrid', $params['emailSettings']['inbound_email_webhook_provider'] ?? null);
+	}
 }
