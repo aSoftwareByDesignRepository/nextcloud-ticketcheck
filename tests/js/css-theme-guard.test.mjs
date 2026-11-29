@@ -34,7 +34,9 @@ function cssFiles(dir) {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(dir, entry.name)
 		if (entry.isDirectory()) {
-			return cssFiles(path)
+			// Vendored third-party packs (leaflet) ship their own palette and
+			// are not theme-sensitive app CSS.
+			return entry.name === 'vendor' ? [] : cssFiles(path)
 		}
 		return entry.name.endsWith('.css') ? [path] : []
 	})
@@ -163,7 +165,7 @@ test('JS writes no hardcoded colours to style/fill/stroke', () => {
 	const jsRoot = join(appRoot, 'js')
 	const offenders = []
 	for (const entry of readdirSync(jsRoot, { recursive: true })) {
-		if (!String(entry).endsWith('.js')) {
+		if (!String(entry).endsWith('.js') || String(entry).startsWith('vendor/')) {
 			continue
 		}
 		const file = join(jsRoot, String(entry))

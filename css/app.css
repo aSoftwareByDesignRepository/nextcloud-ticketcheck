@@ -622,6 +622,7 @@ body:has(#app-navigation.helpdesk-nav) #app-content {
 
 .ticket-detail-description {
     white-space: pre-wrap;
+    overflow-wrap: break-word;
     line-height: 1.6;
 }
 

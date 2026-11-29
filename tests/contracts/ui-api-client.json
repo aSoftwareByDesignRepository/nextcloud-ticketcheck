@@ -1003,6 +1003,57 @@
         }
       ],
       "mobile": null
+    },
+    {
+      "id": "ticket-detail-geo",
+      "param": "geoLat+geoLng (optional read-only detail fields)",
+      "description": "Geo-maps spec US-002/US-006: ticket detail payloads and surfaces carry an optional lat/lng pair. Absence is the contract — old servers/clients interoperate. Mobile geo section + Open-in-Maps action render iff both are finite numbers.",
+      "errorCodes": [],
+      "server": [
+        {
+          "file": "lib/Service/CompanionTicketService.php",
+          "needles": [
+            "'geoLat'",
+            "'geoLng'"
+          ]
+        },
+        {
+          "file": "lib/Db/Ticket.php",
+          "needles": [
+            "getGeoLat",
+            "getGeoLng",
+            "Geo coordinates must be set as a pair"
+          ]
+        }
+      ],
+      "web": [
+        {
+          "file": "templates/ticket-detail.php",
+          "needles": [
+            "data-tc-geo",
+            "ticketHasGeo",
+            "open_in_openstreetmap"
+          ]
+        }
+      ],
+      "mobile": [
+        {
+          "file": "src/types.ts",
+          "needles": [
+            "geoLat?: number | null",
+            "geoLng?: number | null"
+          ]
+        },
+        {
+          "file": "src/screens/TicketDetailScreen.tsx",
+          "needles": [
+            "ticket.geoLat",
+            "ticket.openInMaps",
+            "geo:",
+            "maps:?ll="
+          ]
+        }
+      ]
     }
   ]
 }

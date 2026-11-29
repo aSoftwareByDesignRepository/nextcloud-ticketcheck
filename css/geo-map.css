@@ -1,0 +1,84 @@
+/*
+ * TicketCheck geo map frame — ticket detail location block. Vendored
+ * Leaflet inside; no literal colors (NC --color-* tokens only).
+ */
+
+.tc-geo-map {
+	width: 100%;
+	height: 240px;
+	min-height: 200px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 12px);
+	background: var(--color-background-dark);
+	overflow: hidden;
+	position: relative;
+	margin-top: var(--default-grid-baseline, 8px);
+}
+
+.tc-geo-map:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+
+.tc-geo-map--unavailable {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	color: var(--color-text-maxcontrast);
+	font-size: 0.9em;
+	text-align: center;
+}
+
+/* Leaflet chrome tamed to the NC surface — the vendored default ships
+ * hardcoded white/gray which fails dark + high-contrast themes. */
+.tc-geo-map .leaflet-container {
+	font: inherit;
+	background: var(--color-background-dark);
+}
+.tc-geo-map .leaflet-bar a {
+	width: 44px;
+	height: 44px;
+	line-height: 44px;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border-bottom: 1px solid var(--color-border);
+}
+.tc-geo-map .leaflet-bar a:hover,
+.tc-geo-map .leaflet-bar a:focus-visible {
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
+}
+/* .leaflet-container doubles up with .tc-geo-map on the host — the extra
+ * class is required: vendored `.leaflet-container .leaflet-control-attribution`
+ * ties at (0,2,0) and wins on load order otherwise (axe: white-on-white). */
+.tc-geo-map.leaflet-container .leaflet-control-attribution {
+	background: var(--color-main-background);
+	color: var(--color-text-maxcontrast);
+	font-size: 0.72rem;
+}
+.tc-geo-map.leaflet-container .leaflet-control-attribution a { color: var(--color-text-maxcontrast); }
+.tc-geo-map .leaflet-popup-content-wrapper,
+.tc-geo-map .leaflet-popup-tip {
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border);
+	box-shadow: 0 2px 12px var(--color-box-shadow);
+}
+.tc-geo-map .leaflet-popup-content { color: var(--color-main-text); }
+.tc-geo-map .leaflet-tooltip {
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border);
+}
+
+@media (max-width: 480px) {
+	.tc-geo-map { height: 200px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tc-geo-map .leaflet-fade-anim .leaflet-tile,
+	.tc-geo-map .leaflet-zoom-anim .leaflet-zoom-animated {
+		transition: none;
+	}
+}

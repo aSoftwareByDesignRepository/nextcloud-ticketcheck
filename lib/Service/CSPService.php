@@ -87,8 +87,11 @@ class CSPService
 
 	/**
 	 * Apply CSP and nonce to a TemplateResponse, returning the same response.
+	 *
+	 * @param list<string> $extraImageDomains additional img-src origins
+	 *   (e.g. the OSM tile host on pages that render the geo map)
 	 */
-	public function applyPolicyWithNonce(TemplateResponse $response, string $context): TemplateResponse
+	public function applyPolicyWithNonce(TemplateResponse $response, string $context, array $extraImageDomains = []): TemplateResponse
 	{
 		switch ($context) {
 			case 'guest':
@@ -102,6 +105,12 @@ class CSPService
 			default:
 				$policy = $this->getMainAppPolicy();
 				break;
+		}
+
+		foreach ($extraImageDomains as $domain) {
+			if (is_string($domain) && $domain !== '') {
+				$policy->addAllowedImageDomain($domain);
+			}
 		}
 
 		$nonce = $this->nonceProvider->getNonce();

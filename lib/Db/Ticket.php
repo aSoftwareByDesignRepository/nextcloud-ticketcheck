@@ -60,6 +60,12 @@ use OCP\AppFramework\Db\Entity;
  * @method void setCreatedByGuest(bool $createdByGuest)
  * @method int|null getMergedIntoId()
  * @method void setMergedIntoId(int|null $mergedIntoId)
+ * @method float|null getGeoLat()
+ * @method void setGeoLat(float|null $geoLat)
+ * @method float|null getGeoLng()
+ * @method void setGeoLng(float|null $geoLng)
+ * @method string|null getSourceRef()
+ * @method void setSourceRef(string|null $sourceRef)
  */
 class Ticket extends Entity
 {
@@ -126,6 +132,15 @@ class Ticket extends Entity
     /** @var int|null */
     protected $mergedIntoId;
 
+    /** @var float|null Latitude of the reported location (null = no geo data) */
+    protected $geoLat;
+
+    /** @var float|null Longitude of the reported location */
+    protected $geoLng;
+
+    /** @var string|null Upstream source reference (e.g. defectcheck report code) */
+    protected $sourceRef;
+
     // Available statuses (simplified)
     public const STATUS_NEW = 'new';
     public const STATUS_IN_PROGRESS = 'in_progress';
@@ -171,6 +186,9 @@ class Ticket extends Entity
         $this->addType('createdBy', 'string');
         $this->addType('createdByGuest', 'boolean');
         $this->addType('mergedIntoId', 'integer');
+        $this->addType('geoLat', 'float');
+        $this->addType('geoLng', 'float');
+        $this->addType('sourceRef', 'string');
     }
 
     /**
@@ -383,6 +401,18 @@ class Ticket extends Entity
         // Validate status
         if (!in_array($this->getStatus(), self::getStatuses())) {
             $errors['status'] = 'Invalid status';
+        }
+
+        // Geo pair: both null or both set, in-range (lat=0/lng=0 is valid —
+        // never test presence by falsiness).
+        $geoLat = $this->getGeoLat();
+        $geoLng = $this->getGeoLng();
+        if (($geoLat === null) !== ($geoLng === null)) {
+            $errors['geo'] = 'Geo coordinates must be set as a pair';
+        } elseif ($geoLat !== null && ($geoLat < -90.0 || $geoLat > 90.0)) {
+            $errors['geoLat'] = 'Latitude out of range';
+        } elseif ($geoLng !== null && ($geoLng < -180.0 || $geoLng > 180.0)) {
+            $errors['geoLng'] = 'Longitude out of range';
         }
 
         return $errors;

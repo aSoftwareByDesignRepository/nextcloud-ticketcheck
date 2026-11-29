@@ -958,6 +958,10 @@ class CompanionTicketService
 			'slaResolutionDue' => $ticket->getSlaResolutionDue()?->format(\DateTimeInterface::ATOM),
 			'overdue' => $this->isOverdue($ticket),
 			'version' => $this->ticketVersion($ticket),
+			// Optional geo pair — null when the report carried no location.
+			// Old companions ignore unknown keys; new ones render a geo block.
+			'geoLat' => $ticket->getGeoLat(),
+			'geoLng' => $ticket->getGeoLng(),
 		];
 	}
 

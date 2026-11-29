@@ -44,6 +44,8 @@ final class DefectReportWriteRequest
 		public readonly array $stagedFiles = [],
 		public readonly ?string $internalReportRef = null,
 		public readonly ?string $reporterLocale = null,
+		public readonly ?float $geoLat = null,
+		public readonly ?float $geoLng = null,
 	) {
 	}
 
@@ -78,6 +80,8 @@ final class DefectReportWriteRequest
 			stagedFiles: $files,
 			internalReportRef: self::nullableString($input['internalReportRef'] ?? null),
 			reporterLocale: self::nullableString($input['reporterLocale'] ?? null),
+			geoLat: self::nullableFloat($input['geoLat'] ?? null),
+			geoLng: self::nullableFloat($input['geoLng'] ?? null),
 		);
 	}
 
@@ -88,5 +92,19 @@ final class DefectReportWriteRequest
 		}
 		$trimmed = trim((string)$value);
 		return $trimmed === '' ? null : $trimmed;
+	}
+
+	/**
+	 * Geo pair parsing — is_numeric accepts the JSON-decoded wire form
+	 * (int/float/numeric-string) but rejects bools and garbage; malformed
+	 * input degrades to null, range enforcement lives in facade validation.
+	 */
+	private static function nullableFloat(mixed $value): ?float
+	{
+		if ($value === null || is_bool($value) || !is_numeric($value)) {
+			return null;
+		}
+		$f = (float)$value;
+		return is_finite($f) ? $f : null;
 	}
 }

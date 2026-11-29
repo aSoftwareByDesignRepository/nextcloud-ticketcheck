@@ -227,6 +227,10 @@ class TicketService
         $ticket->setUpdatedAt(Ticket::nextUpdatedAt($ticket->getUpdatedAt()));
         $ticket->setCreatedBy($actorUid);
         $ticket->setCreatedByGuest($data['created_by_guest'] ?? false);
+        $ticket->setGeoLat(isset($data['geo_lat']) && is_numeric($data['geo_lat']) ? (float) $data['geo_lat'] : null);
+        $ticket->setGeoLng(isset($data['geo_lng']) && is_numeric($data['geo_lng']) ? (float) $data['geo_lng'] : null);
+        $sourceRef = trim((string) ($data['source_ref'] ?? ''));
+        $ticket->setSourceRef($sourceRef !== '' ? $sourceRef : null);
 
         // Calculate SLA due dates
         $this->calculateSLADates($ticket);
@@ -448,6 +452,10 @@ class TicketService
         $ticket->setUpdatedAt(Ticket::nextUpdatedAt($ticket->getUpdatedAt()));
         $ticket->setCreatedBy('defect-report');
         $ticket->setCreatedByGuest(true);
+        $ticket->setGeoLat(isset($data['geo_lat']) && is_numeric($data['geo_lat']) ? (float) $data['geo_lat'] : null);
+        $ticket->setGeoLng(isset($data['geo_lng']) && is_numeric($data['geo_lng']) ? (float) $data['geo_lng'] : null);
+        $sourceRef = trim((string) ($data['source_ref'] ?? $data['reference_code'] ?? ''));
+        $ticket->setSourceRef($sourceRef !== '' ? $sourceRef : null);
 
         $this->calculateSLADates($ticket);
 

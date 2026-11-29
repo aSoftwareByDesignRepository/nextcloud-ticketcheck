@@ -94,7 +94,7 @@ $renderedNames = [];
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 data-unsaved-warning="<?php p($l->t('unsaved_changes_manage_categories_warning')); ?>">
-                                                <?php p($l->t('manage_categories')); ?>
+                                                <?php p($l->t('manage_categories')); ?><span class="hidden-visually"><?php p($l->t('(opens in a new tab)')); ?></span>
                                             </a>
                                         <?php endif; ?>
                                     </span>

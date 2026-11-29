@@ -56,6 +56,7 @@ $newTab = $l->t('(opens in a new tab)');
 				<img class="tc-about__bmftr-logo" src="<?php p($aboutBmftrLogoUrl); ?>"
 					alt="<?php p($l->t('Funded by the Federal Ministry of Research, Technology and Space (BMFTR)')); ?>"
 					width="300" height="200" loading="lazy">
+				<span class="hidden-visually"><?php p($l->t('(opens in a new tab)')); ?></span>
 			</a>
 			<?php endif; ?>
 			<p class="tc-about__text">

@@ -774,6 +774,12 @@ class TicketController extends Controller
                 }
             }
 
+            // Geo block + defectcheck backlink (geo-maps spec 2026-12):
+            // coords are a stored pair or absent entirely — never half-set.
+            $geoLat = $ticket->getGeoLat();
+            $geoLng = $ticket->getGeoLng();
+            $ticketHasGeo = $geoLat !== null && $geoLng !== null;
+
             $response = $this->renderAppPage(
                 'ticket-detail',
                 [
@@ -815,6 +821,17 @@ class TicketController extends Controller
                         $raw = (string) $this->request->getParam('merge_dropped', '');
                         return ($raw !== '' && ctype_digit($raw)) ? (int) $raw : 0;
                     })(),
+                    'ticketHasGeo' => $ticketHasGeo,
+                    'geoLat' => $geoLat,
+                    'geoLng' => $geoLng,
+                    'geoOsmUrl' => $ticketHasGeo
+                        ? 'https://www.openstreetmap.org/?mlat='
+                            . number_format((float)$geoLat, 6, '.', '')
+                            . '&mlon=' . number_format((float)$geoLng, 6, '.', '')
+                            . '#map=18/' . number_format((float)$geoLat, 6, '.', '')
+                            . '/' . number_format((float)$geoLng, 6, '.', '')
+                        : null,
+                    'defectReportUrl' => $this->defectReportUrlFor($ticket),
                 ],
                 'ticket-detail',
                 (string)($ticket->getTitle() ?? ''),
@@ -824,8 +841,14 @@ class TicketController extends Controller
                 $scopeContext,
             );
 
-            // Apply CSP policy for main app context (required for file uploads and inline styles)
-            return $this->configureCSPWithNonce($response, 'main');
+            // Apply CSP policy for main app context (required for file uploads
+            // and inline styles) — geo pages also need the OSM tile origin in
+            // img-src (fixed single-host template, no wildcard).
+            return $this->configureCSPWithNonce(
+                $response,
+                'main',
+                $ticketHasGeo ? ['https://tile.openstreetmap.org'] : []
+            );
         } catch (\Throwable $e) {
             $this->logger->error('Ticket detail render failed', ['ticket_id' => $id, 'exception' => $e]);
             $error = new TemplateResponse($this->appName, 'error', [
@@ -3627,6 +3650,31 @@ class TicketController extends Controller
      * back to the raw uid when the account is gone — never null leaking into
      * the template.
      */
+    /**
+     * "Source: defect report" backlink (geo-maps spec US-002 AC-7): only
+     * defect-report writes ever set source_ref, so a non-null ref + an
+     * enabled defectcheck app is a safe gate — this also covers the
+     * guest-actor path whose created_by is 'portal:<id>' rather than
+     * 'defect-report'. Returns null when no provenance exists.
+     */
+    private function defectReportUrlFor(Ticket $ticket): ?string
+    {
+        $ref = $ticket->getSourceRef();
+        if ($ref === null || trim($ref) === '') {
+            return null;
+        }
+        try {
+            $appManager = \OCP\Server::get(\OCP\App\IAppManager::class);
+            if (!$appManager->isEnabledForUser('defectcheck')) {
+                return null;
+            }
+            return $this->urlGenerator->linkToRoute('defectcheck.page.reports')
+                . '?ref=' . urlencode(trim($ref));
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private function displayNameForUid(?string $uid): ?string
     {
         if ($uid === null || $uid === '') {

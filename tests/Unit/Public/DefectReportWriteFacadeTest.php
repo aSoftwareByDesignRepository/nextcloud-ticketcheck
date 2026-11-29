@@ -221,10 +221,32 @@ class DefectReportWriteFacadeTest extends TestCase
 			->with('<p><img src=x onerror=alert(1)>x</p>')
 			->willReturn('<p>x</p>');
 		$this->tickets->method('createTicketFromDefectReport')
-			->with($this->callback(static fn (array $d): bool => $d['description'] === '<p>x</p>'))
+			->with($this->callback(static fn (array $d): bool => $d['description'] === 'x'))
 			->willReturn($this->ticket());
 
 		$r = $this->facade->createTicket($this->req(['descriptionHtml' => '<p><img src=x onerror=alert(1)>x</p>']));
+
+		$this->assertTrue($r->ok);
+	}
+
+	public function testDescriptionStoredAsPlainText(): void
+	{
+		// Descriptions are plain text at rest — the detail/portal templates
+		// escape via p() and rely on white-space:pre-wrap. HTML must be
+		// flattened at the facade boundary, else reporters' markup prints
+		// literally (2026-12-02 defect).
+		$this->categoriesOk();
+		$this->idemPassthrough();
+		$this->sanitizer->method('sanitize')->willReturnCallback(static fn (string $h): string => $h);
+		$this->tickets->method('createTicketFromDefectReport')
+			->with($this->callback(static function (array $d): bool {
+				return $d['description'] === "Report a defect\n\nWhat?: Fish & Chips\n\nDetails: line1\nline2";
+			}))
+			->willReturn($this->ticket());
+
+		$r = $this->facade->createTicket($this->req([
+			'descriptionHtml' => '<h3>Report a defect</h3><p><strong>What?:</strong> Fish &amp; Chips</p><p><strong>Details:</strong> line1<br>line2</p>',
+		]));
 
 		$this->assertTrue($r->ok);
 	}
@@ -454,5 +476,81 @@ class DefectReportWriteFacadeTest extends TestCase
 
 		$this->assertFalse($r->ok);
 		$this->assertSame('not_found', $r->code);
+	}
+
+	public function testGeoHalfPairRejectedBeforeWrite(): void
+	{
+		$this->sanitizeIdentity();
+		$this->categoriesOk();
+		$this->tickets->expects($this->never())->method('createTicketFromDefectReport');
+		$this->tickets->expects($this->never())->method('createTicket');
+
+		foreach ([['geoLat' => 52.5], ['geoLng' => 13.4]] as $over) {
+			$r = $this->facade->createTicket($this->req($over));
+			$this->assertFalse($r->ok, (string)json_encode($over));
+			$this->assertSame('validation_failed', $r->code);
+			$this->assertContains('geoLat', $r->data['fields']);
+			$this->assertContains('geoLng', $r->data['fields']);
+		}
+	}
+
+	public function testGeoOutOfRangeRejected(): void
+	{
+		$this->sanitizeIdentity();
+		$this->categoriesOk();
+		$this->tickets->expects($this->never())->method('createTicketFromDefectReport');
+		$this->tickets->expects($this->never())->method('createTicket');
+
+		foreach ([
+			[['geoLat' => 90.0000001, 'geoLng' => 0.0], 'geoLat'],
+			[['geoLat' => -90.0000001, 'geoLng' => 0.0], 'geoLat'],
+			[['geoLat' => 0.0, 'geoLng' => 180.0000001], 'geoLng'],
+			[['geoLat' => 0.0, 'geoLng' => -180.0000001], 'geoLng'],
+		] as [$over, $field]) {
+			$r = $this->facade->createTicket($this->req($over));
+			$this->assertFalse($r->ok, (string)json_encode($over));
+			$this->assertSame('validation_failed', $r->code);
+			$this->assertContains($field, $r->data['fields']);
+		}
+	}
+
+	public function testGeoZeroCoordinatesAreValid(): void
+	{
+		$this->sanitizeIdentity();
+		$this->categoriesOk();
+		$this->idemPassthrough();
+		// lat=0/lng=0 (Gulf of Guinea) is a legal pair — a truthiness guard
+		// would silently drop it.
+		$this->tickets->expects($this->once())
+			->method('createTicketFromDefectReport')
+			->with($this->callback(static fn (array $d): bool =>
+				$d['geo_lat'] === 0.0 && $d['geo_lng'] === 0.0))
+			->willReturn($this->ticket());
+
+		$r = $this->facade->createTicket($this->req(['geoLat' => 0.0, 'geoLng' => 0.0]));
+
+		$this->assertTrue($r->ok);
+	}
+
+	public function testGeoPairAndSourceRefForwardedToCreate(): void
+	{
+		$this->sanitizeIdentity();
+		$this->categoriesOk();
+		$this->idemPassthrough();
+		$this->tickets->expects($this->once())
+			->method('createTicketFromDefectReport')
+			->with($this->callback(static fn (array $d): bool =>
+				$d['geo_lat'] === 52.520008
+				&& $d['geo_lng'] === 13.404954
+				&& $d['source_ref'] === 'DFC-AB12CD34'))
+			->willReturn($this->ticket());
+
+		$r = $this->facade->createTicket($this->req([
+			'geoLat' => 52.520008,
+			'geoLng' => 13.404954,
+			'internalReportRef' => 'DFC-AB12CD34',
+		]));
+
+		$this->assertTrue($r->ok);
 	}
 }

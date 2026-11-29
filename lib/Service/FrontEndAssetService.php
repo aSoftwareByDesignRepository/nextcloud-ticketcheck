@@ -151,6 +151,12 @@ class FrontEndAssetService
 		} else {
 			if ($pageScript === 'ticket-detail') {
 				Util::addScript(Application::APP_ID, 'common/ticket-search-picker');
+				// Geo block (spec geo-maps 2026-12): vendored Leaflet lazy-loads
+				// itself; the viewer + frame CSS only ship when coords exist.
+				if (!empty($templateParams['ticketHasGeo'])) {
+					Util::addStyle(Application::APP_ID, 'geo-map');
+					Util::addScript(Application::APP_ID, 'common/geo-map');
+				}
 			}
 			$resolved = null;
 			if ($pageScript !== null) {

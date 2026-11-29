@@ -108,7 +108,29 @@ $localeFormat = $_['localeFormat'] ?? null;
                     <h2 class="helpdesk-card__title"><?php p($l->t('Description')); ?></h2>
                 </div>
                 <div class="helpdesk-card__body">
-                    <p class="ticket-detail-description"><?php p($_['ticket']->getDescription()); ?></p>
+                    <?php if (!empty($_['defectReportUrl'])): ?>
+                        <p class="ticket-detail-source">
+                            <a href="<?php p($_['defectReportUrl']); ?>">
+                                <?php p($l->t('source_defect_report')); ?>
+                            </a>
+                        </p>
+                    <?php endif; ?>
+                    <p class="ticket-detail-description"><?php print_unescaped(\OCA\Ticketcheck\Support\Linkify::linkify((string)$_['ticket']->getDescription())); ?></p>
+                    <?php if (!empty($_['ticketHasGeo'])): ?>
+                        <div class="tc-geo-block">
+                            <div class="tc-geo-map tc-geo-map--viewer"
+                                data-tc-geo
+                                data-lat="<?php p(number_format((float)$_['geoLat'], 7, '.', '')); ?>"
+                                data-lng="<?php p(number_format((float)$_['geoLng'], 7, '.', '')); ?>"
+                                data-aria-label="<?php p($l->t('report_location_map') . ' ' . number_format((float)$_['geoLat'], 6) . ', ' . number_format((float)$_['geoLng'], 6)); ?>">
+                            </div>
+                            <p class="tc-geo-coords">
+                                <a href="<?php p($_['geoOsmUrl']); ?>" target="_blank" rel="noopener noreferrer">
+                                    <?php p($l->t('open_in_openstreetmap')); ?><span class="hidden-visually"><?php p($l->t('(opens in a new tab)')); ?></span>
+                                </a>
+                            </p>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
 

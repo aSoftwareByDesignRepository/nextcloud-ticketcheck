@@ -28,12 +28,16 @@ trait CSPTrait
 	 * Configure CSP using the injected service and inject nonce.
 	 * Unit tests that omit setCspService() leave CSP as a no-op.
 	 */
-	protected function configureCSPWithNonce(TemplateResponse $response, string $context = 'main'): TemplateResponse
+	/**
+	 * @param list<string> $extraImageDomains additional img-src origins
+	 *   (e.g. the OSM tile host on pages that render the geo map)
+	 */
+	protected function configureCSPWithNonce(TemplateResponse $response, string $context = 'main', array $extraImageDomains = []): TemplateResponse
 	{
 		if ($this->cspService === null) {
 			return $response;
 		}
 
-		return $this->cspService->applyPolicyWithNonce($response, $context);
+		return $this->cspService->applyPolicyWithNonce($response, $context, $extraImageDomains);
 	}
 }

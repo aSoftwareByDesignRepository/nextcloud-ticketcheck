@@ -69,7 +69,7 @@ if ($projectName === '' && $ticket->getProjectId()) {
                     <h2 class="helpdesk-card__title"><?php p($l->t('description')); ?></h2>
                 </div>
                 <div class="helpdesk-card__body">
-                    <p class="ticket-detail-description"><?php p($ticket->getDescription()); ?></p>
+                    <p class="ticket-detail-description"><?php print_unescaped(\OCA\Ticketcheck\Support\Linkify::linkify((string)$ticket->getDescription())); ?></p>
                 </div>
             </div>
 

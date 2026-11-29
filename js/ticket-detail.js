@@ -5,6 +5,14 @@
 
 
 document.addEventListener('DOMContentLoaded', function () {
+    // Geo block (spec geo-maps 2026-12): mount the read-only pin viewer
+    // when the ticket carries coords — geo-map.js lazy-loads Leaflet and
+    // degrades to text when the tile library cannot load.
+    var geoHost = document.querySelector('[data-tc-geo]');
+    if (geoHost && window.TCGeoMap && typeof window.TCGeoMap.mountFromHost === 'function') {
+        window.TCGeoMap.mountFromHost(geoHost);
+    }
+
     // Nextcloud core sets `dialog { display: block }`; mount on <body> and ensure closed on load.
     // Also restore focus to the invoking control when the dialog closes (WCAG 2.1 AA).
     function prepareNativeDialog(dialogEl) {

@@ -41,6 +41,7 @@ use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCA\Ticketcheck\Service\TicketCategoryService;
 use OCA\Ticketcheck\Service\TicketNotificationDispatcher;
 use OCA\Ticketcheck\Service\TicketService;
+use OCA\Ticketcheck\Support\MailToText;
 use Psr\Log\LoggerInterface;
 
 final class DefectReportWriteFacade
@@ -79,7 +80,11 @@ final class DefectReportWriteFacade
 		}
 
 		// Defense in depth (NN-09): never trust the caller already sanitized.
-		$description = $this->sanitizer->sanitize($req->descriptionHtml);
+		// Descriptions are stored as plain text — every render path escapes
+		// via p() and relies on white-space:pre-wrap (same convention as
+		// mail ingest via MailToText). Flatten the facade's HTML contract at
+		// the boundary so markup never reaches the escaped render surface.
+		$description = MailToText::htmlToText($this->sanitizer->sanitize($req->descriptionHtml));
 		if ($description === '') {
 			return FacadeResult::failure('validation_failed', 'Description must not be empty', ['fields' => ['descriptionHtml']]);
 		}
@@ -124,6 +129,9 @@ final class DefectReportWriteFacade
 							'customer_email' => $req->reporterEmail,
 							'customer_name' => $customerName !== '' ? $customerName : $req->reporterEmail,
 							'created_by_guest' => true,
+							'geo_lat' => $req->geoLat,
+							'geo_lng' => $req->geoLng,
+							'source_ref' => $req->internalReportRef,
 						], false)
 					);
 				} else {
@@ -135,6 +143,9 @@ final class DefectReportWriteFacade
 						'project_id' => $req->projectId,
 						'customer_name' => $customerName,
 						'reference_code' => $req->internalReportRef,
+						'geo_lat' => $req->geoLat,
+						'geo_lng' => $req->geoLng,
+						'source_ref' => $req->internalReportRef,
 					]);
 				}
 
@@ -322,6 +333,18 @@ final class DefectReportWriteFacade
 		}
 		if ($req->reporterPhone !== null && mb_strlen($req->reporterPhone) > self::MAX_PHONE_LEN) {
 			return FacadeResult::failure('validation_failed', 'Phone too long', ['fields' => ['reporterPhone']]);
+		}
+		// Geo pair: both null or both set, in-range. Same doctrine as
+		// Ticket::validate() — enforced here because the create paths bypass
+		// entity-level validation on the data array.
+		if (($req->geoLat === null) !== ($req->geoLng === null)) {
+			return FacadeResult::failure('validation_failed', 'Geo coordinates must be set as a pair', ['fields' => ['geoLat', 'geoLng']]);
+		}
+		if ($req->geoLat !== null && ($req->geoLat < -90.0 || $req->geoLat > 90.0)) {
+			return FacadeResult::failure('validation_failed', 'Latitude out of range', ['fields' => ['geoLat']]);
+		}
+		if ($req->geoLng !== null && ($req->geoLng < -180.0 || $req->geoLng > 180.0)) {
+			return FacadeResult::failure('validation_failed', 'Longitude out of range', ['fields' => ['geoLng']]);
 		}
 		if (count($req->stagedFiles) > self::MAX_ATTACHMENTS) {
 			return FacadeResult::failure('validation_failed', 'Too many attachments', ['fields' => ['attachments']]);
