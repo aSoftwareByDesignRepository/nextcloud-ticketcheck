@@ -17,6 +17,16 @@
 		done: 'helpdesk-badge helpdesk-badge--done',
 	};
 
+	// Mirrors Ticket::TRANSITIONS (PHP single source of truth). The server
+	// still enforces — this only keeps each card's select offering legal
+	// moves after a successful drag, without a page reload.
+	const STATUS_TRANSITIONS = {
+		new: ['in_progress', 'waiting', 'done'],
+		in_progress: ['new', 'waiting', 'done'],
+		waiting: ['new', 'in_progress', 'done'],
+		done: ['in_progress'],
+	};
+
 	function tSafe(key, fallback, params) {
 		if (window.TicketCheckL10n && typeof window.TicketCheckL10n.t === 'function') {
 			return window.TicketCheckL10n.t(key, fallback, params);
@@ -87,6 +97,22 @@
 			badge.title = label;
 		}
 
+		function rebuildStatusOptions(card, status) {
+			const select = card.querySelector('[data-kanban-status-select]');
+			const targets = STATUS_TRANSITIONS[status] || Object.keys(STATUS_BADGE_CLASSES);
+			if (!select) {
+				return;
+			}
+			const options = [status].concat(targets);
+			select.replaceChildren(options.map(function (s) {
+				const opt = document.createElement('option');
+				opt.value = s;
+				opt.textContent = tSafe('status_' + s, s.replace(/_/g, ' '));
+				opt.selected = s === status;
+				return opt;
+			}));
+		}
+
 		function syncCardSelect(card, status) {
 			const select = card.querySelector('[data-kanban-status-select]');
 			if (select && select.value !== status) {
@@ -131,6 +157,20 @@
 				return Promise.resolve();
 			}
 
+			// Legal moves only — the card's select options render
+			// current + Ticket::allowedTransitionTargets server-side; a drag
+			// to an illegal column must fail fast with the same message the
+			// server would send (defense in depth, no optimistic UI).
+			const cardSelect = card.querySelector('[data-kanban-status-select]');
+			if (cardSelect) {
+				const legalTargets = Array.from(cardSelect.options).map(function (o) { return o.value; });
+				if (legalTargets.length > 0 && !legalTargets.includes(newStatus)) {
+					syncCardSelect(card, previousStatus);
+					announce(tSafe('status_transition_not_allowed', 'This status change is not allowed for this ticket.'), 'error');
+					return Promise.resolve();
+				}
+			}
+
 			moveInFlight = true;
 			card.classList.add('tc-kanban__card--saving');
 			card.setAttribute('aria-busy', 'true');
@@ -149,6 +189,7 @@
 						list.appendChild(card);
 					}
 					updateCardBadge(card, newStatus);
+					rebuildStatusOptions(card, newStatus);
 					syncCardSelect(card, newStatus);
 					refreshColumn(sourceColumn);
 					refreshColumn(targetColumn);

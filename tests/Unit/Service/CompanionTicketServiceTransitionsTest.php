@@ -37,8 +37,32 @@ final class CompanionTicketServiceTransitionsTest extends TestCase
 
 		self::assertNotContains($current, $allowed);
 		self::assertSame(
-			array_values(array_filter(Ticket::getStatuses(), static fn (string $s): bool => $s !== $current)),
+			[Ticket::STATUS_NEW, Ticket::STATUS_WAITING, Ticket::STATUS_DONE],
 			$allowed,
+		);
+	}
+
+	public function testDoneOnlyOffersReopenToInProgress(): void
+	{
+		$workflowLock = $this->createMock(TicketWorkflowLock::class);
+		$service = new CompanionTicketService(
+			$this->createStub(\OCA\Ticketcheck\Db\TicketMapper::class),
+			$this->createStub(\OCA\Ticketcheck\Service\TicketService::class),
+			$this->createStub(\OCA\Ticketcheck\Service\PermissionService::class),
+			$this->createStub(\OCA\Ticketcheck\Db\AttachmentMapper::class),
+			$this->createStub(\OCA\Ticketcheck\Service\ProjectService::class),
+			$this->createStub(\OCP\IUserManager::class),
+			$this->createStub(\OCP\IGroupManager::class),
+			$this->createStub(\OCA\Ticketcheck\Service\CompanionNotificationService::class),
+			$this->createStub(\OCA\Ticketcheck\Service\TicketWatcherService::class),
+			$this->createStub(\OCA\Ticketcheck\Db\TicketWatcherMapper::class),
+			$this->createStub(\Psr\Log\LoggerInterface::class),
+			$workflowLock,
+		);
+
+		self::assertSame(
+			[Ticket::STATUS_IN_PROGRESS],
+			$service->allowedTransitions(Ticket::STATUS_DONE),
 		);
 	}
 }

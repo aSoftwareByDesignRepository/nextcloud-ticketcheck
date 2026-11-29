@@ -307,10 +307,20 @@ foreach ($categoryOptions as $opt) {
                             <div class="helpdesk-form-group tc-field">
                                 <label for="status" class="helpdesk-form-label"><?php p($l->t('status')); ?></label>
                                 <select id="status" name="status" class="helpdesk-form-control">
-                                    <option value="new" <?php if (!$_['ticket'] || $_['ticket']->getStatus() === 'new') p('selected'); ?>><?php p($l->t('new_status')); ?></option>
-                                    <option value="in_progress" <?php if ($_['ticket'] && ($_['ticket']->getStatus() === 'in_progress' || $_['ticket']->getStatus() === 'working')) p('selected'); ?>><?php p($l->t('in_progress_status')); ?></option>
-                                    <option value="waiting" <?php if ($_['ticket'] && $_['ticket']->getStatus() === 'waiting') p('selected'); ?>><?php p($l->t('waiting_status')); ?></option>
-                                    <option value="done" <?php if ($_['ticket'] && $_['ticket']->getStatus() === 'done') p('selected'); ?>><?php p($l->t('done_status')); ?></option>
+                                    <?php
+                                        // Edit: legal targets only (Ticket::TRANSITIONS, server-enforced).
+                                        // Create: all statuses selectable; store forces 'new' server-side.
+                                        if ($_['ticket']) {
+                                            $formCurrentStatus = \OCA\Ticketcheck\Db\Ticket::normalizeStatus($_['ticket']->getStatus()) ?? 'new';
+                                            $formStatusOptions = array_merge([$formCurrentStatus], \OCA\Ticketcheck\Db\Ticket::allowedTransitionTargets($formCurrentStatus));
+                                        } else {
+                                            $formCurrentStatus = 'new';
+                                            $formStatusOptions = \OCA\Ticketcheck\Db\Ticket::getStatuses();
+                                        }
+                                        foreach ($formStatusOptions as $formStatusOpt):
+                                    ?>
+                                    <option value="<?php p($formStatusOpt); ?>" <?php if ($formStatusOpt === $formCurrentStatus) p('selected'); ?>><?php p($l->t($formStatusOpt . '_status')); ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
 

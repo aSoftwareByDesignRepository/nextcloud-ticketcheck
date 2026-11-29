@@ -1081,7 +1081,9 @@ class EmailService
      */
     private function sendToProjectMembers(int $projectId, callable $composeContent, ?string $excludeUserId = null, ?string $notificationType = null, ?int $ticketId = null): void
     {
-        $members = $this->projectService->getProjectMembers($projectId);
+        // Effective roster (direct ∪ group legs, capped, customers excluded)
+        // — linked-group members are notified per their own prefs (BQ-01).
+        $members = $this->projectService->getEffectiveProjectMembers($projectId);
 
         $this->logger->info('Sending notification to project members', [
             'project_id' => $projectId,

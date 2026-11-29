@@ -43,11 +43,10 @@ $saveUrl = (string)($_['saveUrl'] ?? '');
 
 <?php
 // "AI access (MCP)" — scoped agent tokens (self-mint when enabled).
-// The partial self-guards on $agentAccess['visible'].
+// Assets are registered by PersonalSettings::getForm when the section is
+// visible; the partial self-guards on $agentAccess['visible'].
 $agentAccess = $_['agentAccess'] ?? ['visible' => false];
 if (is_array($agentAccess)) {
-    \OCP\Util::addScript('ticketcheck', 'agent-access');
-    \OCP\Util::addStyle('ticketcheck', 'agent-access');
     include __DIR__ . '/../parts/settings/agent.php';
 }
 ?>

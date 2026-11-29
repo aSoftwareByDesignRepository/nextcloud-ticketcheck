@@ -37,6 +37,7 @@ final class UpgradeBackupCatalog
 	/** @var list<string> */
 	public const BACKUP_TABLES = [
 		'hd_kb_helpful',
+		'hd_proj_groups',
 		'hd_proj_members',
 		'helpdesk_assignments',
 		'helpdesk_attachments',
@@ -78,6 +79,7 @@ final class UpgradeBackupCatalog
 	/** @var list<string> */
 	public const RESTORE_TABLE_ORDER = [
 		'hd_kb_helpful',
+		'hd_proj_groups',
 		'hd_proj_members',
 		'helpdesk_assignments',
 		'helpdesk_attachments',

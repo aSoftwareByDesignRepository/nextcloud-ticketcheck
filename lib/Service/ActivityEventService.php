@@ -29,7 +29,104 @@ class ActivityEventService
         private IUserManager $userManager,
         private IAppManager $appManager,
         private ?TicketAssigneeMapper $assigneeMapper = null,
+        private ?EffectiveProjectRoleResolver $roleResolver = null,
     ) {
+    }
+
+    /**
+     * Project-scoped audit event for group-link mutations (link/unlink/
+     * role change). Object type 'project'; recipients are the actor plus
+     * the project's effective Admins (bounded by MAX_ACTIVITY_RECIPIENTS).
+     *
+     * @param array<string, string> $extra
+     */
+    public function logProjectGroupEvent(string $actorUserId, int $projectId, string $projectName, string $subject, array $extra = []): void
+    {
+        if (!$this->appManager->isInstalled('activity')) {
+            return;
+        }
+
+        try {
+            $params = array_merge([
+                'project_id' => (string)$projectId,
+                'project_name' => $projectName,
+            ], $extra);
+
+            $link = $this->urlGenerator->linkToRouteAbsolute('ticketcheck.project.show', ['id' => $projectId]);
+            $recipients = $this->resolveProjectEventRecipients($projectId, $actorUserId);
+
+            foreach ($recipients as $affectedUserId) {
+                try {
+                    $event = $this->activityManager->generateEvent();
+                    $event->setApp(Application::APP_ID)
+                        ->setType(Application::APP_ID)
+                        ->setAuthor($actorUserId)
+                        ->setAffectedUser($affectedUserId)
+                        ->setObject('project', $projectId, $projectName)
+                        ->setLink($link)
+                        ->setSubject($subject, $params)
+                        ->setGenerateNotification(false);
+
+                    $this->activityManager->publish($event);
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Failed to publish project activity for one recipient', [
+                        'subject' => $subject,
+                        'project_id' => $projectId,
+                        'affected_user' => $affectedUserId,
+                        'exception' => $e,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('Failed to prepare project activity event', [
+                'subject' => $subject,
+                'project_id' => $projectId,
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * Actor first, then effective project Admins — the people able to
+     * undo the change. Customers excluded (staff surface only).
+     *
+     * @return list<string>
+     */
+    private function resolveProjectEventRecipients(int $projectId, string $actorUserId): array
+    {
+        $uids = [];
+        $append = static function (string $id) use (&$uids): void {
+            if ($id !== '' && !in_array($id, $uids, true)) {
+                $uids[] = $id;
+            }
+        };
+        $append($actorUserId);
+
+        if ($this->roleResolver !== null) {
+            try {
+                foreach ($this->roleResolver->getEffectiveMembers($projectId) as $member) {
+                    if (($member['role'] ?? '') === 'Admin') {
+                        $append((string)$member['user_id']);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('Project activity: effective-admin resolution failed', [
+                    'project_id' => $projectId,
+                    'exception' => $e,
+                ]);
+            }
+        }
+
+        $uids = $this->filterExistingLocalUsers($uids);
+        $uids = array_values(array_filter(
+            $uids,
+            fn (string $id): bool => !$this->groupManager->isInGroup($id, PermissionService::GROUP_HELPDESK_CUSTOMERS)
+        ));
+
+        if (count($uids) > self::MAX_ACTIVITY_RECIPIENTS) {
+            $uids = array_slice($uids, 0, self::MAX_ACTIVITY_RECIPIENTS);
+        }
+        return $uids;
     }
 
     public function logTicketCreated(string $actorUserId, Ticket $ticket): void

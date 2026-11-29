@@ -16,6 +16,7 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\ICache;
@@ -97,6 +98,22 @@ class InboundEmailController extends Controller
 			}
 		}
 
+		// SendGrid Inbound Parse posts multipart/form-data and signs
+		// timestamp + raw body. Under the PHP default
+		// (enable_post_data_reading=On) php://input is EMPTY for multipart,
+		// so the signed bytes are unrecoverable and no delivery can ever
+		// verify — and flipping it Off empties $_POST instead, so the form
+		// fields can't be read either. The combination is unworkable:
+		// fail loudly with a diagnostic instead of a silent 401 wall.
+		if ($provider === 'sendgrid'
+			&& str_contains((string)$this->request->getHeader('Content-Type'), 'multipart/form-data')
+			&& $this->getRawBody() === '') {
+			return new JSONResponse([
+				'error' => $l->t('webhook_not_configured'),
+				'detail' => 'sendgrid_multipart_unrecoverable: PHP consumes the signed body (enable_post_data_reading); this provider cannot verify SendGrid deliveries',
+			], 503);
+		}
+
 		$payload = $this->getPayload();
 		if ($payload === null) {
 			return new JSONResponse(['error' => $l->t('invalid_payload')], 400);
@@ -116,11 +133,15 @@ class InboundEmailController extends Controller
 			return new JSONResponse(['error' => $l->t('invalid_payload')], 400);
 		}
 
-        // Hold an exclusive lock for the replay fingerprint for the whole
-        // process window so two parallel deliveries cannot both pass a
-        // check-then-set race and double-post the same comment.
+        // The exclusive lock covers ONLY the check-then-set claim window:
+        // parallel deliveries of the same body cannot both pass and double-
+        // post the comment. It must NOT span processWebhook — a request
+        // killed mid-process would leak the lock for the whole filelocking
+        // TTL (default 1h), denying every delivery under this fingerprint.
+        // The claim itself already prevents double-posting on provider
+        // retry, so the long hold bought nothing the claim doesn't give.
         $replayKey = $this->buildReplayCacheKey($payload);
-        $replayLockKey = 'ticketcheck/inbound/replay/' . $replayKey;
+        $replayLockKey = TicketWorkflowLock::boundLockKey('ticketcheck/inbound/replay/' . $replayKey);
         try {
             $this->locking->acquireLock($replayLockKey, ILockingProvider::LOCK_EXCLUSIVE, 'TicketCheck inbound replay');
         } catch (LockedException $e) {
@@ -136,28 +157,6 @@ class InboundEmailController extends Controller
             // after the comment is written cannot be double-posted on provider retry.
             // Failed processing releases the claim so a corrected retry may proceed.
             $this->inboundCache->set($replayKey, time(), self::INBOUND_REPLAY_TTL_SECONDS);
-
-            try {
-                $result = $this->inboundEmailService->processWebhook($payload);
-            } catch (\Throwable $e) {
-                $this->inboundCache->remove($replayKey);
-                throw $e;
-            }
-
-            if ($result['success']) {
-                return new JSONResponse(['success' => true, 'ticket_id' => $result['ticket_id'] ?? null]);
-            }
-
-            $this->inboundCache->remove($replayKey);
-            // Never echo service-internal reject reasons (Ticket not found vs
-            // Sender not authorized) — same invalid_payload as replay/rate paths.
-            $this->logger->warning('Inbound webhook processing rejected', [
-                'detail' => $result['error'] ?? 'unknown',
-            ]);
-            return new JSONResponse([
-                'success' => false,
-                'error' => $l->t('invalid_payload'),
-            ], 400);
         } finally {
             try {
                 $this->locking->releaseLock($replayLockKey, ILockingProvider::LOCK_EXCLUSIVE);
@@ -165,6 +164,28 @@ class InboundEmailController extends Controller
                 // Lock release failures must not mask the webhook response.
             }
         }
+
+        try {
+            $result = $this->inboundEmailService->processWebhook($payload);
+        } catch (\Throwable $e) {
+            $this->inboundCache->remove($replayKey);
+            throw $e;
+        }
+
+        if ($result['success']) {
+            return new JSONResponse(['success' => true, 'ticket_id' => $result['ticket_id'] ?? null]);
+        }
+
+        $this->inboundCache->remove($replayKey);
+        // Never echo service-internal reject reasons (Ticket not found vs
+        // Sender not authorized) — same invalid_payload as replay/rate paths.
+        $this->logger->warning('Inbound webhook processing rejected', [
+            'detail' => $result['error'] ?? 'unknown',
+        ]);
+        return new JSONResponse([
+            'success' => false,
+            'error' => $l->t('invalid_payload'),
+        ], 400);
     }
 
     /**
@@ -377,12 +398,18 @@ class InboundEmailController extends Controller
 
     private function isRateLimited(string $clientKey): bool
     {
-        $lockKey = 'ticketcheck/inbound/rl/' . $clientKey;
+        // oc_file_locks.key is varchar(64): raw paths this long would
+        // truncate on insert yet never match releaseLock's WHERE — a
+        // permanently leaked -1 lock (invisible 429 wall per bucket).
+        $lockKey = TicketWorkflowLock::boundLockKey('ticketcheck/inbound/rl/' . $clientKey);
         try {
             $this->locking->acquireLock($lockKey, ILockingProvider::LOCK_EXCLUSIVE, 'TicketCheck inbound rate limit');
         } catch (LockedException $e) {
             // Fail closed: under lock contention treat as limited so parallel
-            // floods cannot bypass the counter by racing the lock.
+            // floods cannot bypass the counter by racing the lock. A leaked
+            // lock (request killed mid-window) denies this bucket until the
+            // filelocking TTL — the critical section below is two cache ops,
+            // so that window is microseconds.
             return true;
         }
 

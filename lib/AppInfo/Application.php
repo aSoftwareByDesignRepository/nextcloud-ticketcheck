@@ -318,6 +318,16 @@ class Application extends App implements IBootstrap
             return $c->get('TicketService');
         });
 
+        $context->registerService(\OCA\Ticketcheck\Service\EffectiveProjectRoleResolver::class, function ($c) {
+            return new \OCA\Ticketcheck\Service\EffectiveProjectRoleResolver(
+                $c->get(\OCP\IDBConnection::class),
+                $c->get(\OCP\IGroupManager::class),
+                $c->get(\OCP\IUserManager::class),
+                $c->get(\OCA\Ticketcheck\Db\ProjectGroupMapper::class),
+                $c->get(\Psr\Log\LoggerInterface::class)
+            );
+        });
+
         $context->registerService('PermissionService', function ($c) {
             return new \OCA\Ticketcheck\Service\PermissionService(
                 $c->get(\OCP\IUserSession::class),
@@ -328,7 +338,8 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Service\PortalActorResolver::class),
                 $c->get(\Psr\Log\LoggerInterface::class),
                 $c->get(\OCP\IUserManager::class),
-                $c->get(\OCA\Ticketcheck\Agent\AgentContext::class)
+                $c->get(\OCA\Ticketcheck\Agent\AgentContext::class),
+                $c->get(\OCA\Ticketcheck\Service\EffectiveProjectRoleResolver::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\PermissionService::class, function ($c) {
@@ -390,7 +401,8 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IGroupManager::class),
                 $c->get(\OCP\IUserManager::class),
                 $c->get(\OCP\App\IAppManager::class),
-                $c->get(\OCA\Ticketcheck\Db\TicketAssigneeMapper::class)
+                $c->get(\OCA\Ticketcheck\Db\TicketAssigneeMapper::class),
+                $c->get(\OCA\Ticketcheck\Service\EffectiveProjectRoleResolver::class)
             );
         });
 
@@ -400,7 +412,11 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IDBConnection::class),
                 $c->get(\OCP\IUserManager::class),
                 $c->get(\Psr\Log\LoggerInterface::class),
+                $c->get(\OCA\Ticketcheck\Service\EffectiveProjectRoleResolver::class),
             );
+        });
+        $context->registerService(\OCA\Ticketcheck\Service\ProjectService::class, function ($c) {
+            return $c->get('ProjectService');
         });
 
         $context->registerService(\OCA\Ticketcheck\Service\TicketWorkflowLock::class, function ($c) {

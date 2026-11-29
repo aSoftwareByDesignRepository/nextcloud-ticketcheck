@@ -516,7 +516,7 @@ class EmailServiceWorkflowTest extends TestCase
         $guestProjectAccessMapper->method('getUsersForProject')->willReturn([]);
 
         $projectService = $this->createMock(ProjectService::class);
-        $projectService->expects(self::once())->method('getProjectMembers')->with(10)->willReturn([
+        $projectService->expects(self::once())->method('getEffectiveProjectMembers')->with(10)->willReturn([
             [
                 'user_id' => 'agent2',
                 'user_email' => 'agent@example.com',

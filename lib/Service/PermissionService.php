@@ -63,6 +63,7 @@ class PermissionService
     private ?\Psr\Log\LoggerInterface $logger;
     private ?\OCP\IUserManager $userManager;
     private ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null;
+    private ?EffectiveProjectRoleResolver $roleResolver = null;
 
     /** @var array<string, bool> Per-request group-membership cache (key: "userId:groupId") */
     private array $groupCache = [];
@@ -80,10 +81,12 @@ class PermissionService
         ?PortalActorResolver $actorResolver = null,
         ?\Psr\Log\LoggerInterface $logger = null,
         ?\OCP\IUserManager $userManager = null,
-        ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null
+        ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null,
+        ?EffectiveProjectRoleResolver $roleResolver = null
     ) {
         $this->agentContext = $agentContext;
         $this->actorResolver = $actorResolver;
+        $this->roleResolver = $roleResolver;
         $this->userManager = $userManager;
         $this->userSession = $userSession;
         $this->groupManager = $groupManager;
@@ -845,6 +848,12 @@ class PermissionService
             return false;
         }
 
+        // Effective membership (direct ∪ group legs): a group-derived
+        // project Admin gets the bulk-delete affordance too (spec §9.4).
+        if ($this->roleResolver !== null) {
+            return $this->roleResolver->userHasAdminMembership($userId);
+        }
+
         try {
             $qb = $this->db->getQueryBuilder();
             $qb->select('id')
@@ -865,6 +874,13 @@ class PermissionService
     {
         if ($projectId <= 0 || $userId === '') {
             return null;
+        }
+
+        // Effective membership: direct ∪ group-leg, max rank, cached per
+        // request (spec §9.4). Without the resolver the legacy direct
+        // query applies.
+        if ($this->roleResolver !== null) {
+            return $this->roleResolver->getEffectiveRole($projectId, $userId);
         }
 
         try {
@@ -1568,6 +1584,12 @@ class PermissionService
 
     private function hasProjectMembership(string $userId): bool
     {
+        // directRoles ∪ groupRoles non-empty — a group-linked user counts
+        // as a project member for staff-scope gates (spec §9.4).
+        if ($this->roleResolver !== null) {
+            return $this->roleResolver->userHasAnyMembership($userId);
+        }
+
         try {
             $qb = $this->db->getQueryBuilder();
             $qb->select($qb->func()->count('*'))

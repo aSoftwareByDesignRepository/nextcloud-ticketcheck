@@ -134,7 +134,11 @@ $kanbanColumnClass = static function (string $columnStatus): string {
                                                     aria-label="<?php p(strtr($l->t('kanban_change_status_for'), [
                                                         '{title}' => $item->getTitle(),
                                                     ])); ?>">
-                                                    <?php foreach (array_keys($columns) as $columnStatus): ?>
+                                                    <?php
+                                                        // Legal targets only — mirrors Ticket::TRANSITIONS enforced server-side.
+                                                        $cardStatusOptions = array_merge([$status], \OCA\Ticketcheck\Db\Ticket::allowedTransitionTargets($status));
+                                                        foreach ($cardStatusOptions as $columnStatus):
+                                                    ?>
                                                         <option value="<?php p($columnStatus); ?>" <?php if ($columnStatus === $status): ?>selected<?php endif; ?>><?php p($l->t('status_' . $columnStatus)); ?></option>
                                                     <?php endforeach; ?>
                                                 </select>

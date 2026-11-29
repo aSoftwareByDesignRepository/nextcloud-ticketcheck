@@ -15,6 +15,9 @@ $_['isAdmin'] = $_['isAdmin'] ?? false;
 $project = $_['project'];
 $customer = $_['customer'];
 $members = $_['members'];
+$groupLinks = is_array($_['groupLinks'] ?? null) ? $_['groupLinks'] : [];
+$groupOnlyMembers = is_array($_['groupOnlyMembers'] ?? null) ? $_['groupOnlyMembers'] : [];
+$memberGroupVia = is_array($_['memberGroupVia'] ?? null) ? $_['memberGroupVia'] : [];
 $availableUsers = $_['availableUsers'];
 $analytics = $_['projectAnalytics'] ?? null;
 $recentTickets = is_array($_['recentTickets'] ?? null) ? $_['recentTickets'] : [];
@@ -275,9 +278,20 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                     <div class="helpdesk-card tc-project-detail-team__members" aria-labelledby="project-members-list-title">
                         <div class="helpdesk-card__header">
                             <h3 id="project-members-list-title" class="helpdesk-card__title helpdesk-project-detail-card-title"><?php p($l->t('team_members')); ?></h3>
+                            <span id="project-members-count" class="helpdesk-text-muted tc-project-detail-members-count">
+                                <?php
+                                $directCount = is_array($members) ? count($members) : 0;
+                                $groupOnlyCount = is_array($groupOnlyMembers) ? count($groupOnlyMembers) : 0;
+                                if ($groupOnlyCount > 0) {
+                                    p(strtr($l->t('members_count_direct_via'), ['{direct}' => $directCount, '{via}' => $groupOnlyCount]));
+                                } else {
+                                    p($directCount);
+                                }
+                                ?>
+                            </span>
                         </div>
                         <div class="helpdesk-card__body">
-                            <?php if (empty($members)): ?>
+                            <?php if (empty($members) && empty($groupOnlyMembers)): ?>
                                 <div class="helpdesk-empty">
                                     <div class="helpdesk-empty__icon" aria-hidden="true">
                                         <?php print_unescaped(IconCatalog::render('users')); ?>
@@ -301,6 +315,14 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                                                             </button>
                                                         <?php else: ?>
                                                             <span class="helpdesk-badge"><?php p($memberRole); ?></span>
+                                                        <?php endif; ?>
+                                                        <?php
+                                                        $viaNames = $memberGroupVia[(string)($member['user_id'] ?? '')] ?? [];
+                                                        if (is_array($viaNames) && $viaNames !== []): ?>
+                                                            <span class="tc-badge tc-badge--muted tc-member-via-badge" data-via-badge data-user-id="<?php p($member['user_id']); ?>"
+                                                                title="<?php p($l->t('member_via_groups_title')); ?>">
+                                                                <?php p(strtr($l->t('via_group'), ['{group}' => implode(', ', $viaNames)])); ?>
+                                                            </span>
                                                         <?php endif; ?>
                                                     </div>
                                                     <?php if (!empty($member['user_email'])): ?>
@@ -328,8 +350,113 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                                             <?php endif; ?>
                                         </li>
                                     <?php endforeach; ?>
+                                    <?php foreach ($groupOnlyMembers as $groupMember): ?>
+                                        <?php
+                                        $gmRole = (string)($groupMember['role'] ?? 'Support User');
+                                        $gmUid = (string)($groupMember['user_id'] ?? '');
+                                        $gmVia = is_array($groupMember['via_group_names'] ?? null) ? $groupMember['via_group_names'] : [];
+                                        ?>
+                                        <li class="helpdesk-member-card helpdesk-project-detail-member-card tc-project-detail-member-card--full tc-project-detail-member-card--group" data-group-member data-user-id="<?php p($gmUid); ?>">
+                                            <div class="helpdesk-member-card__info">
+                                                <div class="helpdesk-member-avatar" aria-hidden="true"><?php p(strtoupper(substr((string)($groupMember['user_name'] ?? '?'), 0, 1))); ?></div>
+                                                <div class="helpdesk-member-text">
+                                                    <div class="helpdesk-member-topline">
+                                                        <span class="helpdesk-member-name"><?php p($groupMember['user_name'] ?? $gmUid); ?></span>
+                                                        <span class="helpdesk-badge"><?php p($gmRole); ?></span>
+                                                        <span class="tc-badge tc-badge--muted tc-member-via-badge"
+                                                            title="<?php p($l->t('member_via_groups_title')); ?>">
+                                                            <?php p(strtr($l->t('via_group'), ['{group}' => implode(', ', $gmVia)])); ?>
+                                                        </span>
+                                                    </div>
+                                                    <?php if (!empty($groupMember['user_email'])): ?>
+                                                        <div class="helpdesk-member-email"><?php p($groupMember['user_email']); ?></div>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                            <?php if (!empty($_['canManage'])): ?>
+                                                <div class="helpdesk-member-actions">
+                                                    <button type="button" class="helpdesk-btn helpdesk-btn--sm helpdesk-btn--danger helpdesk-btn--icon"
+                                                        disabled aria-disabled="true"
+                                                        title="<?php p($l->t('remove_disabled_group_member')); ?>"
+                                                        aria-label="<?php p($l->t('remove_disabled_group_member')); ?>">
+                                                        <?php print_unescaped(IconCatalog::render('x')); ?>
+                                                    </button>
+                                                </div>
+                                            <?php endif; ?>
+                                        </li>
+                                    <?php endforeach; ?>
                                 </ul>
                             <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="helpdesk-card tc-project-detail-team__groups" aria-labelledby="project-groups-list-title" id="project-groups-card" data-project-id="<?php p($pid); ?>">
+                        <div class="helpdesk-card__header tc-project-groups__header">
+                            <h3 id="project-groups-list-title" class="helpdesk-card__title helpdesk-project-detail-card-title"><?php p($l->t('linked_groups')); ?></h3>
+                            <?php if (!empty($_['canManage'])): ?>
+                                <button type="button" id="link-group-btn" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm">
+                                    <?php p($l->t('link_group')); ?>
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                        <div class="helpdesk-card__body">
+                            <p class="helpdesk-text-muted tc-project-groups__lead"><?php p($l->t('linked_groups_lead')); ?></p>
+                            <div class="helpdesk-empty" data-group-links-empty<?php if (!empty($groupLinks)): ?> hidden<?php endif; ?>>
+                                <div class="helpdesk-empty__icon" aria-hidden="true">
+                                    <?php print_unescaped(IconCatalog::render('users')); ?>
+                                </div>
+                                <h3 class="helpdesk-empty__title"><?php p($l->t('no_linked_groups_yet')); ?></h3>
+                                <p class="helpdesk-empty__text"><?php p($l->t('linked_groups_empty_hint')); ?></p>
+                            </div>
+                            <ul class="tc-project-groups-list" data-group-links-list<?php if (empty($groupLinks)): ?> hidden<?php endif; ?>>
+                                <?php foreach ($groupLinks as $link): ?>
+                                    <?php
+                                    $linkGid = (string)($link['group_id'] ?? '');
+                                    $linkRole = (string)($link['role'] ?? 'Support User');
+                                    $linkMissing = !empty($link['missing']);
+                                    $linkCount = isset($link['member_count']) && $link['member_count'] !== null ? (int)$link['member_count'] : null;
+                                    ?>
+                                    <li class="helpdesk-member-card helpdesk-project-detail-member-card tc-project-group-row" data-group-id="<?php p($linkGid); ?>" data-member-count="<?php p($linkCount === null ? '' : (string)$linkCount); ?>" data-display-name="<?php p((string)($link['display_name'] ?? $linkGid)); ?>" data-missing="<?php p($linkMissing ? '1' : '0'); ?>">
+                                        <div class="helpdesk-member-card__info">
+                                            <div class="helpdesk-member-avatar" aria-hidden="true"><?php p(strtoupper(substr((string)($link['display_name'] ?? $linkGid), 0, 1))); ?></div>
+                                            <div class="helpdesk-member-text">
+                                                <div class="helpdesk-member-topline">
+                                                    <span class="helpdesk-member-name"><?php p((string)($link['display_name'] ?? $linkGid)); ?></span>
+                                                    <span class="helpdesk-badge" data-group-role-badge><?php p($linkRole); ?></span>
+                                                    <?php if ($linkMissing): ?>
+                                                        <span class="tc-badge tc-badge--warning tc-group-stale-badge"><?php p($l->t('group_not_found')); ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="helpdesk-member-email">
+                                                    <?php if ($linkCount !== null): ?>
+                                                        <?php p(strtr($l->t('group_member_count'), ['{count}' => (string)$linkCount])); ?>
+                                                    <?php else: ?>
+                                                        <?php p($linkGid); ?>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <?php if (!empty($_['canManage'])): ?>
+                                            <div class="helpdesk-member-actions">
+                                                <button type="button" class="helpdesk-btn helpdesk-btn--sm helpdesk-btn--icon tc-group-menu-btn"
+                                                    data-group-menu data-group-id="<?php p($linkGid); ?>"
+                                                    aria-haspopup="menu" aria-expanded="false"
+                                                    aria-label="<?php p($l->t('group_row_options')); ?>">
+                                                    <?php print_unescaped(IconCatalog::render('menu')); ?>
+                                                </button>
+                                                <div class="helpdesk-popover helpdesk-hidden" data-group-menu-popover data-group-id="<?php p($linkGid); ?>" role="menu">
+                                                    <div class="helpdesk-text-muted helpdesk-project-detail-role-help"><?php p($l->t('change_member_role')); ?></div>
+                                                    <button type="button" class="helpdesk-popover__item" data-group-role-option value="Support User" role="menuitem"><?php p($l->t('support_user')); ?></button>
+                                                    <button type="button" class="helpdesk-popover__item" data-group-role-option value="Agent" role="menuitem"><?php p($l->t('agent')); ?></button>
+                                                    <button type="button" class="helpdesk-popover__item" data-group-role-option value="Admin" role="menuitem"><?php p($l->t('admin')); ?></button>
+                                                    <div class="helpdesk-popover__divider"></div>
+                                                    <button type="button" class="helpdesk-popover__item helpdesk-popover__item--danger" data-group-unlink role="menuitem"><?php p($l->t('unlink_group')); ?></button>
+                                                </div>
+                                            </div>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
                         </div>
                     </div>
 
@@ -402,6 +529,42 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                         </div>
                     <?php endif; ?>
                 </div>
+
+                <?php if (!empty($_['canManage'])): ?>
+                <dialog id="link-group-dialog" class="helpdesk-dialog ticket-detail-dialog" aria-labelledby="link-group-dialog-title" aria-describedby="link-group-dialog-desc">
+                    <h2 id="link-group-dialog-title" class="helpdesk-dialog__title"><?php p($l->t('link_group')); ?></h2>
+                    <p id="link-group-dialog-desc" class="helpdesk-text-muted ticket-detail-dialog-desc"><?php p($l->t('link_group_dialog_description')); ?></p>
+                    <form id="link-group-form" method="dialog" novalidate>
+                        <div class="helpdesk-form-group">
+                            <label for="link-group-search" class="helpdesk-form-label"><?php p($l->t('group_label')); ?></label>
+                            <div class="tc-select-combobox" id="link-group-combobox">
+                                <input type="text" id="link-group-search" class="helpdesk-form-control" role="combobox"
+                                    aria-expanded="false" aria-autocomplete="list" aria-controls="link-group-search-results"
+                                    autocomplete="off" spellcheck="false" required />
+                                <input type="hidden" id="link-group-id" name="group_id" />
+                                <div id="link-group-search-results" class="tc-select-combobox__results" role="listbox" hidden></div>
+                                <div id="link-group-search-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                            </div>
+                            <div id="link-group-volume-hint" class="helpdesk-text-muted tc-link-group__volume" role="note" hidden></div>
+                            <div class="tc-field-error" data-field-error="group_id" hidden></div>
+                        </div>
+                        <div class="helpdesk-form-group">
+                            <label for="link-group-role" class="helpdesk-form-label"><?php p($l->t('role_label')); ?></label>
+                            <select id="link-group-role" name="role" class="helpdesk-form-control">
+                                <option value="Support User"><?php p($l->t('support_user')); ?></option>
+                                <option value="Agent"><?php p($l->t('agent')); ?></option>
+                                <option value="Admin"><?php p($l->t('admin')); ?></option>
+                            </select>
+                            <div class="tc-field-error" data-field-error="role" hidden></div>
+                        </div>
+                        <div id="link-group-form-status" class="helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                        <div class="helpdesk-form-actions ticket-detail-dialog-actions">
+                            <button type="button" class="helpdesk-btn helpdesk-btn--ghost" id="link-group-cancel"><?php p($l->t('cancel_button')); ?></button>
+                            <button type="submit" class="helpdesk-btn helpdesk-btn--primary" id="link-group-submit" disabled><?php p($l->t('link_group')); ?></button>
+                        </div>
+                    </form>
+                </dialog>
+                <?php endif; ?>
             </section>
 
             <?php if (!empty($_['canManage']) || !empty($_['guests'])): ?>

@@ -224,6 +224,16 @@ return [
         ['name' => 'projectMember#getAvailableUsers', 'url' => '/api/users/available', 'verb' => 'GET'],
         ['name' => 'projectMember#bulkAdd', 'url' => '/api/projects/{projectId}/members/bulk', 'verb' => 'POST', 'requirements' => ['projectId' => '\\d+']],
 
+        // Project group-link routes (spec: project-group-membership-2026-11-29 §9.2).
+        // `groups/search` is registered BEFORE any parameterized {groupId}
+        // route so 'search' can never bind as a gid.
+        ['name' => 'projectGroup#searchGroups', 'url' => '/api/projects/{projectId}/groups/search', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectGroup#listGroups', 'url' => '/api/projects/{projectId}/groups', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectGroup#linkGroup', 'url' => '/api/projects/{projectId}/groups', 'verb' => 'POST', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectGroup#updateGroupRole', 'url' => '/api/projects/{projectId}/groups/{groupId}', 'verb' => 'PUT', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectGroup#unlinkGroup', 'url' => '/api/projects/{projectId}/groups/{groupId}', 'verb' => 'DELETE', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectGroup#getEffectiveMembers', 'url' => '/api/projects/{projectId}/members/effective', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+
         // Customer Management routes
         ['name' => 'customer#index', 'url' => '/customers', 'verb' => 'GET'],
         ['name' => 'customer#create', 'url' => '/customers/create', 'verb' => 'GET'],

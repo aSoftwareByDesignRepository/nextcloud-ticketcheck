@@ -1309,12 +1309,15 @@ class GuestUserController extends Controller
 
     private function guestEmailLockKey(string $email): string
     {
-        return 'ticketcheck/guest/email/' . strtolower(trim($email));
+        // boundLockKey: raw emails can exceed the 64-char oc_file_locks.key
+        // column — overlong keys truncate on acquire yet never match on
+        // release, leaking a held lock.
+        return TicketWorkflowLock::boundLockKey('ticketcheck/guest/email/' . strtolower(trim($email)));
     }
 
     private function guestAccessLockKey(string $userId): string
     {
-        return 'ticketcheck/guest/access/' . $userId;
+        return TicketWorkflowLock::boundLockKey('ticketcheck/guest/access/' . $userId);
     }
 
     private function guestPasswordLockKey(string $userId): string

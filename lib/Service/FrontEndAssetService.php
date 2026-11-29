@@ -208,6 +208,12 @@ class FrontEndAssetService
 			Util::addScript(Application::APP_ID, 'deletion-modal');
 		}
 
+		if ($pageScript === 'project-detail') {
+			// Linked-groups card, link dialog, provenance pills (additive
+			// to project-detail.js member flows).
+			Util::addScript(Application::APP_ID, 'project-groups');
+		}
+
 		if ($pageScript === 'ticket-form') {
 			// Enhances the resources multi-select on create/edit (ARCH-04: page
 			// assets live here, not via Util::addScript inside templates).

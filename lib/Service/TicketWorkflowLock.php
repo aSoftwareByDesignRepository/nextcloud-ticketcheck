@@ -158,7 +158,7 @@ class TicketWorkflowLock
 	 * Keeps the readable head so keys stay greppable, and appends a sha256
 	 * tail so long keys (guest emails, uids) never collide after truncation.
 	 */
-	private static function boundLockKey(string $key): string
+	public static function boundLockKey(string $key): string
 	{
 		if (strlen($key) <= self::MAX_LOCK_KEY_LENGTH) {
 			return $key;

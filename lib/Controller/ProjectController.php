@@ -11,6 +11,7 @@ namespace OCA\Ticketcheck\Controller;
 
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\ProjectMemberService;
+use OCA\Ticketcheck\Service\ProjectGroupService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\SafeInternalRedirect;
 use OCA\Ticketcheck\Service\DeletionService;
@@ -58,6 +59,7 @@ class ProjectController extends Controller
     private LocaleFormatService $localeFormat;
     private NavigationContextService $navigationContext;
     private FrontEndAssetService $frontEndAssets;
+    private ?ProjectGroupService $projectGroupService;
 
     public function __construct(
         string $appName,
@@ -77,6 +79,7 @@ class ProjectController extends Controller
         LocaleFormatService $localeFormat,
         NavigationContextService $navigationContext,
         FrontEndAssetService $frontEndAssets,
+        ?ProjectGroupService $projectGroupService = null,
     ) {
         parent::__construct($appName, $request);
         $this->projectService = $projectService;
@@ -94,6 +97,7 @@ class ProjectController extends Controller
         $this->localeFormat = $localeFormat;
         $this->navigationContext = $navigationContext;
         $this->frontEndAssets = $frontEndAssets;
+        $this->projectGroupService = $projectGroupService;
     }
 
     /**
@@ -289,12 +293,50 @@ class ProjectController extends Controller
                 ]);
             }
 
+            // Group links + effective-roster provenance (spec:
+            // project-group-membership-2026-11-29). Read failures degrade
+            // to "no links" — the member plane must never 500 on group
+            // metadata (upgrade window, backend outage).
+            $groupLinks = [];
+            $groupOnlyMembers = [];
+            $memberGroupVia = [];
+            if ($this->projectGroupService !== null) {
+                try {
+                    $groupLinks = $this->projectGroupService->getProjectGroupLinks($id);
+                    $directIds = [];
+                    foreach ($membersForView as $member) {
+                        $directIds[(string)($member['user_id'] ?? '')] = true;
+                    }
+                    foreach ($this->projectGroupService->getEffectiveMembers($id) as $effective) {
+                        $uid = (string)($effective['user_id'] ?? '');
+                        if ($uid === '') {
+                            continue;
+                        }
+                        $viaNames = $effective['via_group_names'] ?? [];
+                        if (is_array($viaNames) && $viaNames !== []) {
+                            $memberGroupVia[$uid] = array_values(array_map('strval', $viaNames));
+                        }
+                        if (!isset($directIds[$uid])) {
+                            $groupOnlyMembers[] = $effective;
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Failed to load project group links', [
+                        'project_id' => $id,
+                        'exception' => $e,
+                    ]);
+                }
+            }
+
             $response = $this->renderAppPage(
                 'projects/detail',
                 [
                     'project' => $project,
                     'customer' => $customer,
                     'members' => $membersForView,
+                    'groupLinks' => $groupLinks,
+                    'groupOnlyMembers' => $groupOnlyMembers,
+                    'memberGroupVia' => $memberGroupVia,
                     'availableUsers' => $availableUsers,
                     'guests' => $guests,
                     'allGuests' => $allGuests,

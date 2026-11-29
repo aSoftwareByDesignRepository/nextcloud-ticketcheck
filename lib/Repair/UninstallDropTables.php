@@ -46,6 +46,7 @@ final class UninstallDropTables implements IRepairStep
 	 */
 	public const TABLES = [
 		'hd_kb_helpful',
+		'hd_proj_groups',
 		'hd_proj_members',
 		'helpdesk_assignments',
 		'helpdesk_attachments',

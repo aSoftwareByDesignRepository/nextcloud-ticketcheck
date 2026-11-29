@@ -39,7 +39,9 @@ class AssignableUserSearchService
 
         if ($projectId !== null && $projectId > 0) {
             try {
-                $projectMembers = $this->projectService->getProjectMembers($projectId);
+                // Effective roster (direct ∪ group legs) — linked-group
+                // members are assignable (spec §9.4).
+                $projectMembers = $this->projectService->getEffectiveProjectMembers($projectId);
                 foreach ($projectMembers as $member) {
                     if ($this->groupManager->isInGroup((string)$member['user_id'], PermissionService::GROUP_HELPDESK_CUSTOMERS)) {
                         continue;

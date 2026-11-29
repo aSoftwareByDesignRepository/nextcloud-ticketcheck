@@ -55,17 +55,23 @@ class PersonalSettings implements ISettings
         $isGuest = $this->groupManager->isInGroup($userId, 'helpdesk_customers');
         $prefs = $this->emailPreferences->getUserPreferences($userId, $isGuest);
 
+        // "AI access (MCP)" — scoped agent tokens (self-mint when enabled).
+        // The payload computes visibility; guests never see the section.
+        $agentAccess = $this->agentSettings !== null
+            ? $this->agentSettings->payload($userId)
+            : ['visible' => false];
+        if (is_array($agentAccess) && ($agentAccess['visible'] ?? false)) {
+            Util::addScript('ticketcheck', 'agent-access');
+            Util::addStyle('ticketcheck', 'agent-access');
+        }
+
         $parameters = [
             'preferences' => $prefs,
             'isGuest' => $isGuest,
             'l' => $this->l10nFactory->get('ticketcheck'),
             'urlGenerator' => $this->urlGenerator,
             'saveUrl' => $this->urlGenerator->linkToRoute('ticketcheck.userPreferences.saveEmailPreferences'),
-            // "AI access (MCP)" — scoped agent tokens (self-mint when enabled).
-            // The payload computes visibility; guests never see the section.
-            'agentAccess' => $this->agentSettings !== null
-                ? $this->agentSettings->payload($userId)
-                : ['visible' => false],
+            'agentAccess' => $agentAccess,
         ];
 
         return new TemplateResponse('ticketcheck', 'settings/personal', $parameters);

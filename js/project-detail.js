@@ -182,9 +182,13 @@
         if (!C || typeof C.confirmDialog !== 'function') {
             return;
         }
+        const hasGroupLeg = Array.from(document.querySelectorAll('[data-via-badge]'))
+            .some(function (pill) { return pill.getAttribute('data-user-id') === userId; });
         const confirmed = await C.confirmDialog({
             title: t('ticketcheck', 'Confirm'),
-            body: tSafe('remove_member_confirm', 'Remove this team member from the project?\n\nThey will lose access to project tickets.'),
+            body: hasGroupLeg
+                ? tSafe('remove_member_confirm_via_group', 'Remove this team member from the project?\n\nThey are also a member via a linked group — they will keep access to project tickets through that group.')
+                : tSafe('remove_member_confirm', 'Remove this team member from the project?\n\nThey will lose access to project tickets.'),
             danger: true,
         });
         if (!confirmed) {

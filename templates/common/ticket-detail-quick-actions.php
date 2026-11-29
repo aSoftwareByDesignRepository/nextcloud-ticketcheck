@@ -38,18 +38,16 @@ if ($meUid !== null) {
 			<div class="helpdesk-form-group ticket-detail-form-group-compact tc-field">
 				<label for="status-select" class="helpdesk-form-label"><?php p($l->t('change_status')); ?></label>
 				<select id="status-select" class="helpdesk-form-control" data-ticket-id="<?php p($ticket->getId()); ?>">
-					<option value="new" <?php if ($ticket->getStatus() === 'new') {
+					<?php
+						// Only legal moves — mirrors Ticket::TRANSITIONS enforced server-side.
+						$currentStatus = \OCA\Ticketcheck\Db\Ticket::normalizeStatus($ticket->getStatus()) ?? 'new';
+						$statusOptions = array_merge([$currentStatus], \OCA\Ticketcheck\Db\Ticket::allowedTransitionTargets($currentStatus));
+						foreach ($statusOptions as $statusOpt):
+					?>
+					<option value="<?php p($statusOpt); ?>" <?php if ($statusOpt === $currentStatus) {
 						p('selected');
-					} ?>><?php p($l->t('new_status')); ?></option>
-					<option value="in_progress" <?php if ($ticket->getStatus() === 'in_progress' || $ticket->getStatus() === 'working') {
-						p('selected');
-					} ?>><?php p($l->t('in_progress_status')); ?></option>
-					<option value="waiting" <?php if ($ticket->getStatus() === 'waiting') {
-						p('selected');
-					} ?>><?php p($l->t('waiting_status')); ?></option>
-					<option value="done" <?php if ($ticket->getStatus() === 'done') {
-						p('selected');
-					} ?>><?php p($l->t('done_status')); ?></option>
+					} ?>><?php p($l->t($statusOpt . '_status')); ?></option>
+					<?php endforeach; ?>
 				</select>
 			</div>
 

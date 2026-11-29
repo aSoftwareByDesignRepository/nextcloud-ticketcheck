@@ -72,6 +72,20 @@ class Provider implements IProvider
             'ticket_comment_added' => ((string)($params['is_internal'] ?? '0')) === '1'
                 ? $this->l10n->t('Added internal note to ticket %s', [$ticketLabel])
                 : $this->l10n->t('Added comment to ticket %s', [$ticketLabel]),
+            'project_group_linked' => $this->l10n->t('Linked group %1$s to project %2$s with role %3$s', [
+                (string)($params['group_id'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+                (string)($params['role'] ?? ''),
+            ]),
+            'project_group_unlinked' => $this->l10n->t('Unlinked group %1$s from project %2$s', [
+                (string)($params['group_id'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+            ]),
+            'project_group_role_changed' => $this->l10n->t('Changed role of group %1$s on project %2$s to %3$s', [
+                (string)($params['group_id'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+                (string)($params['role'] ?? ''),
+            ]),
             default => throw new UnknownActivityException(),
         };
 

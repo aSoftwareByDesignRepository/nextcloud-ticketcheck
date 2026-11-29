@@ -17,6 +17,7 @@ use OCA\Ticketcheck\Db\Comment;
 use OCA\Ticketcheck\Db\CommentMapper;
 use OCA\Ticketcheck\Db\Attachment;
 use OCA\Ticketcheck\Db\AttachmentMapper;
+use OCA\Ticketcheck\Exception\IllegalStatusTransitionException;
 use OCA\Ticketcheck\Service\AssignmentService;
 use OCA\Ticketcheck\Service\AttachmentCleanupService;
 use OCA\Ticketcheck\Service\CompanionNotificationService;
@@ -633,6 +634,9 @@ class TicketService
             if (!in_array($status, Ticket::getStatuses(), true)) {
                 throw new \Exception('Invalid status');
             }
+            if (!Ticket::canTransition($ticket->getStatus(), $status)) {
+                throw new IllegalStatusTransitionException((string) $ticket->getStatus(), $status);
+            }
             $ticket->setStatus($status);
             $this->syncClosedAtForStatus($ticket, $status);
         }
@@ -760,6 +764,9 @@ class TicketService
 
         if (!in_array($status, Ticket::getStatuses(), true)) {
             throw new \Exception('Invalid status');
+        }
+        if (!Ticket::canTransition($ticket->getStatus(), $status)) {
+            throw new IllegalStatusTransitionException((string) $ticket->getStatus(), $status);
         }
 
         $ticket->setStatus($status);

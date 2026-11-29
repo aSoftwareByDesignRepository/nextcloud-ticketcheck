@@ -323,6 +323,53 @@ class Ticket extends Entity
     }
 
     /**
+     * Legal forward transitions. `done` is terminal except reopen to
+     * in_progress — a resolved ticket is never "new" again and cannot skip
+     * straight back into a wait state. same→same is a legal no-op so
+     * idempotent writes (re-asserting the current status) never fail.
+     */
+    private const TRANSITIONS = [
+        self::STATUS_NEW => [self::STATUS_IN_PROGRESS, self::STATUS_WAITING, self::STATUS_DONE],
+        self::STATUS_IN_PROGRESS => [self::STATUS_NEW, self::STATUS_WAITING, self::STATUS_DONE],
+        self::STATUS_WAITING => [self::STATUS_NEW, self::STATUS_IN_PROGRESS, self::STATUS_DONE],
+        self::STATUS_DONE => [self::STATUS_IN_PROGRESS],
+    ];
+
+    /**
+     * Forward targets a ticket in $current may move to (current excluded —
+     * callers render "move to …" menus from this list).
+     * @return list<string>
+     */
+    public static function allowedTransitionTargets(?string $current): array
+    {
+        $from = self::normalizeStatus($current) ?? '';
+        if (!isset(self::TRANSITIONS[$from])) {
+            // Unknown/legacy raw value: do not wedge the row — allow the full set.
+            return self::getStatuses();
+        }
+        return self::TRANSITIONS[$from];
+    }
+
+    /**
+     * Is a transition from→to legal? Legacy aliases normalize first; an
+     * unparseable `from` allows any target (escape hatch so a corrupted row
+     * can always be repaired) while an unparseable `to` always fails.
+     */
+    public static function canTransition(?string $from, ?string $to): bool
+    {
+        $f = self::normalizeStatus($from);
+        $t = self::normalizeStatus($to);
+        if ($t === null || !in_array($t, self::getStatuses(), true)) {
+            return false;
+        }
+        if ($f === $t) {
+            return true;
+        }
+        $targets = self::TRANSITIONS[$f ?? ''] ?? self::getStatuses();
+        return in_array($t, $targets, true);
+    }
+
+    /**
      * Map legacy statuses to the new simplified model
      */
     public static function normalizeStatus(?string $status): ?string

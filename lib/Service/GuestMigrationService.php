@@ -18,6 +18,7 @@ use OCA\Ticketcheck\Db\GuestAlias;
 use OCA\Ticketcheck\Db\GuestAliasMapper;
 use OCA\Ticketcheck\Db\GuestMiglogMapper;
 use OCA\Ticketcheck\Db\GuestProjectAccessMapper;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCP\IConfig;
 use OCP\IGroupManager;
 use OCP\IUserManager;
@@ -170,7 +171,7 @@ class GuestMigrationService
     public function migrateOne(string $uid, string $actor, ?int $forcedIdentityId = null): array
     {
         try {
-            $this->locking->acquireLock('ticketcheck_guest_access_' . $uid, ILockingProvider::LOCK_EXCLUSIVE, 'guest migration ' . $uid);
+            $this->locking->acquireLock(TicketWorkflowLock::boundLockKey('ticketcheck_guest_access_' . $uid), ILockingProvider::LOCK_EXCLUSIVE, 'guest migration ' . $uid);
         } catch (LockedException) {
             return ['bucket' => 'error', 'error' => 'locked'];
         }

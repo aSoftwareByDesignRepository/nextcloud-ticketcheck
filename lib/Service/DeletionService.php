@@ -837,6 +837,15 @@ class DeletionService
             $deletedCounts['project_members'] = $deletedMembers;
         }
 
+        // Delete project group links (no FK cascade).
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete('hd_proj_groups')
+            ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+        $deletedGroupLinks = $qb->executeStatement();
+        if ($deletedGroupLinks > 0) {
+            $deletedCounts['project_group_links'] = $deletedGroupLinks;
+        }
+
         // Delete project
         $project = $this->projectMapper->find($projectId);
         $this->projectMapper->delete($project);

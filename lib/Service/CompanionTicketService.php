@@ -415,12 +415,41 @@ class CompanionTicketService
 	 */
 	public function assignableUsers(int $id, string $query, int $limit): array
 	{
-		$this->requireEditableTicket($id);
+		$ticket = $this->requireEditableTicket($id);
 		$limit = max(5, min(50, $limit));
 		$query = trim($query);
 		$needle = $query !== '' ? mb_strtolower($query, 'UTF-8') : '';
 		$out = [];
 		$seen = [];
+
+		// Project member leg first — effective roster (direct ∪ group legs),
+		// mirrors the web assignable picker (spec §9.4). Shape stays
+		// {id, displayName}; group-derived users only ADD items.
+		$projectId = $ticket->getProjectId();
+		if ($projectId !== null && (int)$projectId > 0) {
+			try {
+				foreach ($this->projectService->getEffectiveProjectMembers((int)$projectId) as $member) {
+					$uid = (string)($member['user_id'] ?? '');
+					if ($uid === '' || isset($seen[$uid])) {
+						continue;
+					}
+					$display = (string)($member['user_name'] ?? $uid);
+					if ($needle !== '') {
+						$hay = mb_strtolower($uid . ' ' . $display, 'UTF-8');
+						if (!str_contains($hay, $needle)) {
+							continue;
+						}
+					}
+					$seen[$uid] = true;
+					$out[] = ['id' => $uid, 'displayName' => $display];
+					if (count($out) >= $limit) {
+						return $out;
+					}
+				}
+			} catch (\Throwable) {
+				// expansion failure must not break the picker — fall through to groups
+			}
+		}
 
 		foreach ([PermissionService::GROUP_HELPDESK_ADMINS, PermissionService::GROUP_HELPDESK_AGENTS] as $groupId) {
 			$group = $this->groupManager->get($groupId);
@@ -881,9 +910,7 @@ class CompanionTicketService
 	 */
 	public function allowedTransitions(string $current): array
 	{
-		$current = Ticket::normalizeStatus($current) ?? $current;
-		$all = Ticket::getStatuses();
-		return array_values(array_filter($all, static fn (string $s): bool => $s !== $current));
+		return Ticket::allowedTransitionTargets($current);
 	}
 
 	/**

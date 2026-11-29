@@ -216,7 +216,7 @@ class TicketControllerFilterOptionsTest extends TestCase
         $this->permissionService->method('isGuest')->willReturn(false);
         $this->permissionService->method('canViewHelpdeskOverview')->willReturn(true);
         $this->projectService->expects(self::once())
-            ->method('getProjectMembers')
+            ->method('getEffectiveProjectMembers')
             ->with(42)
             ->willReturn([
                 ['user_id' => 'team_a', 'user_name' => 'Project Alice'],

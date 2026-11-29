@@ -37,6 +37,7 @@ class ProjectMemberService
     private PermissionService $permissionService;
     private TicketWorkflowLock $workflowLock;
     private LoggerInterface $logger;
+    private ?EffectiveProjectRoleResolver $roleResolver;
 
     public function __construct(
         IDBConnection $db,
@@ -45,7 +46,8 @@ class ProjectMemberService
         IGroupManager $groupManager,
         PermissionService $permissionService,
         TicketWorkflowLock $workflowLock,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        ?EffectiveProjectRoleResolver $roleResolver = null
     ) {
         $this->db = $db;
         $this->userManager = $userManager;
@@ -54,6 +56,7 @@ class ProjectMemberService
         $this->permissionService = $permissionService;
         $this->workflowLock = $workflowLock;
         $this->logger = $logger;
+        $this->roleResolver = $roleResolver;
     }
 
     /**
@@ -272,17 +275,62 @@ class ProjectMemberService
 
         $result = $qb->executeQuery();
         $projects = [];
+        $byId = [];
 
         while ($row = $result->fetch()) {
-            $projects[] = [
+            $entry = [
                 'id' => (int)$row['id'],
                 'name' => $row['name'],
                 'customer_id' => $row['customer_id'] ? (int)$row['customer_id'] : null,
                 'role' => $row['role'],
             ];
+            $projects[] = $entry;
+            $byId[$entry['id']] = count($projects) - 1;
         }
 
         $result->closeCursor();
+
+        // Union with group-leg projects (spec §9.4): dedupe, max rank role.
+        if ($this->roleResolver !== null) {
+            try {
+                $extraIds = [];
+                $roles = $this->roleResolver->getUserProjectRoles($userId);
+                foreach ($roles as $pid => $role) {
+                    if (isset($byId[$pid])) {
+                        if (EffectiveProjectRoleResolver::roleRank((string)$role)
+                            > EffectiveProjectRoleResolver::roleRank((string)$projects[$byId[$pid]]['role'])) {
+                            $projects[$byId[$pid]]['role'] = $role;
+                        }
+                        continue;
+                    }
+                    $extraIds[] = $pid;
+                }
+                if ($extraIds !== []) {
+                    $qbExtra = $this->db->getQueryBuilder();
+                    $qbExtra->select('p.id', 'p.name', 'p.customer_id')
+                        ->from('helpdesk_projects', 'p')
+                        ->where($qbExtra->expr()->in('p.id', $qbExtra->createNamedParameter($extraIds, IQueryBuilder::PARAM_INT_ARRAY)));
+                    $extraResult = $qbExtra->executeQuery();
+                    while ($row = $extraResult->fetch()) {
+                        $pid = (int)$row['id'];
+                        $projects[] = [
+                            'id' => $pid,
+                            'name' => $row['name'],
+                            'customer_id' => $row['customer_id'] ? (int)$row['customer_id'] : null,
+                            'role' => $roles[$pid],
+                        ];
+                    }
+                    $extraResult->closeCursor();
+                    usort($projects, static fn (array $a, array $b): int => strcasecmp((string)$a['name'], (string)$b['name']));
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('getUserProjects: group-leg union failed; direct rows only', [
+                    'user_id' => $userId,
+                    'exception' => $e,
+                ]);
+            }
+        }
+
         return $projects;
     }
 

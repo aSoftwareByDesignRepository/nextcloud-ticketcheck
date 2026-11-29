@@ -16,6 +16,7 @@ use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\TicketCategoryService;
 use OCA\Ticketcheck\Service\TicketResourceService;
+use OCA\Ticketcheck\Exception\IllegalStatusTransitionException;
 use OCA\Ticketcheck\Exception\ValidationException;
 use OCA\Ticketcheck\Service\TicketService;
 use OCA\Ticketcheck\Service\PermissionService;
@@ -699,7 +700,7 @@ class TicketController extends Controller
                 // First: Get project team members (if ticket has a project)
                 if ($ticket->getProjectId()) {
                     try {
-                        $projectMembers = $this->projectService->getProjectMembers($ticket->getProjectId());
+                        $projectMembers = $this->projectService->getEffectiveProjectMembers($ticket->getProjectId());
                         foreach ($projectMembers as $member) {
                             $availableAgents[$member['user_id']] = [
                                 'user_id' => $member['user_id'],
@@ -1008,7 +1009,7 @@ class TicketController extends Controller
 
                 if ($ticket->getProjectId()) {
                     try {
-                        $projectMembers = $this->projectService->getProjectMembers($ticket->getProjectId());
+                        $projectMembers = $this->projectService->getEffectiveProjectMembers($ticket->getProjectId());
                         foreach ($projectMembers as $member) {
                             $availableAgents[$member['user_id']] = [
                                 'user_id' => $member['user_id'],
@@ -1568,6 +1569,11 @@ class TicketController extends Controller
                 'success' => false,
                 'message' => $l->t('access_denied')
             ], 403);
+        } catch (IllegalStatusTransitionException $e) {
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('status_transition_not_allowed')
+            ], 422);
         } catch (\Exception $e) {
             $this->logger->error('Ticket update failed', ['exception' => $e]);
             return new JSONResponse([
@@ -1712,6 +1718,11 @@ class TicketController extends Controller
                 'success' => false,
                 'message' => $l->t('access_denied')
             ], 403);
+        } catch (IllegalStatusTransitionException $e) {
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('status_transition_not_allowed')
+            ], 422);
         } catch (\Exception $e) {
             $this->logger->error('Ticket update with uploads failed', ['exception' => $e]);
             return new JSONResponse([
@@ -1865,6 +1876,11 @@ class TicketController extends Controller
                 'success' => false,
                 'message' => $l->t('access_denied')
             ], 403);
+        } catch (IllegalStatusTransitionException $e) {
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('status_transition_not_allowed')
+            ], 422);
         } catch (\Exception $e) {
             $this->logger->error('Ticket change status failed', ['exception' => $e]);
             return new JSONResponse([
@@ -3347,6 +3363,8 @@ class TicketController extends Controller
                 } catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
                     // Uniform with foreign-project deny (no missing-vs-inaccessible oracle).
                     $results[] = ['id' => $ticketId, 'success' => false, 'error' => $l->t('ticket_not_found')];
+                } catch (IllegalStatusTransitionException $e) {
+                    $results[] = ['id' => $ticketId, 'success' => false, 'error' => $l->t('status_transition_not_allowed')];
                 } catch (\Throwable $e) {
                     $message = $e->getMessage();
                     if ($message === 'Cannot modify a ticket that has been merged into another ticket'
@@ -4029,7 +4047,7 @@ class TicketController extends Controller
 
         if ($projectId !== null) {
             try {
-                $projectMembers = $this->projectService->getProjectMembers($projectId);
+                $projectMembers = $this->projectService->getEffectiveProjectMembers($projectId);
                 foreach ($projectMembers as $member) {
                     if ($this->groupManager->isInGroup((string)$member['user_id'], PermissionService::GROUP_HELPDESK_CUSTOMERS)) {
                         continue;

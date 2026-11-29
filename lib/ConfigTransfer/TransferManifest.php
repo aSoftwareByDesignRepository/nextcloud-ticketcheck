@@ -278,6 +278,11 @@ final class TransferManifest extends AbstractTransferManifest
 				'natural_key' => ['project_id', 'user_id'],
 				'fk' => ['project_id' => 'helpdesk_projects'], 'depends_on' => ['helpdesk_projects'],
 				'uid_ref' => ['user_id']],
+			'hd_proj_groups' => ['class' => 'user-data', 'strategy' => 'upsert-natural-key',
+				'natural_key' => ['project_id', 'group_id'],
+				'fk' => ['project_id' => 'helpdesk_projects'], 'depends_on' => ['helpdesk_projects'],
+				'uid_ref' => ['added_by'],
+				'gid_ref' => ['group_id']],
 
 			// ══ internal / env / log — NEVER transferred ══
 			// Attachment metadata points at files under

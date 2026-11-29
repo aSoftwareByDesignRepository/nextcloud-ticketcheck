@@ -22,6 +22,7 @@ final class SchemaTableCatalog
 	/** @var list<string> */
 	public const EXPECTED_TABLES = [
 		'hd_kb_helpful',
+		'hd_proj_groups',
 		'hd_proj_members',
 		'helpdesk_assignments',
 		'helpdesk_attachments',

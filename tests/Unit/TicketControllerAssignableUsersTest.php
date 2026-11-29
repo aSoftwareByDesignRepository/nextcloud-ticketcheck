@@ -150,7 +150,7 @@ class TicketControllerAssignableUsersTest extends TestCase
         $this->permissionService->method('canViewTicketWithProjectAccess')->with($ticket)->willReturn(true);
         $this->permissionService->method('canEditTicket')->with($ticket)->willReturn(true);
 
-        $this->projectService->method('getProjectMembers')->with(42)->willReturn([
+        $this->projectService->method('getEffectiveProjectMembers')->with(42)->willReturn([
             ['user_id' => 'team_a', 'user_name' => 'Project Alice'],
             ['user_id' => 'guest_like', 'user_name' => 'Guest Like'],
         ]);

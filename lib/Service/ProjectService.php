@@ -24,15 +24,18 @@ class ProjectService
     private IDBConnection $db;
     private IUserManager $userManager;
     private LoggerInterface $logger;
+    private ?EffectiveProjectRoleResolver $roleResolver;
 
     public function __construct(
         IDBConnection $db,
         IUserManager $userManager,
         LoggerInterface $logger,
+        ?EffectiveProjectRoleResolver $roleResolver = null,
     ) {
         $this->db = $db;
         $this->userManager = $userManager;
         $this->logger = $logger;
+        $this->roleResolver = $roleResolver;
     }
 
     /**
@@ -245,9 +248,11 @@ class ProjectService
 
             $result = $qb->executeQuery();
             $projects = [];
+            $seenProjectIds = [];
             $customersById = [];
             while ($row = $result->fetch()) {
                 $projects[] = $row;
+                $seenProjectIds[(int)$row['id']] = true;
                 $cid = isset($row['customer_id']) ? (int) $row['customer_id'] : 0;
                 if ($cid > 0 && !isset($customersById[$cid])) {
                     $customersById[$cid] = [
@@ -259,6 +264,42 @@ class ProjectService
                 }
             }
             $result->closeCursor();
+
+            // Group-leg Admins (spec §9.4): effective role Admin via a linked
+            // group administers the project exactly like a direct Admin.
+            if ($this->roleResolver !== null) {
+                $extraIds = [];
+                foreach ($this->roleResolver->getUserProjectRoles($userId) as $pid => $role) {
+                    if ($role === 'Admin' && !isset($seenProjectIds[$pid])) {
+                        $extraIds[] = $pid;
+                    }
+                }
+                if ($extraIds !== []) {
+                    $qbExtra = $this->db->getQueryBuilder();
+                    $qbExtra->select('p.*', 'c.name as customer_name', 'c.email as customer_email', 'c.id as joined_customer_id', 'c.phone as customer_phone')
+                        ->from('helpdesk_projects', 'p')
+                        ->leftJoin('p', 'helpdesk_customers', 'c', $qbExtra->expr()->eq('p.customer_id', 'c.id'))
+                        ->where($qbExtra->expr()->in('p.id', $qbExtra->createNamedParameter($extraIds, IQueryBuilder::PARAM_INT_ARRAY)))
+                        ->orderBy('p.name', 'ASC');
+                    $extraResult = $qbExtra->executeQuery();
+                    while ($row = $extraResult->fetch()) {
+                        $projects[] = $row;
+                        $seenProjectIds[(int)$row['id']] = true;
+                        $cid = isset($row['customer_id']) ? (int) $row['customer_id'] : 0;
+                        if ($cid > 0 && !isset($customersById[$cid])) {
+                            $customersById[$cid] = [
+                                'id' => $cid,
+                                'name' => $row['customer_name'] ?? '',
+                                'email' => $row['customer_email'] ?? '',
+                                'phone' => $row['customer_phone'] ?? null,
+                            ];
+                        }
+                    }
+                    $extraResult->closeCursor();
+                    usort($projects, static fn (array $a, array $b): int => strcasecmp((string)($a['name'] ?? ''), (string)($b['name'] ?? '')));
+                    $projects = array_slice($projects, 0, max(1, min($limit, 500)));
+                }
+            }
 
             return [
                 'projects' => $projects,
@@ -589,6 +630,23 @@ class ProjectService
         } catch (\Exception $e) {
             return [];
         }
+    }
+
+    /**
+     * Effective member roster (direct ∪ group legs) for expansion
+     * consumers — notifications, assignable pickers, companion API
+     * (spec §9.4). Returns the same field shape as getProjectMembers
+     * plus provenance keys; customers and disabled users are excluded,
+     * the set is capped at EffectiveProjectRoleResolver::EXPANSION_CAP.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getEffectiveProjectMembers(int $projectId): array
+    {
+        if ($this->roleResolver === null) {
+            return $this->getProjectMembers($projectId);
+        }
+        return $this->roleResolver->getEffectiveMembers($projectId);
     }
 
     /**

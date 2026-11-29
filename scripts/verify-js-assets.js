@@ -16,6 +16,8 @@ const ALLOWLIST = new Set([
 	'i18n',
 	'gdpr-notice',
 	'guest-layout-boot',
+	// vendored third-party lib (geo map) — loaded by the map surface, not a page module
+	'vendor/leaflet/leaflet',
 ]);
 
 function collectJsFiles(dir, prefix = '') {
