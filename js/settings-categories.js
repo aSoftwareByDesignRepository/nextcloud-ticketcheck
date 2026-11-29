@@ -6,7 +6,7 @@
 	// Shares TicketCheckApi (CSRF + field-error wiring) and
 	// TicketCheckMessaging (deduped toasts / live-region announces).
 
-	const API_BASE = '/apps/ticketcheck/api/settings/ticket-categories';
+	const API_BASE = '/apps/ticketcheck/api/settings/ticket-categories'; // urlgate:ok feeds TicketCheckApi.* (OC.generateUrl)
 
 	function t_(key, vars) {
 		if (typeof t === 'function') {

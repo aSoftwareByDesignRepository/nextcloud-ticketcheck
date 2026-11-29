@@ -25,6 +25,7 @@ use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\L10N\IFactory;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 
 class ExternalMailOptoutController extends Controller
 {
@@ -34,6 +35,7 @@ class ExternalMailOptoutController extends Controller
         private readonly ExternalMailOptoutService $optout,
         private readonly GuestLayoutParamsProvider $layoutParams,
         private readonly IFactory $l10nFactory,
+        private readonly IURLGenerator $urlGenerator,
     ) {
         parent::__construct($appName, $request);
     }
@@ -43,7 +45,7 @@ class ExternalMailOptoutController extends Controller
         $l = $this->l10nFactory->get($this->appName);
         return new TemplateResponse($this->appName, 'optout', [
             'state' => $state, 't' => $t, 'e' => $e, 'k' => $k,
-            'formUrl' => '/apps/' . $this->appName . '/extmail/optout',
+            'formUrl' => $this->urlGenerator->linkToRoute('ticketcheck.externalMailOptout.apply'),
             // Non-portal guest render: explicit page id + guest nav mode so the
             // shell-context listener registers guest assets instead of
             // misreading the /extmail path as a staff surface.

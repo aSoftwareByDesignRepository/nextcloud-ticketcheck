@@ -26,7 +26,6 @@ class FrontEndAssetService
 		Util::addStyle(Application::APP_ID, 'app');
 		Util::addScript(Application::APP_ID, 'i18n');
 		Util::addScript(Application::APP_ID, 'common/l10n');
-		Util::addScript(Application::APP_ID, 'common/constants');
 		Util::addScript(Application::APP_ID, 'common/icons');
 		Util::addScript(Application::APP_ID, 'common/check-dates');
 		// check-dates ships js+css as a pair: the stylesheet hides the native

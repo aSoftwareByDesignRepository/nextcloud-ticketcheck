@@ -587,7 +587,7 @@
 			const payload = buildPayload();
 			const path = state.entity === 'projects'
 				? '/apps/ticketcheck/api/export/projects/csv'
-				: '/apps/ticketcheck/api/export/tickets/csv';
+				: '/apps/ticketcheck/api/export/tickets/csv'; // urlgate:ok feeds TicketCheckApi.postDownload (OC.generateUrl)
 
 			submitBtn.disabled = true;
 			submitBtn.setAttribute('aria-busy', 'true');

@@ -20,7 +20,7 @@ use OCP\Migration\SimpleMigrationStep;
 
 class Version1105Date20250307120000 extends SimpleMigrationStep
 {
-    private const LEGACY_KB_IMAGES_DIR = '/apps/ticketcheck/kb-images';
+    private const LEGACY_KB_IMAGES_DIR = '/apps/ticketcheck/kb-images'; // urlgate:ok filesystem path join with server root, not an emitted URL
     private const APP_DATA_KB_FOLDER = 'kb-images';
 
     public function postSchemaChange(IOutput $output, Closure $schemaClosure, array $options): void

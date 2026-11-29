@@ -819,9 +819,7 @@
             }
 
             const submitUrl = form.getAttribute('data-submit-url')
-                || (typeof OC !== 'undefined' && OC.generateUrl
-                    ? OC.generateUrl('/apps/ticketcheck/portal/tickets')
-                    : '/apps/ticketcheck/portal/tickets');
+                || OC.generateUrl('/apps/ticketcheck/portal/tickets');
 
             if (selectedFiles.length > 0 && submitBtn) {
                 const textEl = submitBtn.querySelector('.ticket-form-submit__text');
@@ -877,9 +875,7 @@
                         if (ticketData.redirect) {
                             window.location.href = ticketData.redirect;
                         } else if (ticketData.ticket && ticketData.ticket.id) {
-                            const fallbackUrl = typeof OC !== 'undefined' && OC.generateUrl
-                                ? OC.generateUrl('/apps/ticketcheck/portal/tickets/' + ticketData.ticket.id)
-                                : '/apps/ticketcheck/portal/tickets/' + ticketData.ticket.id;
+                            const fallbackUrl = OC.generateUrl('/apps/ticketcheck/portal/tickets/' + ticketData.ticket.id);
                             window.location.href = fallbackUrl;
                         } else {
                             notifySuccess(tSafe('redirect_failed', 'Ticket created, but redirect failed. Please refresh.'));

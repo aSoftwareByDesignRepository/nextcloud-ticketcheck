@@ -1128,7 +1128,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const path = id
                 ? '/apps/ticketcheck/api/settings/escalation-rules/' + id
-                : '/apps/ticketcheck/api/settings/escalation-rules';
+                : '/apps/ticketcheck/api/settings/escalation-rules'; // urlgate:ok feeds requestJson → apiClient (OC.generateUrl)
             const method = id ? 'PUT' : 'POST';
 
             requestJson(method, path, payload)

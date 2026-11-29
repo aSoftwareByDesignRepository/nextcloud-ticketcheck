@@ -320,7 +320,7 @@
 	}
 
 	function getAnalyzePath(entityType, entityId) {
-		const basePath = '/apps/ticketcheck/api/deletion/analyze/';
+		const basePath = '/apps/ticketcheck/api/deletion/analyze/'; // urlgate:ok feeds api.get (TicketCheckApi → OC.generateUrl)
 
 		switch (entityType) {
 			case 'ticket':

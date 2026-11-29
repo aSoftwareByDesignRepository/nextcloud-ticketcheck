@@ -8,8 +8,8 @@
 	'use strict';
 
 	const LS_KEY = 'helpdesk_gdpr_accepted';
-	const DISMISS_PATH_GUEST = '/apps/ticketcheck/api/guest/portal-privacy-notice';
-	const DISMISS_PATH_USER = '/apps/ticketcheck/api/user/portal-privacy-notice';
+	const DISMISS_PATH_GUEST = '/apps/ticketcheck/api/guest/portal-privacy-notice'; // urlgate:ok feeds TicketCheckApi.post (OC.generateUrl)
+	const DISMISS_PATH_USER = '/apps/ticketcheck/api/user/portal-privacy-notice'; // urlgate:ok feeds TicketCheckApi.post (OC.generateUrl)
 	const BANNER_OFFSET_VAR = '--tc-gdpr-banner-offset';
 	let bannerResizeObserver = null;
 

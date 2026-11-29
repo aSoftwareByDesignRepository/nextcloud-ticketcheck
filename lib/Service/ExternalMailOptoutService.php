@@ -74,7 +74,7 @@ final class ExternalMailOptoutService
 		// in CLI/job contexts where app routes are unregistered, which is
 		// exactly where inbound-mail-triggered sends run.
 		return $this->urlGenerator->getAbsoluteURL(
-			'/apps/' . self::APP_NAME . '/extmail/optout?'
+			'/apps/' . self::APP_NAME . '/extmail/optout?' // urlgate:ok — wrapped in getAbsoluteURL()
 			. http_build_query(['t' => $ticketId, 'e' => $emailHash, 'k' => $this->token($ticketId, $emailHash)])
 		);
 	}

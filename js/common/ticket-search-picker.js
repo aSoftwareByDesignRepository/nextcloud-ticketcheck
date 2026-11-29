@@ -4,7 +4,7 @@
 (function () {
 	'use strict';
 
-	const SEARCH_PATH = '/apps/ticketcheck/api/tickets/merge-targets';
+	const SEARCH_PATH = '/apps/ticketcheck/api/tickets/merge-targets'; // urlgate:ok feeds TicketCheckApi.get (OC.generateUrl)
 	const DEFAULT_MIN_QUERY = 2;
 	const DEFAULT_DEBOUNCE_MS = 250;
 

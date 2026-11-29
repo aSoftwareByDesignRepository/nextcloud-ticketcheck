@@ -258,7 +258,9 @@ final class ExternalMailOptoutTest extends TestCase
         $lf->method('get')->willReturn($l);
         $layout = $this->createStub(GuestLayoutParamsProvider::class);
         $layout->method('getParams')->willReturn([]);
-        $c = new ExternalMailOptoutController('ticketcheck', $request, $optout, $layout, $lf);
+        $url = $this->createStub(IURLGenerator::class);
+        $url->method('linkToRoute')->willReturn('/index.php/apps/ticketcheck/extmail/optout');
+        $c = new ExternalMailOptoutController('ticketcheck', $request, $optout, $layout, $lf, $url);
         $r = $action === 'confirm' ? $c->confirm() : $c->apply();
         self::assertInstanceOf(TemplateResponse::class, $r);
         return $r->getParams();
