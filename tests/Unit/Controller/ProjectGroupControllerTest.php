@@ -24,6 +24,7 @@ final class ProjectGroupControllerTest extends TestCase
 {
 	private ProjectGroupService $groups;
 	private PermissionService $permissions;
+	private ProjectService $projects;
 	private IRequest $request;
 
 	protected function setUp(): void
@@ -31,6 +32,10 @@ final class ProjectGroupControllerTest extends TestCase
 		$this->groups = $this->createMock(ProjectGroupService::class);
 		$this->permissions = $this->createMock(PermissionService::class);
 		$this->request = $this->createMock(IRequest::class);
+		$this->projects = $this->createMock(ProjectService::class);
+		// Default fixture: the project exists; deny-leg tests override with
+		// willReturn(null) to exercise the uniform-404 existence collapse.
+		$this->projects->method('getProject')->willReturn(['id' => 7, 'name' => 'p']);
 	}
 
 	private function controller(): ProjectGroupController
@@ -44,12 +49,34 @@ final class ProjectGroupControllerTest extends TestCase
 			'ticketcheck',
 			$this->request,
 			$this->groups,
-			$this->createMock(ProjectService::class),
+			$this->projects,
 			$this->permissions,
 			$this->createMock(ActivityEventService::class),
 			$l10nFactory,
 			$this->createMock(LoggerInterface::class),
 		);
+	}
+
+	public function testMissingProjectCollapsesToUniformNotFound(): void
+	{
+		// NN-05: a nonexistent project must be indistinguishable from a
+		// denied one — both gates (read and manage) check existence even
+		// when the caller is an app admin (canAccessProject short-circuits).
+		$this->projects = $this->createMock(ProjectService::class);
+		$this->projects->method('getProject')->willReturn(null);
+		$this->permissions->method('isGuest')->willReturn(false);
+		$this->permissions->method('canAccessProject')->willReturn(true);
+		$this->permissions->method('canManageProjectMembers')->willReturn(true);
+
+		$this->deniedBody($this->controller()->listGroups(99999));
+
+		$this->setUp();
+		$this->projects = $this->createMock(ProjectService::class);
+		$this->projects->method('getProject')->willReturn(null);
+		$this->permissions->method('isGuest')->willReturn(false);
+		$this->permissions->method('canManageProjectMembers')->willReturn(true);
+		$this->groups->expects($this->never())->method('searchGroups');
+		$this->deniedBody($this->controller()->searchGroups(99999));
 	}
 
 	private function deniedBody(DataResponse $r): array

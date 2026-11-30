@@ -179,7 +179,8 @@ class ProjectGroupController extends Controller
 	private function denyUnlessCanRead(int $projectId): ?DataResponse
 	{
 		if ($this->permissionService->isGuest()
-			|| !$this->permissionService->canAccessProject($projectId)) {
+			|| !$this->permissionService->canAccessProject($projectId)
+			|| $this->projectService->getProject($projectId) === null) {
 			return $this->uniformNotFound();
 		}
 		return null;
@@ -188,7 +189,8 @@ class ProjectGroupController extends Controller
 	private function denyUnlessCanManage(int $projectId): ?DataResponse
 	{
 		if ($this->permissionService->isGuest()
-			|| !$this->permissionService->canManageProjectMembers($projectId)) {
+			|| !$this->permissionService->canManageProjectMembers($projectId)
+			|| $this->projectService->getProject($projectId) === null) {
 			return $this->uniformNotFound();
 		}
 		return null;
