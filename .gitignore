@@ -1,8 +1,8 @@
 # Internal docs belong in the parent workspace (documentation/ / planning/), not this repo
 docs/
 
-# Dependencies
-vendor/
+# Dependencies (root-only: js/vendor + css/vendor ship vendored assets)
+/vendor/
 node_modules/
 
 # IDE / OS
