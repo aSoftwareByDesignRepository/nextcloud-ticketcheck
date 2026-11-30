@@ -30,7 +30,7 @@ $slaTargetColumns = [
 		<div class="helpdesk-card__body">
 			<form id="sla-settings-form" data-helpdesk-submit-feedback="1">
 				<div class="tc-table-wrap tc-table-wrap--form">
-				<table class="helpdesk-table tc-sla-targets-table">
+				<table class="helpdesk-table tc-sla-targets-table"><!-- tablecards:ok — editable form rows keep the tc-table-wrap--form scroll wrap by design -->
 					<caption class="helpdesk-form-label"><?php p($l->t('sla_targets_caption')); ?></caption>
 					<thead>
 						<tr>

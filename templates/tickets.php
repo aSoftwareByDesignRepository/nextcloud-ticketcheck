@@ -121,7 +121,7 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
 
                 <div class="tc-tickets-list">
                     <div class="tc-table-wrap">
-                        <table class="helpdesk-table tc-table tc-tickets-table">
+                        <table class="helpdesk-table tc-table tc-tickets-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                             <caption class="tc-sr-only"><?php p($l->t('tickets_list_section')); ?></caption>
                             <colgroup>
                                 <col class="tc-tickets-table__col-select">

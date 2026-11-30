@@ -106,7 +106,7 @@ $bucketMeta = [
 	<section class="tc-card tc-miglog" aria-labelledby="miglog-h">
 		<h2 id="miglog-h"><?php p($l->t('recent_activity')); ?></h2>
 		<div class="tc-table-wrap">
-			<table class="tc-table">
+			<table class="tc-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
 				<thead><tr>
 					<th><?php p($l->t('time')); ?></th><th><?php p($l->t('guest_uid')); ?></th>
 					<th><?php p($l->t('action')); ?></th><th><?php p($l->t('actor')); ?></th>
@@ -123,6 +123,32 @@ $bucketMeta = [
 				</tbody>
 			</table>
 		</div>
+		<ul class="tc-list-cards" aria-label="<?php p($l->t('recent_activity')); ?>">
+			<?php foreach ($miglog as $row): ?>
+				<li class="tc-card tc-miglog-card">
+					<div class="tc-card__body">
+						<div class="tc-card-data">
+							<div class="tc-card-data__row">
+								<span class="tc-card-data__label"><?php p($l->t('time')); ?></span>
+								<span class="tc-card-data__value"><time><?php p((string)($row['created_at'] ?? '')); ?></time></span>
+							</div>
+							<div class="tc-card-data__row">
+								<span class="tc-card-data__label"><?php p($l->t('guest_uid')); ?></span>
+								<span class="tc-card-data__value"><code><?php p((string)($row['uid'] ?? '—')); ?></code></span>
+							</div>
+							<div class="tc-card-data__row">
+								<span class="tc-card-data__label"><?php p($l->t('action')); ?></span>
+								<span class="tc-card-data__value"><?php p((string)($row['action'] ?? '')); ?></span>
+							</div>
+							<div class="tc-card-data__row">
+								<span class="tc-card-data__label"><?php p($l->t('actor')); ?></span>
+								<span class="tc-card-data__value"><code><?php p((string)($row['actor'] ?? '')); ?></code></span>
+							</div>
+						</div>
+					</div>
+				</li>
+			<?php endforeach; ?>
+		</ul>
 	</section>
 	<?php endif; ?>
 

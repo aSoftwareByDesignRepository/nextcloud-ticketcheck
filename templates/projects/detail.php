@@ -176,7 +176,7 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                 <?php else: ?>
                     <div class="tc-project-detail-tickets">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-project-detail-tickets-table">
+                            <table class="helpdesk-table tc-table tc-project-detail-tickets-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <caption class="tc-sr-only"><?php p($l->t('recent_tickets')); ?></caption>
                                 <thead>
                                     <tr>

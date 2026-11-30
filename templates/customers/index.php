@@ -81,7 +81,7 @@ $clearFiltersUrl = $_['urlGenerator']->linkToRoute('ticketcheck.customer.index')
                     <h2 id="customers-list-heading" class="tc-sr-only"><?php p($l->t('customers_list_section')); ?></h2>
                     <div class="tc-customers-list">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-customers-table">
+                            <table class="helpdesk-table tc-table tc-customers-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <caption class="tc-sr-only"><?php p($l->t('customers_list_section')); ?></caption>
                                 <thead>
                                     <tr>

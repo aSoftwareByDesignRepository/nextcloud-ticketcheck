@@ -132,7 +132,7 @@ $createProjectUrl = $_['urlGenerator']->linkToRoute('ticketcheck.project.create'
                     <h2 id="projects-list-heading" class="tc-sr-only"><?php p($l->t('projects_list_section')); ?></h2>
                     <div class="tc-projects-list">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-projects-table">
+                            <table class="helpdesk-table tc-table tc-projects-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <caption class="tc-sr-only"><?php p($l->t('projects_list_section')); ?></caption>
                                 <thead>
                                     <tr>

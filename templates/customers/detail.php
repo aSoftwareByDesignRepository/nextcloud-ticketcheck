@@ -177,7 +177,7 @@ foreach ($projects as $proj) {
                 <?php else: ?>
                     <div class="tc-customer-detail-tickets">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-customer-detail-tickets-table">
+                            <table class="helpdesk-table tc-table tc-customer-detail-tickets-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <caption class="tc-sr-only"><?php p($l->t('recent_tickets')); ?></caption>
                                 <thead>
                                     <tr>
@@ -306,7 +306,7 @@ foreach ($projects as $proj) {
                 <?php else: ?>
                     <div class="tc-customer-detail-projects">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-customer-detail-projects-table">
+                            <table class="helpdesk-table tc-table tc-customer-detail-projects-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <caption class="tc-sr-only"><?php p($l->t('projects')); ?></caption>
                                 <thead>
                                     <tr>
@@ -425,7 +425,7 @@ foreach ($projects as $proj) {
                 <?php else: ?>
                     <div class="tc-customer-detail-guests">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-customer-detail-guests-table">
+                            <table class="helpdesk-table tc-table tc-customer-detail-guests-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <caption class="tc-sr-only"><?php p($l->t('guest_users')); ?></caption>
                                 <thead>
                                     <tr>

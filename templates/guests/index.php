@@ -86,7 +86,7 @@ $formatGuestDate = static function ($raw) use ($localeFormat, $l): string {
                 <?php else: ?>
                     <div class="helpdesk-list-page__content tc-guests-list">
                         <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-guests-table">
+                            <table class="helpdesk-table tc-table tc-guests-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                                 <thead>
                                     <tr>
                                         <th scope="col"><?php p($l->t('name')); ?></th>
@@ -232,7 +232,7 @@ $formatGuestDate = static function ($raw) use ($localeFormat, $l): string {
                     <p class="helpdesk-text-muted"><?php p($l->t('no_guest_identities_yet')); ?></p>
                 <?php else: ?>
                     <div class="tc-table-wrap">
-                        <table class="helpdesk-table tc-table tc-identities-table">
+                        <table class="helpdesk-table tc-table tc-identities-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
                             <thead>
                                 <tr>
                                     <th scope="col"><?php p($l->t('name')); ?></th>
@@ -253,6 +253,33 @@ $formatGuestDate = static function ($raw) use ($localeFormat, $l): string {
                             </tbody>
                         </table>
                     </div>
+
+                    <ul class="tc-list-cards" aria-label="<?php p($l->t('guest_identities')); ?>">
+                        <?php foreach ($identityList as $row): ?>
+                            <li class="tc-card tc-identities-card">
+                                <div class="tc-card__body">
+                                    <div class="tc-card-data">
+                                        <div class="tc-card-data__row">
+                                            <span class="tc-card-data__label"><?php p($l->t('name')); ?></span>
+                                            <span class="tc-card-data__value"><strong><?php p((string)$row['display_name']); ?></strong></span>
+                                        </div>
+                                        <div class="tc-card-data__row">
+                                            <span class="tc-card-data__label"><?php p($l->t('email')); ?></span>
+                                            <span class="tc-card-data__value"><?php p((string)$row['email']); ?></span>
+                                        </div>
+                                        <div class="tc-card-data__row">
+                                            <span class="tc-card-data__label"><?php p($l->t('status')); ?></span>
+                                            <span class="tc-card-data__value"><span class="tc-badge"><?php p((string)$row['status']); ?></span></span>
+                                        </div>
+                                        <div class="tc-card-data__row">
+                                            <span class="tc-card-data__label"><?php p($l->t('last_login')); ?></span>
+                                            <span class="tc-card-data__value"><?php p((string)($row['last_login'] ?? '—')); ?></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
                 <?php endif; ?>
             </section>
             <?php endif; ?>
