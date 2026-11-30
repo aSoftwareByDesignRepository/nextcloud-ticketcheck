@@ -986,6 +986,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\Security\Bruteforce\IThrottler::class),
                 $c->get(\OCP\IGroupManager::class),
                 $c->get(\OCP\IUserSession::class),
+                $c->get(\OCP\L10N\IFactory::class),
             );
         });
 
