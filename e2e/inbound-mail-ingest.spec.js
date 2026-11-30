@@ -290,7 +290,9 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		// Cleanup: disable + delete the created tickets.
 		await api(page, 'post', '/index.php/apps/ticketcheck/api/settings/inbound-imap/disable', requesttoken);
 		for (const id of state.ticketIds) {
-			await api(page, 'del', `/index.php/apps/ticketcheck/api/tickets/${id}`, requesttoken).catch(() => {});
+			await api(page, 'del', `/index.php/apps/ticketcheck/api/tickets/${id}`, requesttoken).catch((e) => {
+				console.warn(`teardown: ticket delete ${id} refused:`, e && (e.status || e.message || e));
+			});
 		}
 	});
 
@@ -358,6 +360,8 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		expect(desc).toContain('zweiter Absatz');        // &nbsp; decoded
 		expect(desc).not.toMatch(/<style|<script|alert\(|color:red|<\/p>/i);
 
-		await api(page, 'del', `/index.php/apps/ticketcheck/api/tickets/${wh.ticket_id}`, requesttoken).catch(() => {});
+		await api(page, 'del', `/index.php/apps/ticketcheck/api/tickets/${wh.ticket_id}`, requesttoken).catch((e) => {
+			console.warn(`teardown: webhook ticket delete ${wh.ticket_id} refused:`, e && (e.status || e.message || e));
+		});
 	});
 });

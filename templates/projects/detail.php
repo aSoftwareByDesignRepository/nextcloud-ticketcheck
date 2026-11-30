@@ -534,7 +534,7 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                 <dialog id="link-group-dialog" class="helpdesk-dialog ticket-detail-dialog" aria-labelledby="link-group-dialog-title" aria-describedby="link-group-dialog-desc">
                     <h2 id="link-group-dialog-title" class="helpdesk-dialog__title"><?php p($l->t('link_group')); ?></h2>
                     <p id="link-group-dialog-desc" class="helpdesk-text-muted ticket-detail-dialog-desc"><?php p($l->t('link_group_dialog_description')); ?></p>
-                    <form id="link-group-form" method="dialog" novalidate>
+                    <form id="link-group-form" class="tc-form" method="dialog" novalidate>
                         <div class="helpdesk-form-group">
                             <label for="link-group-search" class="helpdesk-form-label"><?php p($l->t('group_label')); ?></label>
                             <div class="tc-select-combobox" id="link-group-combobox">

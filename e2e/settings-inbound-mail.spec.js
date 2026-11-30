@@ -132,7 +132,7 @@ test.describe('TicketCheck inbound-mail settings', () => {
 
     // The map-level field error pins to the table (data-field="routing").
     await expect(page.locator('#tc-imap-routing-table')).toHaveAttribute('aria-invalid', 'true');
-    const err = page.locator('.tc-field-error').first();
+    const err = page.locator('#tc-field-error-routing');
     await expect(err).toBeVisible();
     await expect(err).toContainText(/routing/i);
 
