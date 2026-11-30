@@ -2938,6 +2938,11 @@ OC.L10N.register(
 	"clientRequestId and client_request_id must not carry different values." : "clientRequestId 和 client_request_id 不得携带不同的值。",
 	"events must be a list." : "events 必须是列表。",
 	"scopes must be a list." : "scopes 必须是列表。",
-	"url must be a string." : "url 必须是字符串。"
+	"url must be a string." : "url 必须是字符串。",
+	"Not found." : "未找到。",
+	"map_unavailable" : "地图不可用",
+	"Linked group %1$s to project %2$s with role %3$s" : "已将群组 %1$s 以 %3$s 角色关联到项目 %2$s",
+	"Unlinked group %1$s from project %2$s" : "已将群组 %1$s 从项目 %2$s 解除关联",
+	"Changed role of group %1$s on project %2$s to %3$s" : "项目 %2$s 中群组 %1$s 的角色已更改为 %3$s"
 	}
 );

@@ -3006,6 +3006,11 @@
 		"clientRequestId and client_request_id must not carry different values.": "clientRequestId e client_request_id non devono avere valori diversi.",
 		"events must be a list.": "events deve essere un elenco.",
 		"scopes must be a list.": "scopes deve essere un elenco.",
-		"url must be a string.": "url deve essere una stringa."
+		"url must be a string.": "url deve essere una stringa.",
+		"Not found.": "Non trovato.",
+		"map_unavailable": "Mappa non disponibile",
+		"Linked group %1$s to project %2$s with role %3$s": "Gruppo %1$s collegato al progetto %2$s con il ruolo %3$s",
+		"Unlinked group %1$s from project %2$s": "Gruppo %1$s scollegato dal progetto %2$s",
+		"Changed role of group %1$s on project %2$s to %3$s": "Ruolo del gruppo %1$s sul progetto %2$s cambiato in %3$s"
 	}
 }

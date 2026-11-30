@@ -2983,6 +2983,11 @@
 		"clientRequestId and client_request_id must not carry different values.": "clientRequestId 與 client_request_id 不得攜帶不同的值。",
 		"events must be a list.": "events 必須是清單。",
 		"scopes must be a list.": "scopes 必須是清單。",
-		"url must be a string.": "url 必須是字串。"
+		"url must be a string.": "url 必須是字串。",
+		"Not found.": "找不到。",
+		"map_unavailable": "地圖不可用",
+		"Linked group %1$s to project %2$s with role %3$s": "已將群組 %1$s 以 %3$s 角色關聯至專案 %2$s",
+		"Unlinked group %1$s from project %2$s": "已將群組 %1$s 從專案 %2$s 解除關聯",
+		"Changed role of group %1$s on project %2$s to %3$s": "專案 %2$s 中群組 %1$s 的角色已變更為 %3$s"
 	}
 }

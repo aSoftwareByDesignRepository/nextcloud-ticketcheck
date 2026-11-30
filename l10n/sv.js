@@ -2938,6 +2938,11 @@ OC.L10N.register(
 	"clientRequestId and client_request_id must not carry different values." : "clientRequestId och client_request_id får inte ha olika värden.",
 	"events must be a list." : "events måste vara en lista.",
 	"scopes must be a list." : "scopes måste vara en lista.",
-	"url must be a string." : "url måste vara en sträng."
+	"url must be a string." : "url måste vara en sträng.",
+	"Not found." : "Hittades inte.",
+	"map_unavailable" : "Karta inte tillgänglig",
+	"Linked group %1$s to project %2$s with role %3$s" : "Länkade gruppen %1$s till projektet %2$s med rollen %3$s",
+	"Unlinked group %1$s from project %2$s" : "Tog bort länken för gruppen %1$s från projektet %2$s",
+	"Changed role of group %1$s on project %2$s to %3$s" : "Ändrade rollen för gruppen %1$s i projektet %2$s till %3$s"
 	}
 );

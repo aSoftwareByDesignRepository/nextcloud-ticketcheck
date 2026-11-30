@@ -2938,6 +2938,11 @@ OC.L10N.register(
 	"clientRequestId and client_request_id must not carry different values." : "clientRequestId и client_request_id не должны иметь разных значений.",
 	"events must be a list." : "events должен быть списком.",
 	"scopes must be a list." : "scopes должен быть списком.",
-	"url must be a string." : "url должен быть строкой."
+	"url must be a string." : "url должен быть строкой.",
+	"Not found." : "Не найдено.",
+	"map_unavailable" : "Карта недоступна",
+	"Linked group %1$s to project %2$s with role %3$s" : "Группа %1$s привязана к проекту %2$s с ролью %3$s",
+	"Unlinked group %1$s from project %2$s" : "Группа %1$s отвязана от проекта %2$s",
+	"Changed role of group %1$s on project %2$s to %3$s" : "Роль группы %1$s в проекте %2$s изменена на %3$s"
 	}
 );

@@ -2983,6 +2983,11 @@
 		"clientRequestId and client_request_id must not carry different values.": "clientRequestId ve client_request_id farklı değerler taşıyamaz.",
 		"events must be a list.": "events bir liste olmalıdır.",
 		"scopes must be a list.": "scopes bir liste olmalıdır.",
-		"url must be a string.": "url bir dize olmalıdır."
+		"url must be a string.": "url bir dize olmalıdır.",
+		"Not found.": "Bulunamadı.",
+		"map_unavailable": "Harita kullanılamıyor",
+		"Linked group %1$s to project %2$s with role %3$s": "%1$s grubu %3$s rolüyle %2$s projesine bağlandı",
+		"Unlinked group %1$s from project %2$s": "%1$s grubunun %2$s projesiyle bağlantısı kaldırıldı",
+		"Changed role of group %1$s on project %2$s to %3$s": "%2$s projesindeki %1$s grubunun rolü %3$s olarak değiştirildi"
 	}
 }
