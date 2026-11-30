@@ -24,98 +24,83 @@
 	color: var(--color-text-maxcontrast, var(--tc-muted));
 }
 
-/* Token table — cards by default (mobile), real table ≥768px. */
+/* Token table — stacked card rows below 769px via the tc-table--cards
+ * markup contract (td data-cell labels); on desktop the modifier changes
+ * nothing. The card rules must stay INSIDE @media (max-width: 768.98px) —
+ * view-components.css canon. Writing them unscoped plus a min-width revert
+ * on the bare table class loses: tc-agent-table.tc-table--cards selectors
+ * (0,2,x) always outrank tc-agent-table reverts (0,1,x), which is exactly
+ * how this block once shipped the card layout to desktop. */
 .tc-agent-tablewrap { overflow: visible; }
 .tc-agent-table { width: 100%; border-collapse: collapse; }
-.tc-agent-table thead {
-	position: absolute;
-	width: 1px; height: 1px;
-	margin: -1px; padding: 0;
-	overflow: hidden;
-	clip: rect(0 0 0 0);
-	white-space: nowrap; border: 0;
-}
-.tc-agent-table,
-.tc-agent-table tbody,
-.tc-agent-table tr,
-.tc-agent-table td { display: block; width: 100%; }
-.tc-agent-table tbody tr {
-	display: grid;
-	gap: var(--tc-space-1, 4px);
-	padding: var(--tc-space-3, 12px) var(--tc-space-4, 16px);
-	margin-bottom: var(--tc-space-3, 12px);
-	border: 1px solid var(--color-border-dark, var(--tc-border));
-	border-radius: var(--tc-radius-md, 8px);
-	background: var(--color-main-background, var(--tc-bg-card));
-}
-.tc-agent-table td { border: 0; padding: 0; }
-.tc-agent-table td[data-cell]::before {
-	content: attr(data-cell);
-	display: block;
-	font-size: var(--tc-fs-xs, 0.75rem);
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--color-text-maxcontrast, var(--tc-muted));
-	margin-bottom: 2px;
-}
-.tc-agent-table .tc-row-actions {
-	display: flex;
-	gap: var(--tc-space-2, 8px);
-	flex-wrap: wrap;
-	padding-top: var(--tc-space-2, 8px);
+@media (max-width: 768.98px) {
+	.tc-agent-table.tc-table--cards thead {
+		position: absolute;
+		width: 1px; height: 1px;
+		margin: -1px; padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap; border: 0;
+	}
+	.tc-agent-table.tc-table--cards,
+	.tc-agent-table.tc-table--cards tbody,
+	.tc-agent-table.tc-table--cards tr,
+	.tc-agent-table.tc-table--cards td { display: block; width: 100%; }
+	.tc-agent-table.tc-table--cards tbody tr {
+		display: grid;
+		gap: var(--tc-space-1, 4px);
+		padding: var(--tc-space-3, 12px) var(--tc-space-4, 16px);
+		margin-bottom: var(--tc-space-3, 12px);
+		border: 1px solid var(--color-border-dark, var(--tc-border));
+		border-radius: var(--tc-radius-md, 8px);
+		background: var(--color-main-background, var(--tc-bg-card));
+	}
+	.tc-agent-table.tc-table--cards td { border: 0; padding: 0; }
+	.tc-agent-table.tc-table--cards td[data-cell]::before {
+		content: attr(data-cell);
+		display: block;
+		font-size: var(--tc-fs-xs, 0.75rem);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--color-text-maxcontrast, var(--tc-muted));
+		margin-bottom: 2px;
+	}
+	.tc-agent-table.tc-table--cards .tc-row-actions {
+		display: flex;
+		gap: var(--tc-space-2, 8px);
+		flex-wrap: wrap;
+		padding-top: var(--tc-space-2, 8px);
+	}
 }
 .tc-agent-row--inactive .tc-agent-label,
 .tc-agent-row--inactive .tc-agent-owner {
 	opacity: 0.6;
 }
 
-@media (min-width: 768px) {
-	.tc-agent-table thead {
-		position: static;
-		width: auto; height: auto;
-		margin: 0;
-		overflow: visible;
-		clip: auto;
-		white-space: normal;
-	}
-	.tc-agent-table { display: table; }
-	.tc-agent-table thead { display: table-header-group; }
-	.tc-agent-table tbody { display: table-row-group; }
-	.tc-agent-table tr { display: table-row; }
+@media (min-width: 769px) {
 	.tc-agent-table tbody tr {
-		display: table-row;
-		padding: 0;
-		margin-bottom: 0;
-		border: 0;
 		border-bottom: 1px solid var(--color-border-dark, var(--tc-border));
-		border-radius: 0;
-		background: transparent;
 	}
 	.tc-agent-table td,
 	.tc-agent-table th {
-		display: table-cell;
 		padding: var(--tc-space-2, 8px) var(--tc-space-3, 12px);
 		vertical-align: top;
 		text-align: left;
 	}
-	.tc-agent-table td[data-cell]::before { content: none; }
 	/* clipped_control_text_at_screen_edge: a real-width actions column plus
 	   unbounded elastic cells pushed the table ~107px past the wrap at
 	   1280px — actions clipped at rest, labels clipped when scrolled (DS:
 	   row actions never force sideways scrolling). Bound the two elastic
 	   cells so summed min-contents fit: the label ellipsizes with a title
 	   fallback, scope pills wrap between whole badges inside the capped
-	   cell, and the actions cell returns to a real table-cell (the card
-	   layout's flex rule would otherwise anonymous-wrap it). Buttons keep
-	   normal wrapping: nowrap made the column's min-content the combined
-	   Rotate+Revoke width, which alone overran the wrap in long-action
-	   locales (de 'Widerrufen' clipped mid-glyph @1280px); with normal
-	   wrapping auto layout keeps both buttons on one line when space
-	   allows and stacks them when squeezed, so the table's summed
-	   min-content never exceeds the card. */
+	   cell. Buttons keep normal wrapping: nowrap made the column's
+	   min-content the combined Rotate+Revoke width, which alone overran
+	   the wrap in long-action locales (de 'Widerrufen' clipped mid-glyph
+	   @1280px); with normal wrapping auto layout keeps both buttons on one
+	   line when space allows and stacks them when squeezed, so the table's
+	   summed min-content never exceeds the card. */
 	.tc-agent-table td.tc-row-actions {
-		display: table-cell;
 		white-space: normal;
 		text-align: end;
 	}

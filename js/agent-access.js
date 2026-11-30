@@ -639,6 +639,9 @@
 			if (w.lastStatus === 'failed') {
 				last += ' — ' + t('failed');
 			}
+			if (w.failCount > 0) {
+				last += ' · ' + t('Failed deliveries:') + ' ' + String(w.failCount);
+			}
 			tr.appendChild(cell(t('Last delivery'), last));
 			var actions = document.createElement('td');
 			actions.className = prefix + '-row-actions';

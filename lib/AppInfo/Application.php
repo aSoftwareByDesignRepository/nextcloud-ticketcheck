@@ -111,7 +111,9 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Agent\AgentAuditMapper::class),
                 $c->get(\Psr\Log\LoggerInterface::class),
                 'ticketcheck',
-				$c->query(\OCA\Ticketcheck\Agent\AgentWebhookDispatcher::class)
+				$c->query(\OCA\Ticketcheck\Agent\AgentWebhookDispatcher::class),
+				$c->get(\OCA\Ticketcheck\Agent\AgentAccessGate::class),
+				$c->get(\OCP\L10N\IFactory::class)
             );
         });
         $context->registerMiddleware(\OCA\Ticketcheck\Middleware\AgentAuthMiddleware::class);
