@@ -211,7 +211,7 @@ $createProjectUrl = $_['urlGenerator']->linkToRoute('ticketcheck.project.create'
                                 $customerName = (string)($project['customer_name'] ?? '');
                                 ?>
                                 <li class="tc-card helpdesk-card tc-projects-card tc-list-row--clickable<?php if ($isInactive) {
-                                    p(' helpdesk-project-card is-inactive');
+                                    p(' helpdesk-project-card is-inactive'); // l10n-ok — CSS class literal, not user text
                                 } ?>"
                                     data-list-row-href="<?php p($showHref); ?>"
                                     data-projects-index-row="<?php p((string)$pid); ?>">

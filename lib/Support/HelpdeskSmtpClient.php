@@ -30,13 +30,13 @@ final class HelpdeskSmtpClient
 		$to = (string)($cfg['to'] ?? '');
 		$authMode = strtolower(trim((string)($cfg['authMode'] ?? 'password')));
 		if ($host === '' || $from === '' || $to === '' || $user === '') {
-			throw new ValidationException(['smtp' => 'SMTP configuration incomplete.']);
+			throw new ValidationException(['smtp' => 'SMTP configuration incomplete.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 		if ($pass === '' && $authMode !== 'xoauth2') {
-			throw new ValidationException(['smtp' => 'SMTP configuration incomplete.']);
+			throw new ValidationException(['smtp' => 'SMTP configuration incomplete.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 		if ($authMode === 'xoauth2' && $pass === '') {
-			throw new ValidationException(['smtp' => 'SMTP configuration incomplete.']);
+			throw new ValidationException(['smtp' => 'SMTP configuration incomplete.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 	}
 
@@ -244,7 +244,7 @@ final class HelpdeskSmtpClient
 
 		$host = ImapConnection::normalizeHost((string)($cfg['host'] ?? ''));
 		if (empty($cfg['allowPrivateHost']) && ImapConnection::isBlockedMailHost($host)) {
-			throw new ValidationException(['smtp' => 'Use a public mail host — localhost and private network addresses are not allowed.']);
+			throw new ValidationException(['smtp' => 'Use a public mail host — localhost and private network addresses are not allowed.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 		$port = (int)($cfg['port'] ?? 587);
 		$enc = strtolower(trim((string)($cfg['enc'] ?? 'tls')));
@@ -265,12 +265,12 @@ final class HelpdeskSmtpClient
 		$remote = ($enc === 'ssl' || $enc === 'smtps' ? 'ssl://' : '') . $host . ':' . ($port > 0 ? $port : ($enc === 'ssl' ? 465 : 587));
 		$fp = @stream_socket_client($remote, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
 		if ($fp === false) {
-			throw new ValidationException(['smtp' => 'SMTP connect failed: ' . $errstr]);
+			throw new ValidationException(['smtp' => 'SMTP connect failed: ' . $errstr]); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 		// DNS-rebinding TOCTOU: verify the address actually dialed.
 		if (ImapConnection::dialedPeerIpOrNull($fp, !empty($cfg['allowPrivateHost'])) === null) {
 			fclose($fp);
-			throw new ValidationException(['smtp' => 'Use a public mail host — localhost and private network addresses are not allowed.']);
+			throw new ValidationException(['smtp' => 'Use a public mail host — localhost and private network addresses are not allowed.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 		stream_set_timeout($fp, 20);
 
@@ -280,7 +280,7 @@ final class HelpdeskSmtpClient
 			if ($enc === 'tls' || $enc === 'starttls') {
 				self::cmd($fp, 'STARTTLS', [220]);
 				if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-					throw new ValidationException(['smtp' => 'STARTTLS negotiation failed.']);
+					throw new ValidationException(['smtp' => 'STARTTLS negotiation failed.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 				}
 				self::cmd($fp, 'EHLO ticketcheck.local', [250]);
 			}
@@ -294,7 +294,7 @@ final class HelpdeskSmtpClient
 					self::cmd($fp, base64_encode($pass), [235]);
 				}
 			} catch (ValidationException) {
-				throw new ValidationException(['smtp' => 'SMTP authentication rejected.']);
+				throw new ValidationException(['smtp' => 'SMTP authentication rejected.']); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 			}
 		} catch (\Throwable $e) {
 			fclose($fp);
@@ -329,7 +329,7 @@ final class HelpdeskSmtpClient
 		}
 		$code = (int)substr($resp, 0, 3);
 		if (!in_array($code, $ok, true)) {
-			throw new ValidationException(['smtp' => 'SMTP rejected: ' . trim($resp)]);
+			throw new ValidationException(['smtp' => 'SMTP rejected: ' . trim($resp)]); // l10n-ok — SMTP diagnostic: probe collapses to machine reason (inboundProbeError), send path logs; never rendered
 		}
 	}
 

@@ -15,7 +15,7 @@ final class IllegalStatusTransitionException extends \Exception
 		private readonly string $fromStatus,
 		private readonly string $toStatus,
 	) {
-		parent::__construct('Illegal status transition: ' . $fromStatus . ' -> ' . $toStatus);
+		parent::__construct('Illegal status transition: ' . $fromStatus . ' -> ' . $toStatus); // l10n-ok — internal diagnostic; catch sites render localized 'status_transition_not_allowed'
 	}
 
 	public function getFromStatus(): string

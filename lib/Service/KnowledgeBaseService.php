@@ -95,7 +95,7 @@ class KnowledgeBaseService
         }
 
         if (!$article->getPublished() && !$this->permissionService->canManageKnowledgeBase()) {
-            throw new ArticleNotFoundException($id, 'Article not found');
+            throw new ArticleNotFoundException($id, 'Article not found'); // l10n-ok — catch sites render localized not-found surfaces
         }
 
         $this->kbArticleMapper->incrementViewsAtomic($id);

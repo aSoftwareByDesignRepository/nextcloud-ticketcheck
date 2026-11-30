@@ -101,7 +101,7 @@ class GuestSecurityMiddleware extends Middleware
                 'path' => $path,
                 'ip' => $this->request->getRemoteAddress(),
             ]);
-            throw new AppAccessDeniedException('You are not allowed to access Ticketcheck.');
+            throw new AppAccessDeniedException('You are not allowed to access Ticketcheck.'); // l10n-ok — logged only; response renders localized access_denied surfaces
         }
 
         // Companion JSON is gated by ClientLicenseMiddleware (role/seat). Guests may
@@ -129,7 +129,7 @@ class GuestSecurityMiddleware extends Middleware
             'timestamp' => date('Y-m-d H:i:s'),
         ]);
 
-        throw new AppAccessDeniedException('Guest users can only access the helpdesk portal.');
+        throw new AppAccessDeniedException('Guest users can only access the helpdesk portal.'); // l10n-ok — logged only; response renders localized access_denied surfaces
     }
 
     /**

@@ -38,3 +38,16 @@ webhook # loanword — IT term
 token # loanword — IT term
 source # loanword — 'open source'
 yyyy # abbrev — ISO date-format token (YYYY-MM-DD)
+
+# 2026-11-30 fixer lane (r82 covering l10n cluster, spec
+# fix-tkc-r82-covering-l10n-cluster-20261130T132056Z) — co-assignee
+# coinage family + transfer msgid wave; reviewed Polish forms the flat
+# pl_PL wordlist misses.
+współprzypisany # shared — współ+przypisać coinage (co-assignee)
+współprzypisanego # shared — współprzypisany genitive
+współprzypisani # shared — współprzypisany plural personal
+współprzypisanych # shared — współprzypisany genitive plural
+skolejkować # shared — s+kolejkować perfective (enqueue)
+odn # abbrev — odn. = odniesień (references)
+requesters # proper — literal group id helpdesk_requesters
+php # proper — PHP runtime name

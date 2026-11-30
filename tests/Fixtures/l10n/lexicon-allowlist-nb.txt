@@ -57,3 +57,17 @@ taggadresse # shared — tagg+adresse compound (plus-addressing)
 deaktiver # shared — de+aktiver imperative (deactivate), shared da/nb form
 europe # proper — IANA tz identifier prefix (Europe/Berlin)
 yyyy # abbrev — ISO date-format token (YYYY-MM-DD)
+
+# 2026-11-30 fixer lane (r82 covering l10n cluster, spec
+# fix-tkc-r82-covering-l10n-cluster-20261130T132056Z) — agent-token +
+# transfer msgid wave; reviewed Bokmål forms the flat nb_NO wordlist
+# misses.
+webhooks # loanword — IT term, standard nb tech plural of webhook
+tokenet # loanword — token + definite -et
+tokenen # loanword — token + definite -en
+autentisering # shared — correct Bokmål (autentisere+ing), homograph with sv form
+berørde # shared — berøre participle plural (affected)
+leverandørsignernøkkelen # shared — leverandør+signer+nøkkel compound definite
+tilordnelige # shared — tilordne+lig+e adjective (assignable)
+requesters # proper — literal group id helpdesk_requesters
+php # proper — PHP runtime name

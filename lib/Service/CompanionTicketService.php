@@ -354,7 +354,7 @@ class CompanionTicketService
 			throw new CompanionValidationException('invalid_ticket_ids', 'ticketIds must not be empty');
 		}
 		if (count($ids) > self::BULK_MAX) {
-			throw new CompanionValidationException('too_many_tickets', 'At most ' . self::BULK_MAX . ' tickets per bulk request');
+			throw new CompanionValidationException('too_many_tickets', 'At most 25 tickets per bulk request');
 		}
 		$normalizedStatus = Ticket::normalizeStatus($status);
 		if ($normalizedStatus === null || !in_array($normalizedStatus, Ticket::getStatuses(), true)) {

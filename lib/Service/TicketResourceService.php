@@ -719,7 +719,7 @@ class TicketResourceService
 	{
 		$key = strtolower(trim($key));
 		if ($key === '' || preg_match('/^[a-z0-9][a-z0-9-]{0,31}$/', $key) !== 1) {
-			throw new DoesNotExistException('invalid key');
+			throw new DoesNotExistException('invalid key'); // l10n-ok — OCP exception detail; callers collapse to uniform not-found
 		}
 		return $key;
 	}

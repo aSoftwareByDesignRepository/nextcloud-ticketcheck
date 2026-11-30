@@ -65,3 +65,17 @@ arbetsytetypen # shared — arbetsyta+typ compound
 europe # proper — IANA tz identifier prefix (Europe/Berlin)
 yyyy # abbrev — ISO date-format token (YYYY-MM-DD)
 idempotensnyckel # shared — idempotens+nyckel compound (idempotency key)
+
+# 2026-11-30 fixer lane (r82 covering l10n cluster, spec
+# fix-tkc-r82-covering-l10n-cluster-20261130T132056Z) — agent-token +
+# transfer msgid wave landed new sv vocabulary the flat sv_SE wordlist
+# misses. All reviewed target-language forms.
+webhooks # loanword — IT term, standard sv tech plural of webhook
+tokenet # loanword — token + definite -et
+köad # shared — köa+d participle (queued)
+fildatat # shared — fildata + neuter definite -t compound
+headern # loanword — header + definite -n
+request # loanword — HTTP 'request body' term
+requesters # proper — literal group id helpdesk_requesters
+php # proper — PHP runtime name
+idempotensomfånget # shared — idempotens+omfång+et compound definite (idempotency scope)

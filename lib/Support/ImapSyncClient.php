@@ -76,13 +76,13 @@ final class ImapSyncClient
 		$timeout = max(1.0, (float)($cfg['timeoutSeconds'] ?? 20.0));
 
 		if ($host === '' || $port <= 0 || $user === '' || $secret === '') {
-			return ['ok' => false, 'reason' => 'unknown', 'detail' => 'host, port, user and secret are required'];
+			return ['ok' => false, 'reason' => 'unknown', 'detail' => 'host, port, user and secret are required']; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 		}
 		if (!in_array($enc, [self::ENC_NONE, self::ENC_STARTTLS, self::ENC_SSL], true)) {
-			return ['ok' => false, 'reason' => 'unknown', 'detail' => 'unsupported encryption'];
+			return ['ok' => false, 'reason' => 'unknown', 'detail' => 'unsupported encryption']; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 		}
 		if (!$allowPrivateHost && ImapConnection::isBlockedMailHost($host)) {
-			return ['ok' => false, 'reason' => 'blocked', 'detail' => 'host resolves to a private or reserved address'];
+			return ['ok' => false, 'reason' => 'blocked', 'detail' => 'host resolves to a private or reserved address']; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 		}
 
 		$verify = !$allowSelfSigned;
@@ -108,7 +108,7 @@ final class ImapSyncClient
 		// hostname pre-check resolved earlier, the socket resolved again.
 		if (ImapConnection::dialedPeerIpOrNull($fp, $allowPrivateHost) === null) {
 			fclose($fp);
-			return ['ok' => false, 'reason' => 'blocked', 'detail' => 'dialed address is private or unverifiable'];
+			return ['ok' => false, 'reason' => 'blocked', 'detail' => 'dialed address is private or unverifiable']; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 		}
 		stream_set_timeout($fp, (int)max(5, (int)ceil($timeout)));
 
@@ -116,18 +116,18 @@ final class ImapSyncClient
 		$greeting = ImapLiveProbe::readLine($fp);
 		if ($greeting === '' || !str_starts_with(strtoupper(ltrim($greeting)), '* OK')) {
 			$client->close();
-			return ['ok' => false, 'reason' => 'protocol', 'detail' => 'Unexpected IMAP greeting: ' . ImapConnection::sanitizeError($greeting)];
+			return ['ok' => false, 'reason' => 'protocol', 'detail' => 'Unexpected IMAP greeting: ' . ImapConnection::sanitizeError($greeting)]; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 		}
 
 		if ($enc === self::ENC_STARTTLS) {
 			$resp = $client->command('STARTTLS');
 			if (!$resp['ok']) {
 				$client->close();
-				return ['ok' => false, 'reason' => 'protocol', 'detail' => 'STARTTLS refused: ' . $resp['response']];
+				return ['ok' => false, 'reason' => 'protocol', 'detail' => 'STARTTLS refused: ' . $resp['response']]; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 			}
 			if (!@stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
 				$client->close();
-				return ['ok' => false, 'reason' => 'network', 'detail' => 'STARTTLS negotiation failed'];
+				return ['ok' => false, 'reason' => 'network', 'detail' => 'STARTTLS negotiation failed']; // l10n-ok — diagnostic detail: stored in last_error flag + classified by reason code, never rendered (inboundProbeMessage maps reason->localized key)
 			}
 		}
 

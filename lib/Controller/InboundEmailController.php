@@ -110,7 +110,7 @@ class InboundEmailController extends Controller
 			&& $this->getRawBody() === '') {
 			return new JSONResponse([
 				'error' => $l->t('webhook_not_configured'),
-				'detail' => 'sendgrid_multipart_unrecoverable: PHP consumes the signed body (enable_post_data_reading); this provider cannot verify SendGrid deliveries',
+				'detail' => 'sendgrid_multipart_unrecoverable: PHP consumes the signed body (enable_post_data_reading); this provider cannot verify SendGrid deliveries', // l10n-ok — webhook diagnostic for SendGrid delivery logs, not user UI
 			], 503);
 		}
 

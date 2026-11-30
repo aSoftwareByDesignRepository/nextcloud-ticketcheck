@@ -366,7 +366,7 @@ foreach ($projects as $proj) {
                                 $canManageProject = !empty($project['can_manage']);
                                 ?>
                                 <li class="tc-card helpdesk-card tc-customer-detail-project-card<?php if ($isInactive) {
-                                    p(' helpdesk-project-card is-inactive');
+                                    p(' helpdesk-project-card is-inactive'); // l10n-ok — CSS class literal, not user text
                                 } ?>" data-customer-detail-project-row="<?php p((string)$pid); ?>">
                                     <div class="helpdesk-card__body">
                                         <h3 class="tc-customer-detail-project-card__title">

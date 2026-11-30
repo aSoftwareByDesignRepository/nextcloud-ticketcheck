@@ -19,7 +19,7 @@ class CategoryReassignRequiredException extends \RuntimeException
 		private readonly int $ticketCount,
 		private readonly int $routingCount,
 	) {
-		parent::__construct('Category is still referenced and requires a reassignment target', 422);
+		parent::__construct('Category is still referenced and requires a reassignment target', 422); // l10n-ok — internal reason; catch site renders localized 'category_reassign_required'
 	}
 
 	public function getTicketCount(): int

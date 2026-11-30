@@ -952,7 +952,7 @@ class CompanionController extends Controller
 		if (is_string($raw) && ctype_digit($raw)) {
 			return (int)$raw;
 		}
-		throw new CompanionValidationException('invalid_' . strtolower($param), $param . ' must be a positive integer');
+		throw new CompanionValidationException('invalid_' . strtolower($param), $this->t('%s must be a positive integer', [$param]));
 	}
 
 	private function requireVersion(): int
@@ -999,8 +999,24 @@ class CompanionController extends Controller
 			'ok' => false,
 			'error' => [
 				'code' => $code,
-				'message' => $message !== '' ? $message : $code,
+				'message' => $message !== '' ? $this->t($message) : $code,
 			],
 		], $status);
+	}
+
+	/**
+	 * Catalog msgid → request-locale text. Throw sites keep the raw English
+	 * msgid as the exception message; the envelope re-translates it here, so
+	 * every catalogued literal surfaces localized (same convention as
+	 * AgentAuthMiddleware). Uncatalogued text passes through unchanged.
+	 *
+	 * @param list<string> $params
+	 */
+	private function t(string $msgid, array $params = []): string
+	{
+		if ($this->l10nFactory !== null) {
+			return $this->l10nFactory->get(Application::APP_ID)->t($msgid, $params);
+		}
+		return $params === [] ? $msgid : vsprintf($msgid, $params);
 	}
 }
