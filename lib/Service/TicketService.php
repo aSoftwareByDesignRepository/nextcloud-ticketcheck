@@ -71,6 +71,7 @@ class TicketService
         private readonly ?TicketAssigneeService $assigneeService = null,
         private readonly ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null,
         private readonly ?\OCP\IUserManager $userManager = null,
+        private readonly ?\OCP\EventDispatcher\IEventDispatcher $eventDispatcher = null,
     ) {
         $this->actorResolver = $actorResolver;
         $this->ticketMapper = $ticketMapper;
@@ -561,7 +562,14 @@ class TicketService
             // Shared category write-guard only when the update actually
             // touches the category column — keeps non-category updates
             // free of the global lock while a delete+reassign is in flight.
-            $work = fn (): Ticket => $this->updateTicketLocked($id, $data, $assertAuthorized);
+            $oldStatus = null;
+            $captureAssert = function (Ticket $t) use ($assertAuthorized, &$oldStatus): void {
+                $oldStatus = $t->getStatus();
+                if ($assertAuthorized !== null) {
+                    $assertAuthorized($t);
+                }
+            };
+            $work = fn (): Ticket => $this->updateTicketLocked($id, $data, $captureAssert);
             if ($this->ticketCategories !== null && isset($data['category'])) {
                 $work = fn (): Ticket => $this->ticketCategories->withCategoryWriteGuard($work);
             }
@@ -576,6 +584,7 @@ class TicketService
         if ($actor !== null) {
             $this->notifier?->ticketUpdated($updated, 'Ticket details updated', $actor[2]);
         }
+        $this->emitTicketResolvedIfTransitioned($updated, $oldStatus);
         return $updated;
     }
 
@@ -743,7 +752,34 @@ class TicketService
         if ($actor !== null && $oldStatus !== null) {
             $this->notifier?->statusChanged($updated, (string)$oldStatus, $status, $actor[1], $actor[2]);
         }
+        $this->emitTicketResolvedIfTransitioned($updated, $oldStatus);
         return $updated;
+    }
+
+    /**
+     * MH-13 suite hook: fan out the typed ticket-resolved event exactly once
+     * per resolution, after the workflow lock has released. Listener failure
+     * must never roll back or break ticket resolution — survey fan-out is a
+     * best-effort side effect, so dispatch errors are logged and swallowed.
+     * Structural closes (merge/split) bypass this path deliberately.
+     */
+    private function emitTicketResolvedIfTransitioned(Ticket $ticket, ?string $oldStatus): void
+    {
+        if ($this->eventDispatcher === null) {
+            return;
+        }
+        if (Ticket::normalizeStatus($oldStatus) === Ticket::STATUS_DONE
+            || Ticket::normalizeStatus($ticket->getStatus()) !== Ticket::STATUS_DONE) {
+            return;
+        }
+        try {
+            $this->eventDispatcher->dispatchTyped(\OCA\Ticketcheck\Event\TicketResolvedEvent::fromTicket($ticket));
+        } catch (\Throwable $e) {
+            $this->logger->error('Ticket-resolved event dispatch failed', [
+                'exception' => $e,
+                'ticket_id' => $ticket->getId(),
+            ]);
+        }
     }
 
     /**

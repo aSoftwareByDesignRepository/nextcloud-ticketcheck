@@ -314,6 +314,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Service\TicketAssigneeService::class),
                 $c->get(\OCA\Ticketcheck\Agent\AgentContext::class),
                 $c->get(\OCP\IUserManager::class),
+                $c->get(\OCP\EventDispatcher\IEventDispatcher::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\TicketService::class, function ($c) {
