@@ -83,14 +83,9 @@ final class UninstallDropTables implements IRepairStep
 		'tc_idempotency',
 		'tc_license_state',
 		'tc_mobile_seats',
+		'tc_time_captures',
+		'tc_time_capture_segments',
 	];
-
-	// The set of tables that must exist after current migrations —
-	// TABLES minus intentionally dropped legacy tables — lives on the
-	// dedicated {@see SchemaTableCatalog} class: upgrade-path code must never
-	// reference a member added to a pre-existing class mid-release (the old
-	// version may already be loaded → `Undefined constant` stalls `occ
-	// upgrade`; see UpgradePathConstantsSafety).
 
 	public function __construct(
 		private readonly IDBConnection $connection,
