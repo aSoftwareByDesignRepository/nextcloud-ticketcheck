@@ -22,7 +22,7 @@ use OCP\Lock\LockedException;
  */
 class LicenseService
 {
-	public const MOBILE_APP_STATUS = 'available';
+	public const MOBILE_APP_STATUS = 'coming_soon';
 
 	private const SEAT_LOCK = 'ticketcheck/seat_assign';
 	private const LICENSE_LOCK = 'ticketcheck/license_apply';
