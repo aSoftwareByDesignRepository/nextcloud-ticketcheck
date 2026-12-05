@@ -557,7 +557,7 @@ class TicketStatusService
 			}
 			$stateClass = $this->assertStateClass((string)($input['stateClass'] ?? $input['state_class'] ?? ''));
 			$key = $this->nextKey($this->slugFromLabels($labels));
-			$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+			$now = new \DateTime('now', new \DateTimeZone('UTC'));
 			$row = new TicketStatus();
 			$row->setStatusKey($key);
 			$row->setLabels(json_encode($labels, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -605,7 +605,7 @@ class TicketStatusService
 				}
 				$row->setIsEnabled($enabled);
 			}
-			$row->setUpdatedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+			$row->setUpdatedAt(new \DateTime('now', new \DateTimeZone('UTC')));
 			$this->mapper->update($row);
 			$this->clearCache();
 			$counts = $this->safeTicketCounts();
@@ -670,7 +670,7 @@ class TicketStatusService
 			foreach ($normalized as $position => $key) {
 				$row = $this->mapper->findByKey($key);
 				$row->setPosition($position);
-				$row->setUpdatedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+				$row->setUpdatedAt(new \DateTime('now', new \DateTimeZone('UTC')));
 				$this->mapper->update($row);
 			}
 			$this->clearCache();
@@ -718,7 +718,7 @@ class TicketStatusService
 				$position = is_numeric($item['position'] ?? null) ? max(0, (int)$item['position']) : $this->nextPosition();
 				$existing = null;
 				try { $existing = $this->mapper->findByKey($key); } catch (\Throwable) { $existing = null; }
-				$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+				$now = new \DateTime('now', new \DateTimeZone('UTC'));
 				if ($existing === null) {
 					if ($this->mapper->countAll() >= self::MAX_STATUSES) {
 						throw new \InvalidArgumentException('status_limit_reached');
