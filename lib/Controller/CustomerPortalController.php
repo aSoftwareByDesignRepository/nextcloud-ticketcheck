@@ -498,7 +498,7 @@ class CustomerPortalController extends Controller
                 'hasAccessibleProjects' => $hasAccessibleProjects,
                 'hasActiveProjects' => $hasActiveProjects,
                 'canCreateTicket' => $canCreateTicket,
-                'canAttachFromFiles' => $canCreateTicket && $this->permissionService->canUsePortalFilesPicker(),
+                'canAttachFromFiles' => $canCreateTicket && $this->filesAttachments !== null && $this->permissionService->canUsePortalFilesPicker(),
             ],
             $l->t('create_new_ticket'),
             $l->t('portal_create_lead'),
@@ -1225,7 +1225,7 @@ class CustomerPortalController extends Controller
                     'links' => $links,
                     'showSurveyForm' => $showSurveyForm,
                     'showReplyForm' => $showReplyForm,
-                    'canAttachFromFiles' => $showReplyForm && $this->permissionService->canUsePortalFilesPicker(),
+                    'canAttachFromFiles' => $showReplyForm && $this->filesAttachments !== null && $this->permissionService->canUsePortalFilesPicker(),
                     'comments' => $comments,
                     'commentsWithAttachments' => $commentsWithAttachments,
                     'attachments' => $attachments,
@@ -1523,7 +1523,8 @@ class CustomerPortalController extends Controller
                             false, // Not an internal note
                             true,  // Guests cannot reply to closed tickets (re-check under lock)
                             $this->buildPortalTicketAuthzAssert(),
-                            true   // Portal replies are customer-side comments (incl. requesters — MH-10)
+                            true,  // Portal replies are customer-side comments (incl. requesters — MH-10)
+                            $pendingAttachmentCount > 0 || $stagedFiles !== []
                         );
                         try {
                             if ($pendingAttachmentCount > 0) {
@@ -1580,10 +1581,18 @@ class CustomerPortalController extends Controller
             }
             $commentObj = $commentOrLimit;
 
-            // Customer mail fans out inside TicketService::addComment —
-            // soft-fail by contract, identical recipient legs as the web
-            // staff path (US-07 parity). Comment attachments are bound to
-            // the comment id and ride the same notification.
+            // Customer mail normally fans out inside TicketService::addComment;
+            // attachment-bearing replies defer it until compensation can no
+            // longer remove the comment. Internal notes never trigger mail.
+            if ($pendingAttachmentCount > 0 || $stagedFiles !== []) {
+                $this->notificationDispatcher?->commentAddedFromCurrentActor(
+                    $ticket,
+                    (string)$commentObj->getAuthorName(),
+                    trim($comment),
+                    true
+                );
+            }
+
             return new JSONResponse([
                 'success' => true,
                 'comment' => $commentObj,

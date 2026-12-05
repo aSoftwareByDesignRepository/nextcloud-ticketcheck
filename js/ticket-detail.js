@@ -169,7 +169,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const tSafe = (key, fallback, params) => {
         if (typeof window.t === 'function') {
-            return window.t('ticketcheck', key, params || {});
+            const translated = window.t('ticketcheck', key, params || {});
+            if (translated && translated !== key) {
+                return translated;
+            }
         }
         return fallback || key;
     };
@@ -494,7 +497,18 @@ document.addEventListener('DOMContentLoaded', function () {
             : tSafe('or_drag_drop_here', 'or drag and drop here');
     }
 
+    function publishDeviceAttachmentSelection() {
+        document.dispatchEvent(new CustomEvent('ticketcheck:device-attachments-changed', {
+            detail: {
+                form: replyFormEl,
+                count: selectedFiles.length,
+                bytes: selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0)
+            }
+        }));
+    }
+
     function renderPreview() {
+        publishDeviceAttachmentSelection();
         if (!previewList) {
             updateDropStatus();
             return;
@@ -2303,6 +2317,17 @@ document.addEventListener('DOMContentLoaded', function () {
         let runningElsewhere = null;
         let defaultPcProjectId = null;
         let defaultPcProjectUnavailable = false;
+        function confirmTimeCapture(body, title) {
+            const C = window.TicketCheckComponents;
+            if (!C || typeof C.confirmAction !== 'function') {
+                return Promise.resolve(false);
+            }
+            return C.confirmAction(body, {
+                title: title || txt('timecapture_confirm_title', 'Please confirm'),
+                confirmLabel: txt('timecapture_confirm_continue', 'Continue'),
+                danger: false,
+            });
+        }
         let pendingBook = null;
         let bookingMode = 'book';
         let busy = false;
@@ -2571,8 +2596,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (switchBtn) switchBtn.addEventListener('click', function () {
             if (!runningElsewhere) return;
             const msg = txt('timecapture_switch_confirm', 'Switching pauses the other timer and starts a new timer on this ticket.');
-            if (typeof window.confirm === 'function' && !window.confirm(msg)) return;
-            mutate(tcApiPost('/apps/ticketcheck/api/tickets/' + ticketId + '/time-captures/start', { clientCaptureId: uuid() }));
+            void confirmTimeCapture(msg, txt('timecapture_switch_title', 'Switch timer?')).then(function (confirmed) {
+                if (!confirmed) return;
+                mutate(tcApiPost('/apps/ticketcheck/api/tickets/' + ticketId + '/time-captures/start', { clientCaptureId: uuid() }));
+            });
         });
         if (pauseBtn) pauseBtn.addEventListener('click', function () {
             if (activeTimer) mutate(captureAction(activeTimer.id, 'pause', { clientMutationId: mutationKey() }));
@@ -2618,28 +2645,33 @@ document.addEventListener('DOMContentLoaded', function () {
                 && pendingBook.capture.project.projectId
                 && pendingBook.capture.pcTimeEntryId
                 && !payload.pcProjectId;
-            if (removingAccounting) {
-                const msg = txt('timecapture_remove_accounting_confirm', 'This removes the linked ProjectCheck accounting entry. The time capture will remain local only. Continue?');
-                if (typeof window.confirm !== 'function' || !window.confirm(msg)) {
+            const continueBooking = function () {
+                if (payload.pcProjectId) {
+                    if (reviewSummary) {
+                        reviewSummary.innerHTML = '';
+                        [['timecapture_work_date', payload.workDate], ['timecapture_duration_minutes', minutesLabel(payload.durationMinutes)], ['timecapture_project', projectSearch && projectSearch.value ? projectSearch.value : String(payload.pcProjectId)]].forEach(function (pair) {
+                            const dt = document.createElement('dt'); dt.textContent = txt(pair[0], pair[0]);
+                            const dd = document.createElement('dd'); dd.textContent = pair[1];
+                            reviewSummary.appendChild(dt); reviewSummary.appendChild(dd);
+                        });
+                    }
+                    if (bookDialog.open) bookDialog.close();
+                    if (reviewDialog && typeof reviewDialog.showModal === 'function') reviewDialog.showModal();
                     return;
                 }
-                payload.confirmRemoveAccounting = true;
-                pendingBook.payload = payload;
-            }
-            if (payload.pcProjectId) {
-                if (reviewSummary) {
-                    reviewSummary.innerHTML = '';
-                    [['timecapture_work_date', payload.workDate], ['timecapture_duration_minutes', minutesLabel(payload.durationMinutes)], ['timecapture_project', projectSearch && projectSearch.value ? projectSearch.value : String(payload.pcProjectId)]].forEach(function (pair) {
-                        const dt = document.createElement('dt'); dt.textContent = txt(pair[0], pair[0]);
-                        const dd = document.createElement('dd'); dd.textContent = pair[1];
-                        reviewSummary.appendChild(dt); reviewSummary.appendChild(dd);
-                    });
-                }
-                if (bookDialog.open) bookDialog.close();
-                if (reviewDialog && typeof reviewDialog.showModal === 'function') reviewDialog.showModal();
+                submitPending();
+            };
+            if (removingAccounting) {
+                const msg = txt('timecapture_remove_accounting_confirm', 'This removes the linked ProjectCheck accounting entry. The time capture will remain local only. Continue?');
+                void confirmTimeCapture(msg, txt('timecapture_remove_accounting_title', 'Remove accounting link?')).then(function (confirmed) {
+                    if (!confirmed) return;
+                    payload.confirmRemoveAccounting = true;
+                    pendingBook.payload = payload;
+                    continueBooking();
+                });
                 return;
             }
-            submitPending();
+            continueBooking();
         });
         const cancelBtn = bookDialog ? bookDialog.querySelector('[data-tc-capture-cancel]') : null;
         if (cancelBtn) cancelBtn.addEventListener('click', function () { bookDialog.close(); });

@@ -155,6 +155,57 @@ class TicketNotificationDispatcherTest extends TestCase
         $dispatcher->commentAdded($ticket, 'Agent', 'body', 'agent1', false, 'agent@example.com');
     }
 
+    public function testCommentAddedFromCurrentActorResolvesSessionActor(): void
+    {
+        $ticket = $this->makeTicket();
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('agent1');
+        $user->method('getEMailAddress')->willReturn('agent@example.com');
+        $userSession = $this->createMock(IUserSession::class);
+        $userSession->method('getUser')->willReturn($user);
+
+        $emailService = $this->createMock(EmailService::class);
+        $emailService->expects(self::once())
+            ->method('sendNewCommentNotification')
+            ->with($ticket, 'Agent', 'body', 'agent1', false, 'agent@example.com')
+            ->willReturn(true);
+
+        $dispatcher = new TicketNotificationDispatcher(
+            $emailService,
+            $userSession,
+            null,
+            $this->createStub(LoggerInterface::class),
+        );
+        $dispatcher->commentAddedFromCurrentActor($ticket, 'Agent', 'body', false);
+    }
+
+    public function testCommentAddedFromCurrentActorResolvesPortalActor(): void
+    {
+        $ticket = $this->makeTicket();
+        $userSession = $this->createMock(IUserSession::class);
+        $userSession->method('getUser')->willReturn(null);
+        $identity = new GuestIdentity();
+        $identity->setEmail('portal@example.com');
+        $actorResolver = $this->createMock(PortalActorResolver::class);
+        $actorResolver->method('isGuest')->willReturn(true);
+        $actorResolver->method('currentActor')->willReturn('portal:17');
+        $actorResolver->method('currentIdentity')->willReturn($identity);
+
+        $emailService = $this->createMock(EmailService::class);
+        $emailService->expects(self::once())
+            ->method('sendNewCommentNotification')
+            ->with($ticket, 'Customer', 'body', 'portal:17', true, 'portal@example.com')
+            ->willReturn(true);
+
+        $dispatcher = new TicketNotificationDispatcher(
+            $emailService,
+            $userSession,
+            $actorResolver,
+            $this->createStub(LoggerInterface::class),
+        );
+        $dispatcher->commentAddedFromCurrentActor($ticket, 'Customer', 'body', true);
+    }
+
     public function testStatusChangedForwardsAllArguments(): void
     {
         $ticket = $this->makeTicket();

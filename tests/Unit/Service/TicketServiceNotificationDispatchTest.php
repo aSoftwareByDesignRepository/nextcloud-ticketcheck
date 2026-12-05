@@ -185,6 +185,24 @@ class TicketServiceNotificationDispatchTest extends TestCase
         $this->service()->addComment(5, 'reply text', false);
     }
 
+    public function testDeferredPublicCommentStaysSilentUntilCallerDispatches(): void
+    {
+        $this->actorUser();
+        $ticket = $this->makeTicket();
+        $this->ticketMapper->method('find')->with(5)->willReturn($ticket);
+        $this->ticketMapper->method('touchUpdatedAtIfUnmerged')->with(5)->willReturn(true);
+        $this->commentMapper->method('insert')->willReturnCallback(
+            static function (Comment $c): Comment {
+                $c->setId(9);
+                return $c;
+            }
+        );
+
+        $this->notifier->expects(self::never())->method('commentAdded');
+
+        $this->service()->addComment(5, 'reply text', false, false, null, null, true);
+    }
+
     public function testInternalCommentStaysSilent(): void
     {
         $this->actorUser();

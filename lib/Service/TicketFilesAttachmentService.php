@@ -364,13 +364,13 @@ class TicketFilesAttachmentService
             throw new \RuntimeException('tmp_file_failed');
         }
         try {
-            stream_copy_to_stream($stream, $out);
+            $copiedBytes = stream_copy_to_stream($stream, $out);
         } finally {
             if (is_resource($stream)) { fclose($stream); }
             fclose($out);
         }
         $actualSize = filesize($tmp);
-        if ($actualSize === false) {
+        if ($copiedBytes === false || $actualSize === false || $size < 0 || $copiedBytes !== $size || (int)$actualSize !== $size) {
             @unlink($tmp);
             throw new \RuntimeException('files_attach_read_failed');
         }

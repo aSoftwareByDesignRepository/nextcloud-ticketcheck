@@ -14,6 +14,7 @@ function resolveStorageState() {
   return undefined;
 }
 
+const chromiumExecutablePath = process.env.E2E_CHROMIUM_EXECUTABLE || undefined;
 const baseURL = (process.env.E2E_BASE || process.env.BASE_URL || process.env.NC_BASE_URL || 'http://127.0.0.1:8081').replace(/\/$/, '');
 
 module.exports = defineConfig({
@@ -37,6 +38,7 @@ module.exports = defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    launchOptions: chromiumExecutablePath ? { executablePath: chromiumExecutablePath } : {},
     // Default = agent/staff. Guest specs override via test.use({ storageState }).
     storageState: resolveStorageState(),
   },

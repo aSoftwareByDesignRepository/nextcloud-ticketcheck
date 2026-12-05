@@ -88,6 +88,25 @@ class TicketNotificationDispatcher
             $this->emailService->sendNewCommentNotification($ticket, $commentAuthor, $commentContent, $excludeUserId, $isCustomerComment, $authorEmail));
     }
 
+    public function commentAddedFromCurrentActor(Ticket $ticket, string $commentAuthor, string $commentContent, bool $isCustomerComment): void
+    {
+        $excludeUserId = null;
+        $user = $this->userSession->getUser();
+        if ($user !== null) {
+            $excludeUserId = $user->getUID();
+        } elseif ($this->actorResolver !== null && $this->actorResolver->isGuest()) {
+            $excludeUserId = $this->actorResolver->currentActor();
+        }
+        $this->commentAdded(
+            $ticket,
+            $commentAuthor,
+            $commentContent,
+            $excludeUserId,
+            $isCustomerComment,
+            $this->currentActorEmail()
+        );
+    }
+
     /**
      * E-mail of the acting user / portal identity — same source as
      * TicketService::actorTriple, kept local so deferred dispatch needs no

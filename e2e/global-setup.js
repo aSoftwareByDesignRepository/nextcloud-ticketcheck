@@ -14,7 +14,8 @@ const { chromium } = require('@playwright/test');
 async function loginAndSave({ user, pass, loginUrl, outputPath, label }) {
 	fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 
-	const browser = await chromium.launch({ headless: true });
+	const executablePath = process.env.E2E_CHROMIUM_EXECUTABLE || undefined;
+	const browser = await chromium.launch({ headless: true, executablePath });
 	const context = await browser.newContext();
 	const page = await context.newPage();
 
@@ -58,7 +59,7 @@ module.exports = async function globalSetup() {
 	await acquireSharedInstanceLock('ticketcheck')
 	const { resetE2eUserState } = await import('../../_shared/e2e/reset-e2e-user-state.mjs')
 	resetE2eUserState()
-	const base = (process.env.E2E_BASE || 'http://localhost:8081').replace(/\/$/, '');
+	const base = (process.env.E2E_BASE || 'http://127.0.0.1:8081').replace(/\/$/, '');
 	const loginUrl = process.env.E2E_LOGIN_URL || `${base}/index.php/login`;
 	const authDir = path.resolve(__dirname, '..', '.auth');
 

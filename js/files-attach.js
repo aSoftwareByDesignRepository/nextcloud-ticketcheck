@@ -1,17 +1,37 @@
 (function () {
     'use strict';
 
-    function t(key, fallback, vars) {
-        if (window.t) return window.t('ticketcheck', key, vars || {});
+    const ALLOWED_EXTENSIONS = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','odt','xls','xlsx','ods','ppt','pptx','odp','txt','rtf','zip','7z'];
+    const ALLOWED_MIME_TYPES = [
+        'image/jpeg','image/png','image/gif','image/webp','application/pdf','application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.oasis.opendocument.text','application/vnd.oasis.opendocument.spreadsheet',
+        'application/vnd.oasis.opendocument.presentation','text/plain','text/rtf','application/rtf',
+        'application/zip','application/x-zip-compressed','application/x-7z-compressed'
+    ];
+
+    function tSafe(key, fallback, vars) {
+        if (window.t) {
+            const translated = window.t('ticketcheck', key, vars || {});
+            if (translated && translated !== key) return translated;
+        }
         return fallback || key;
     }
 
     function formatBytes(bytes) {
+        if (bytes === null || bytes === undefined || bytes === '') return '';
         const n = Number(bytes);
         if (!Number.isFinite(n) || n < 0) return '';
         if (n < 1024) return n + ' B';
         if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
         return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function hasAllowedExtension(name) {
+        const ext = String(name || '').split('.').pop().toLowerCase();
+        return ALLOWED_EXTENSIONS.indexOf(ext) !== -1;
     }
 
     function endpoint(root, ticketId) {
@@ -24,30 +44,65 @@
 
     async function attachOne(root, ticketId, fileId) {
         if (!window.TicketCheckApi || typeof window.TicketCheckApi.post !== 'function') {
-            throw new Error(t('files_picker_unavailable', 'The Files picker is not available.'));
+            throw new Error(tSafe('files_picker_unavailable', 'The Files picker is not available.'));
         }
         return window.TicketCheckApi.post(endpoint(root, ticketId), { fileId: fileId });
     }
 
-    function deviceFileCount(root) {
+    function fallbackDeviceSelection(root) {
         const form = formFor(root);
-        if (!form) return 0;
-        let count = 0;
+        const selection = { count: 0, bytes: 0 };
+        if (!form) return selection;
         form.querySelectorAll('input[type="file"]').forEach(function (input) {
-            count += input.files ? input.files.length : 0;
+            Array.from(input.files || []).forEach(function (file) {
+                selection.count += 1;
+                selection.bytes += Number(file.size) || 0;
+            });
         });
-        return count;
+        return selection;
+    }
+
+    function deviceSelection(root) {
+        const state = root.__tcDeviceAttachmentSelection;
+        if (state && state.form === formFor(root)) {
+            return state;
+        }
+        return fallbackDeviceSelection(root);
+    }
+
+    function pickedBytes(root) {
+        return pickedRows(root).reduce(function (sum, row) {
+            return sum + (Number(row && row.size) || 0);
+        }, 0);
     }
 
     function remainingSlots(root) {
-        return Math.max(0, 10 - deviceFileCount(root) - pickedRows(root).length);
+        return Math.max(0, 10 - deviceSelection(root).count - pickedRows(root).length);
     }
+
+    function remainingBytes(root) {
+        return Math.max(0, 25 * 1024 * 1024 - deviceSelection(root).bytes - pickedBytes(root));
+    }
+
+    document.addEventListener('ticketcheck:device-attachments-changed', function (event) {
+        const detail = event && event.detail ? event.detail : null;
+        if (!detail || !detail.form) return;
+        document.querySelectorAll('[data-tc-files-attach]').forEach(function (root) {
+            if (formFor(root) !== detail.form) return;
+            root.__tcDeviceAttachmentSelection = {
+                form: detail.form,
+                count: Math.max(0, Number(detail.count) || 0),
+                bytes: Math.max(0, Number(detail.bytes) || 0),
+            };
+            announceRemaining(root);
+        });
+    });
 
     function announceRemaining(root) {
         const status = root.querySelector('[data-tc-files-attach-status]');
         if (!status) return;
         const remaining = remainingSlots(root);
-        status.textContent = t('files_attach_remaining_count', '{count} attachment slots remaining', { count: String(remaining) });
+        status.textContent = tSafe('files_attach_remaining_count', '{count} attachment slots remaining', { count: String(remaining) });
     }
 
     function pickedRows(root) {
@@ -98,7 +153,7 @@
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'tc-files-attach__remove';
-            remove.setAttribute('aria-label', t('remove_file_selection', 'Remove {name}', { name: row.name }));
+            remove.setAttribute('aria-label', tSafe('remove_file_selection', 'Remove {name}', { name: row.name }));
             remove.textContent = '×';
             remove.addEventListener('click', function () {
                 const rows = pickedRows(root).slice();
@@ -119,7 +174,7 @@
             const notice = document.createElement('div');
             notice.className = 'helpdesk-form-help tc-files-attach__notice';
             notice.setAttribute('data-tc-files-attach-notice', '');
-            notice.textContent = t(
+            notice.textContent = tSafe(
                 'files_attach_copy_notice',
                 'TicketCheck stores a copy. Visibility follows this ticket or comment, not the original Files share or folder permissions.'
             );
@@ -135,12 +190,12 @@
 
     function pick(options) {
         if (!window.CheckFilesPicker || typeof window.CheckFilesPicker.pickFiles !== 'function') {
-            return Promise.reject(new Error(t('files_picker_unavailable', 'The Files picker is not available.')));
+            return Promise.reject(new Error(tSafe('files_picker_unavailable', 'The Files picker is not available.')));
         }
         return window.CheckFilesPicker.pickFiles(Object.assign({
             appId: 'ticketcheck',
-            title: t('select_files_to_attach', 'Select files to attach'),
-            mimeTypes: [],
+            title: tSafe('select_files_to_attach', 'Select files to attach'),
+            mimeTypes: ALLOWED_MIME_TYPES,
         }, options || {}));
     }
 
@@ -149,6 +204,10 @@
         syncPendingInput(root);
         renderPending(root);
         announceRemaining(root);
+        root.addEventListener('ticketcheck:files-attach-clear', function () {
+            setPickedRows(root, []);
+            announceRemaining(root);
+        });
         const form = formFor(root);
         if (form && !form.__tcFilesAttachResetBound) {
             form.__tcFilesAttachResetBound = true;
@@ -171,25 +230,47 @@
             status.textContent = '';
             try {
                 if (remainingSlots(root) === 0) {
-                    status.textContent = t('files_attach_limit_reached', 'Attachment limit reached. Remove a file first.');
+                    status.textContent = tSafe('files_attach_limit_reached', 'Attachment limit reached. Remove a file first.');
                     return;
                 }
                 const rows = await pick({ multiSelect: true });
                 if (!Array.isArray(rows) || rows.length === 0) return;
-                const beforeCount = pickedRows(root).length;
                 const merged = pickedRows(root).slice();
+                const maxAdditional = remainingSlots(root);
+                let addedCount = 0;
+                let addedBytes = 0;
+                let rejectedType = false;
+                let rejectedLimit = false;
                 rows.forEach(function (row) {
                     if (!row || !(row.fileId > 0)) return;
+                    if (!hasAllowedExtension(row.name)) {
+                        rejectedType = true;
+                        return;
+                    }
                     if (merged.some(function (existing) { return existing.fileId === row.fileId; })) return;
-                    if (merged.length < 10) merged.push(row);
+                    const rowBytes = Number(row.size) || 0;
+                    if (addedCount >= maxAdditional || addedBytes + rowBytes > remainingBytes(root)) {
+                        rejectedLimit = true;
+                        return;
+                    }
+                    merged.push(row);
+                    addedCount += 1;
+                    addedBytes += rowBytes;
                 });
+                if (rejectedType) {
+                    status.textContent = tSafe('file_type_not_allowed_files_attach', 'This file type cannot be attached.');
+                } else if (rejectedLimit) {
+                    status.textContent = tSafe('upload_limit_exceeded', 'Upload limit exceeded. Please upload up to 10 files and keep total size under 25MB.');
+                }
                 setPickedRows(root, merged);
-                status.textContent = t('files_attach_selected_and_remaining', '{selected} file(s) selected. {remaining} attachment slots remaining.', {
-                    selected: String(pickedRows(root).length),
-                    remaining: String(remainingSlots(root)),
-                });
+                if (!rejectedType && !rejectedLimit) {
+                    status.textContent = tSafe('files_attach_selected_and_remaining', '{selected} file(s) selected. {remaining} attachment slots remaining.', {
+                        selected: String(pickedRows(root).length),
+                        remaining: String(remainingSlots(root)),
+                    });
+                }
             } catch (err) {
-                status.textContent = (err && err.message) || t('an_error_occurred', 'An error occurred');
+                status.textContent = (err && err.message) || tSafe('an_error_occurred', 'An error occurred');
             } finally {
                 openBtn.disabled = false;
                 openBtn.focus();
@@ -208,15 +289,19 @@
                 const rows = await pick({ multiSelect: false });
                 const row = Array.isArray(rows) ? rows[0] : null;
                 if (!row || !(row.fileId > 0)) return;
-                status.textContent = t('uploading', 'Uploading…');
+                if (!hasAllowedExtension(row.name)) {
+                    status.textContent = tSafe('file_type_not_allowed_files_attach', 'This file type cannot be attached.');
+                    return;
+                }
+                status.textContent = tSafe('uploading', 'Uploading…');
                 const data = await attachOne(root, ticketId, row.fileId);
                 if (!data || data.success !== true || !data.attachment) {
-                    throw new Error((data && (data.message || data.error)) || t('upload_failed', 'Upload failed'));
+                    throw new Error((data && (data.message || data.error)) || tSafe('upload_failed', 'Upload failed'));
                 }
-                status.textContent = data.message || t('file_uploaded', 'File uploaded successfully');
+                status.textContent = data.message || tSafe('file_uploaded', 'File uploaded successfully');
                 window.setTimeout(function () { window.location.reload(); }, 500);
             } catch (err) {
-                status.textContent = (err && err.message) || t('an_error_occurred', 'An error occurred');
+                status.textContent = (err && err.message) || tSafe('an_error_occurred', 'An error occurred');
             } finally {
                 openBtn.disabled = false;
                 openBtn.focus();

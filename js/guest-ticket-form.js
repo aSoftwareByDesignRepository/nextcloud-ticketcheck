@@ -521,6 +521,14 @@
         }
 
         function renderFiles() {
+            document.dispatchEvent(new CustomEvent('ticketcheck:device-attachments-changed', {
+                detail: {
+                    form: form,
+                    count: selectedFiles.length,
+                    bytes: selectedFiles.reduce((sum, file) => sum + file.size, 0)
+                }
+            }));
+
             if (!previewList) {
                 return;
             }

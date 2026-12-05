@@ -2219,6 +2219,13 @@ body.helpdesk-nav-open {
     align-items: center;
 }
 
+/* The hidden attribute is semantic state, not a hint. Component display rules
+   (for example .helpdesk-card) otherwise override the browser default and keep
+   supposedly hidden UI visible to sighted users and assistive technology. */
+[hidden] {
+    display: none !important;
+}
+
 /* ==============================================
    PART 6: CARDS
    ============================================== */
@@ -10330,8 +10337,7 @@ body.guest-user #app-content #app-navigation-toggle , body#body-login:has([data-
 /* Hide firstrunwizard modal completely in guest portal */
 body.guest-user .first-run-wizard, body#body-login:has([data-tc-nav-mode="guest"]) .first-run-wizard,
 body.guest-user #firstrunwizard, body#body-login:has([data-tc-nav-mode="guest"]) #firstrunwizard,
-body.guest-user .modal-container__content, body#body-login:has([data-tc-nav-mode="guest"]) .modal-container__content,
-body.guest-user [data-v-0fc6c354] , body#body-login:has([data-tc-nav-mode="guest"]) [data-v-0fc6c354] {
+body.guest-user .firstrunwizard, body#body-login:has([data-tc-nav-mode="guest"]) .firstrunwizard {
     display: none !important;
     visibility: hidden !important;
     opacity: 0 !important;
@@ -10342,16 +10348,20 @@ body.guest-user [data-v-0fc6c354] , body#body-login:has([data-tc-nav-mode="guest
     z-index: -9999 !important;
 }
 
-/* Hide modal backdrop */
-body.guest-user .modal-container, body#body-login:has([data-tc-nav-mode="guest"]) .modal-container,
-body.guest-user .modal-container__backdrop , body#body-login:has([data-tc-nav-mode="guest"]) .modal-container__backdrop {
+/* Hide only a modal that actually hosts the first-run wizard. Blanket
+   .modal-container rules would also suppress legitimate application dialogs
+   such as the Files attachment picker. */
+body.guest-user .modal-container:has(.first-run-wizard, #firstrunwizard, .firstrunwizard),
+body#body-login:has([data-tc-nav-mode="guest"]) .modal-container:has(.first-run-wizard, #firstrunwizard, .firstrunwizard),
+body.guest-user .modal-container__backdrop:has(.first-run-wizard, #firstrunwizard, .firstrunwizard),
+body#body-login:has([data-tc-nav-mode="guest"]) .modal-container__backdrop:has(.first-run-wizard, #firstrunwizard, .firstrunwizard) {
     display: none !important;
 }
 
 /* Hide any video elements from firstrunwizard */
 body.guest-user .first-run-wizard video, body#body-login:has([data-tc-nav-mode="guest"]) .first-run-wizard video,
 body.guest-user #firstrunwizard video, body#body-login:has([data-tc-nav-mode="guest"]) #firstrunwizard video,
-body.guest-user [data-v-0fc6c354] video , body#body-login:has([data-tc-nav-mode="guest"]) [data-v-0fc6c354] video {
+body.guest-user .firstrunwizard video , body#body-login:has([data-tc-nav-mode="guest"]) .firstrunwizard video {
     display: none !important;
 }
 

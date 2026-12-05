@@ -150,15 +150,40 @@ $localeFormat = $_['localeFormat'] ?? null;
             </div>
 
             <!-- Attachments - Right after description -->
-            <?php if (!empty($_['attachments'])): ?>
+            <?php $staffAttachments = is_array($_['attachments'] ?? null) ? $_['attachments'] : []; ?>
+            <?php $showStandaloneAttachmentActions = !empty($_['canComment']); ?>
+            <?php if ($staffAttachments !== [] || $showStandaloneAttachmentActions): ?>
                 <div class="helpdesk-card ticket-detail-section helpdesk-card--highlighted">
                     <div class="helpdesk-card__header">
                         <h2 class="helpdesk-card__title">
                             <?php p($l->t('attached_files')); ?>
-                            <span class="helpdesk-badge ticket-detail-neutral-badge"><?php p(count($_['attachments'])); ?></span>
+                            <span class="helpdesk-badge ticket-detail-neutral-badge"><?php p(count($staffAttachments)); ?></span>
                         </h2>
                     </div>
                     <div class="helpdesk-card__body">
+                        <?php if ($showStandaloneAttachmentActions): ?>
+                            <div class="helpdesk-form-group tc-field portal-attachment-actions">
+                                <form id="upload-form"
+                                    data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"
+                                    enctype="multipart/form-data">
+                                    <label class="helpdesk-form-label" for="file-input"><?php p($l->t('upload_files')); ?></label>
+                                    <div class="helpdesk-form-actions ticket-detail-form-actions-compact">
+                                        <input type="file"
+                                            id="file-input"
+                                            name="file"
+                                            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf,.zip,.7z">
+                                        <button type="submit" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm"><?php p($l->t('upload_from_device')); ?></button>
+                                        <?php if (!empty($_['filesAttachmentsAvailable'])): ?>
+                                            <span class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="immediate">
+                                                <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                                <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                </form>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($staffAttachments !== []): ?>
                         <div class="ticket-detail-attachment-grid" role="list">
                             <?php foreach ($_['attachments'] as $attachment):
                                 $attUrls = \OCA\Ticketcheck\Service\AttachmentDisplayHelper::buildUrls(
@@ -182,6 +207,7 @@ $localeFormat = $_['localeFormat'] ?? null;
                                 include __DIR__ . '/common/ticket-attachment-card.php';
                             endforeach; ?>
                         </div>
+                        <?php endif; ?>
                     </div>
                 </div>
             <?php endif; ?>
@@ -577,10 +603,12 @@ $localeFormat = $_['localeFormat'] ?? null;
                                 <label class="helpdesk-form-label" id="comment-attachments-heading" for="comment-attachments">
                                     <?php p($l->t('Attach Files (Optional)')); ?>
                                 </label>
-                                <div class="tc-files-attach" data-tc-files-attach>
-                                    <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
-                                    <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
-                                </div>
+                                <?php if (!empty($_['filesAttachmentsAvailable'])): ?>
+                                    <div class="tc-files-attach" data-tc-files-attach>
+                                        <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                        <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="ticket-detail-upload-dropzone"
                                     data-attachment-dropzone="ticket-detail-reply"
                                     role="button"

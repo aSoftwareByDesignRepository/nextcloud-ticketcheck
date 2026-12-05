@@ -240,6 +240,13 @@
                     files: window.ticketcheckGuestReplySelectedFiles
                 }
             }));
+            document.dispatchEvent(new CustomEvent('ticketcheck:device-attachments-changed', {
+                detail: {
+                    form: form,
+                    count: selectedFiles.length,
+                    bytes: selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0)
+                }
+            }));
         }
 
         function renderSelectedFiles() {
@@ -471,6 +478,10 @@
             // Submit comment + attachments in one multipart request for reliability
             const requestData = new FormData();
             requestData.append('comment', comment.trim());
+            const attachmentFileIds = formData.get('attachment_file_ids');
+            if (typeof attachmentFileIds === 'string' && attachmentFileIds.trim() !== '' && attachmentFileIds.trim() !== '[]') {
+                requestData.append('attachment_file_ids', attachmentFileIds.trim());
+            }
             files.forEach((file) => requestData.append('attachments[]', file));
 
             const api = window.TicketCheckApi;
@@ -499,6 +510,13 @@
                     selectedFiles = [];
                     renderSelectedFiles();
                     form.reset();
+                    form.querySelectorAll('[data-tc-files-attach]').forEach(function (root) {
+                        root.dispatchEvent(new CustomEvent('ticketcheck:files-attach-clear'));
+                    });
+                    const commentField = form.querySelector('[name="comment"]');
+                    if (commentField) {
+                        commentField.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
                     submitBtn.disabled = false;
                     submitBtn.removeAttribute('aria-busy');
                     submitBtn.textContent = originalText;

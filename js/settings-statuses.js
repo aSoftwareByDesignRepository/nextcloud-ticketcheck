@@ -20,6 +20,68 @@
     }
     function url(path) { return OC.generateUrl('/apps/ticketcheck' + path); }
 
+    function components() {
+        return window.TicketCheckComponents || null;
+    }
+
+    function confirmAction(body) {
+        const C = components();
+        if (!C || typeof C.confirmAction !== 'function') return Promise.resolve(false);
+        return C.confirmAction(body, {
+            title: t('confirm_delete', 'Delete?'),
+            confirmLabel: t('delete', 'Delete'),
+            danger: true,
+        });
+    }
+
+    function chooseReplacementStatus(excludedKey) {
+        const C = components();
+        if (!C || typeof C.openModal !== 'function') return Promise.resolve(null);
+        return new Promise(function (resolve) {
+            const options = Array.from(document.querySelectorAll('#tc-status-list li[data-key]'))
+                .filter(function (li) { return li.getAttribute('data-key') !== excludedKey; })
+                .map(function (li) {
+                    return {
+                        key: li.getAttribute('data-key'),
+                        label: (li.querySelector('.tc-category-item__label') || {}).textContent || li.getAttribute('data-key'),
+                    };
+                })
+                .filter(function (row) { return row.key && row.key !== excludedKey; });
+            if (!options.length) {
+                resolve(null);
+                return;
+            }
+            let select = null;
+            C.openModal({
+                title: t('status_reassign_title', 'Move tickets before deleting'),
+                primaryLabel: t('delete', 'Delete'),
+                cancelLabel: t('cancel', 'Cancel'),
+                danger: true,
+                resolve: function (result) { resolve(result === true && select ? select.value : null); },
+                onCancel: function () { resolve(null); },
+                render: function () {
+                    const wrap = C.createElement('div', { class: 'tc-status-reassign' });
+                    wrap.appendChild(C.createElement('p', {
+                        text: t('status_reassign_prompt', 'Choose the status that existing tickets should receive.'),
+                    }));
+                    select = C.createElement('select', {
+                        class: 'helpdesk-input',
+                        attrs: { 'aria-label': t('status_reassign_prompt', 'Choose the status that existing tickets should receive.') },
+                    });
+                    options.forEach(function (row) {
+                        const opt = document.createElement('option');
+                        opt.value = row.key;
+                        opt.textContent = row.label + ' (' + row.key + ')';
+                        select.appendChild(opt);
+                    });
+                    wrap.appendChild(select);
+                    return wrap;
+                },
+                onSubmit: function () { return true; },
+            });
+        });
+    }
+
     function renderRow(status) {
         const li = document.createElement('li');
         li.className = 'settings-kb-category-item tc-category-item tc-status-item';
@@ -91,9 +153,9 @@
                     let reassignTo = '';
                     const countText = del.closest('li')?.querySelector('.helpdesk-text-muted')?.textContent || '';
                     if (/[1-9]/.test(countText)) {
-                        reassignTo = window.prompt(t('status_reassign_prompt','Reassign existing tickets to status key:'), 'new') || '';
+                        reassignTo = await chooseReplacementStatus(key) || '';
                         if (!reassignTo) return;
-                    } else if (!window.confirm(t('confirm_delete','Delete?'))) {
+                    } else if (!(await confirmAction(t('confirm_delete', 'Delete?')))) {
                         return;
                     }
                     const q = reassignTo ? ('?reassign_to=' + encodeURIComponent(reassignTo)) : '';

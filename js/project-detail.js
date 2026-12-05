@@ -31,7 +31,10 @@
     const FOCUS_RESTORE_KEY = 'ticketcheck:project-detail:restore-focus';
     const tSafe = (key, fallback, params) => {
         if (typeof window.t === 'function') {
-            return window.t('ticketcheck', key, params || {});
+            const translated = window.t('ticketcheck', key, params || {});
+            if (translated && translated !== key) {
+                return translated;
+            }
         }
         return fallback || key;
     };

@@ -10,92 +10,85 @@
 (function () {
     'use strict';
 
-    let guestPortalPatchesApplied = false;
+    let observer = null;
 
     function isGuestPortalPath() {
         const p = window.location.pathname || '';
         return p.includes('/apps/ticketcheck/portal') || p.includes('/helpdesk/portal');
     }
 
-    // Run immediately, don't wait for DOM ready
-    function blockFirstRunWizard() {
-        // Guest portal: body class is primary; path covers ticketcheck + legacy helpdesk URLs
-        const isGuestPortal = document.body && (
-            document.body.classList.contains('guest-user') ||
-            document.body.id === 'body-login' ||
-            isGuestPortalPath()
+    function isWizardElement(element) {
+        return element instanceof Element && (
+            element.id === 'firstrunwizard' ||
+            element.classList.contains('first-run-wizard') ||
+            element.classList.contains('firstrunwizard')
         );
+    }
 
-        if (isGuestPortal) {
-            if (guestPortalPatchesApplied) {
-                return;
-            }
-            guestPortalPatchesApplied = true;
-            // Block Vue.js modal creation if Vue is available
-            if (window.Vue && window.Vue.prototype) {
-                const originalCreateElement = window.Vue.prototype.$createElement;
-                window.Vue.prototype.$createElement = function (tag, data, children) {
-                    if (data && data.attrs && data.attrs.id === 'firstrunwizard') {
-                        return null;
+    function removeWizard(element) {
+        const host = element.closest('.modal-container');
+        (host || element).remove();
+        if (observer) {
+            observer.disconnect();
+            observer = null;
+        }
+    }
+
+    function scanForWizard(root) {
+        if (!(root instanceof Element) && root !== document) {
+            return false;
+        }
+
+        if (root instanceof Element && isWizardElement(root)) {
+            removeWizard(root);
+            return true;
+        }
+
+        const wizard = root.querySelector('#firstrunwizard, .first-run-wizard, .firstrunwizard');
+        if (wizard) {
+            removeWizard(wizard);
+            return true;
+        }
+        return false;
+    }
+
+    function start() {
+        if (!isGuestPortalPath() || observer || !document.documentElement) {
+            return;
+        }
+
+        if (scanForWizard(document.documentElement)) {
+            return;
+        }
+
+        observer = new MutationObserver(function (mutations) {
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes' && isWizardElement(mutation.target)) {
+                    removeWizard(mutation.target);
+                    return;
+                }
+                for (const node of mutation.addedNodes) {
+                    if (scanForWizard(node)) {
+                        return;
                     }
-                    return originalCreateElement.apply(this, arguments);
-                };
+                }
             }
+        });
 
-            // Override modal creation functions
-            const originalCreateElement = document.createElement;
-            document.createElement = function (tagName) {
-                const element = originalCreateElement.call(this, tagName);
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['id', 'class']
+        });
 
-                // If it's a div that might become a modal, add a watcher
-                if (tagName.toLowerCase() === 'div') {
-                    const observer = new MutationObserver(function (mutations) {
-                        mutations.forEach(function (mutation) {
-                            if (mutation.type === 'attributes') {
-                                const target = mutation.target;
-                                if (target.id === 'firstrunwizard' ||
-                                    (target.classList && target.classList.contains('first-run-wizard'))) {
-                                    target.remove();
-                                }
-                            }
-                        });
-                    });
-                    observer.observe(element, { attributes: true, attributeFilter: ['id', 'class'] });
-                }
-
-                return element;
-            };
-        }
+        window.setTimeout(function () {
+            if (observer) {
+                observer.disconnect();
+                observer = null;
+            }
+        }, 10000);
     }
 
-    // Run immediately if DOM is ready, otherwise wait for it
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', blockFirstRunWizard);
-    } else {
-        blockFirstRunWizard();
-    }
-
-    // Also run when window loads
-    window.addEventListener('load', blockFirstRunWizard);
-
-    // Run periodically to catch any late-loading modals
-    setInterval(function () {
-        if (document.body && (
-            document.body.classList.contains('guest-user') ||
-            document.body.id === 'body-login' ||
-            isGuestPortalPath()
-        )) {
-            const firstrunwizardElements = document.querySelectorAll(
-                '#firstrunwizard, .first-run-wizard'
-            );
-            firstrunwizardElements.forEach(function (element) {
-                const host = element.closest('.modal-container');
-                if (host) {
-                    host.remove();
-                } else {
-                    element.remove();
-                }
-            });
-        }
-    }, 1000);
+    start();
 })();

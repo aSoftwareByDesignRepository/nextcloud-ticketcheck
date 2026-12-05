@@ -91,6 +91,37 @@ final class TicketFilesAttachmentServiceTest extends TestCase
         $this->assertSame('report.pdf', $result['files'][0]['path']);
     }
 
+    public function testCopyToTempByIdRejectsTruncatedSourceStream(): void
+    {
+        $stream = fopen('php://memory', 'rb+');
+        $this->assertIsResource($stream);
+        fwrite($stream, 'short');
+        rewind($stream);
+
+        $file = $this->createMock(File::class);
+        $file->method('isReadable')->willReturn(true);
+        $file->method('getSize')->willReturn(16);
+        $file->method('fopen')->with('rb')->willReturn($stream);
+        $file->method('getName')->willReturn('report.pdf');
+        $file->method('getMimeType')->willReturn('application/pdf');
+
+        $userFolder = $this->createMock(Folder::class);
+        $userFolder->method('getById')->with(123)->willReturn([$file]);
+        $root = $this->createMock(IRootFolder::class);
+        $root->method('getUserFolder')->with('alice')->willReturn($userFolder);
+
+        $before = glob(sys_get_temp_dir() . '/tc-ncfile-*') ?: [];
+        $svc = $this->makeService($root);
+        try {
+            $svc->copyToTempById('alice', 123);
+            $this->fail('expected truncated stream rejection');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('files_attach_read_failed', $e->getMessage());
+        }
+        $after = glob(sys_get_temp_dir() . '/tc-ncfile-*') ?: [];
+        $this->assertSame([], array_values(array_diff($after, $before)), 'truncated copy must not leak a temp file');
+    }
+
     public function testCopyToTempByIdRejectsInaccessibleOrForeignId(): void
     {
         $userFolder = $this->createMock(Folder::class);

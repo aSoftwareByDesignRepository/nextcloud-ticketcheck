@@ -86,14 +86,15 @@
     } else if (typeof item.href === 'string' && item.href.trim() !== '') {
       path = String(item.href).trim();
     }
+    var itemAttrs = (item.attributes && typeof item.attributes === 'object') ? item.attributes : null;
     var name = String(
       item.basename || item.displayname || item.name || item.filename
-        || (item.attributes && (item.attributes.displayname || item.attributes.displayName)) || '',
+        || (itemAttrs && (itemAttrs.displayname || itemAttrs.displayName)) || '',
     ).trim()
       || (path ? path.split('/').filter(Boolean).pop() : '')
       || (fileId ? ('file ' + fileId) : '');
     if (!path && !(fileId && fileId > 0)) return null;
-    var sizeRaw = item.size ?? (attrs ? (attrs.size ?? attrs.filesize) : null);
+    var sizeRaw = item.size ?? (itemAttrs ? (itemAttrs.size ?? itemAttrs.filesize) : null);
     var size = parseInt(String(sizeRaw ?? ''), 10);
     return { path: path, fileId: fileId, name: name, size: Number.isFinite(size) && size >= 0 ? size : null };
   }

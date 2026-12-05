@@ -11,6 +11,7 @@ use OCA\Ticketcheck\Exception\ArticleNotFoundException;
 use OCA\Ticketcheck\Exception\CompanionUnauthorizedException;
 use OCA\Ticketcheck\Exception\CompanionValidationException;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
+use OCA\Ticketcheck\Service\AttachmentDisplayHelper;
 use OCA\Ticketcheck\Service\AttachmentUploadService;
 use OCA\Ticketcheck\Service\CompanionGateService;
 use OCA\Ticketcheck\Service\CompanionPushService;
@@ -325,6 +326,29 @@ class CompanionController extends Controller
 			return $this->error($e->getErrorCode(), Http::STATUS_CONFLICT, $e->getMessage());
 		} catch (CompanionValidationException $e) {
 			return $this->error($e->getErrorCode(), Http::STATUS_UNPROCESSABLE_ENTITY, $e->getMessage());
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]  // agent tokens never create a session — requireUid() is the auth gate
+	#[NoCSRFRequired]
+	public function downloadAttachment(int $id, int $attachmentId): \OCP\AppFramework\Http\Response
+	{
+		try {
+			$this->requireUid();
+			$attachment = $this->tickets->attachmentForDownload($id, $attachmentId);
+			$requestInline = $this->request->getParam(AttachmentDisplayHelper::INLINE_QUERY_PARAM) === '1';
+			$result = $this->attachmentDelivery->buildStreamResponse($attachment, $id, $requestInline);
+			if (!$result['ok']) {
+				return $this->error('ticket_not_found', Http::STATUS_NOT_FOUND);
+			}
+			return $result['response'];
+		} catch (CompanionNotFoundException $e) {
+			return $this->error($e->getErrorCode(), Http::STATUS_NOT_FOUND);
+		} catch (CompanionUnauthorizedException $e) {
+			return $this->error($e->getErrorCode(), Http::STATUS_UNAUTHORIZED);
+		} catch (\Throwable) {
+			return $this->error('internal_error', Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
 	}
 

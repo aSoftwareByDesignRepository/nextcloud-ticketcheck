@@ -14,15 +14,17 @@
         "e2e:theme": "playwright test e2e/theme-responsive-a11y.spec.js --project=chromium-1280",
         "test:theme": "node --test --test-concurrency=1 tests/js/css-theme-guard.test.mjs",
         "test:kanban": "node --test --test-concurrency=1 tests/js/kanban-card-layout.test.mjs",
+        "test:files-picker": "node --test --test-concurrency=1 tests/js/files-picker.test.cjs",
         "test:messaging": "node --test --test-concurrency=1 tests/js/messaging.test.cjs",
         "lint:grep": "node ./scripts/lint-grep-gates.js",
         "lint:templates": "php ./scripts/validate-templates.php",
-        "l10n:check": "node ./scripts/l10n-parity.js && php ./scripts/check-l10n-parity.php && php ./scripts/check-l10n-placeholders.php",
+        "l10n:check": "node ./scripts/l10n-parity.js && php ./scripts/check-l10n-parity.php && php ./scripts/check-l10n-placeholders.php && npm run l10n:runtime",
         "lint:css-imports": "node ./scripts/lint-css-imports.js",
         "lint:e2e-i18n": "node ./scripts/lint-e2e-i18n.js",
         "verify:js-assets": "node ./scripts/verify-js-assets.js",
         "icons:generate": "php ./scripts/generate-icons-js.php",
-        "verify:ui": "npm run icons:generate && npm run lint:grep && npm run lint:css-imports && npm run lint:templates && npm run l10n:check && npm run lint:e2e-i18n && npm run verify:js-assets && npm run test:theme && npm run test:kanban"
+        "verify:ui": "npm run icons:generate && npm run lint:grep && npm run lint:css-imports && npm run lint:templates && npm run l10n:check && npm run lint:e2e-i18n && npm run verify:js-assets && npm run test:theme && npm run test:kanban && npm run test:files-picker",
+        "l10n:runtime": "php ./scripts/check-l10n-runtime.php --all"
     },
     "keywords": [
         "nextcloud",

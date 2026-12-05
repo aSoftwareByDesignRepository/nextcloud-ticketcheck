@@ -311,6 +311,8 @@ final class TicketControllerFilesAttachTest extends TestCase
         $this->filesAttachments->expects(self::once())->method('attachBatchToTicket')
             ->with(7, $staged, 44, self::anything(), false, false)
             ->willReturn([$this->attachment(94, 'file-31.pdf'), $this->attachment(95, 'file-32.pdf')]);
+        $this->notificationDispatcher->expects(self::once())->method('commentAddedFromCurrentActor')
+            ->with($ticket, 'Agent', 'reply', false);
 
         $response = $this->controller([
             'content' => 'reply',
@@ -337,6 +339,7 @@ final class TicketControllerFilesAttachTest extends TestCase
         $this->filesAttachments->method('attachBatchToTicket')
             ->willThrowException(new \Exception('storage failed'));
         $this->ticketService->expects(self::once())->method('deleteComment')->with(7, 44);
+        $this->notificationDispatcher->expects(self::never())->method('commentAddedFromCurrentActor');
 
         $response = $this->controller([
             'content' => 'reply',

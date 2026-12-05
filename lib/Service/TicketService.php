@@ -1074,7 +1074,8 @@ class TicketService
         bool $isInternal = false,
         bool $requireOpen = false,
         ?callable $assertAuthorized = null,
-        ?bool $isCustomerComment = null
+        ?bool $isCustomerComment = null,
+        bool $deferNotification = false
     ): Comment {
         $actor = $this->actorTriple();
         if ($actor === null) {
@@ -1107,7 +1108,7 @@ class TicketService
         // Customer-facing fan-out lives here so web, portal and companion
         // comments produce the identical recipient set (US-07). Internal
         // notes never trigger customer mail (NN-04).
-        if (!$isInternal && $notifyTicket instanceof Ticket) {
+        if (!$deferNotification && !$isInternal && $notifyTicket instanceof Ticket) {
             $isCustomer = $isCustomerComment ?? PortalActorResolver::isIdentityActor($actor[0]);
             $this->notifier?->commentAdded(
                 $notifyTicket,

@@ -871,6 +871,7 @@ class TicketController extends Controller
                     'canEdit' => $this->permissionService->canEditTicket($ticket),
                     'canDelete' => $this->permissionService->canDeleteTicket($ticket),
                     'canComment' => $this->permissionService->canCommentOnTicket($ticket),
+                    'filesAttachmentsAvailable' => $this->filesAttachments !== null,
                     'canViewInternal' => $this->permissionService->canViewInternalNotes(),
                     'canCreateInternal' => $this->permissionService->canCreateInternalNotes(),
                     'currentUser' => $this->userSession->getUser(),
@@ -2837,7 +2838,9 @@ class TicketController extends Controller
                     $content,
                     $isInternal,
                     false,
-                    $this->buildTicketCommentAuthzAssert()
+                    $this->buildTicketCommentAuthzAssert(),
+                    null,
+                    $stagedFiles !== []
                 );
                 if ($stagedFiles !== []) {
                     try {
@@ -2872,6 +2875,15 @@ class TicketController extends Controller
                 }
             } finally {
                 $this->cleanupFilesAttachmentStaging($stagedFiles);
+            }
+
+            if (!$isInternal && $stagedFiles !== []) {
+                $this->notificationDispatcher?->commentAddedFromCurrentActor(
+                    $ticket,
+                    (string)$comment->getAuthorName(),
+                    $content,
+                    false
+                );
             }
 
             // Customer mail fans out inside TicketService::addComment (MH-10 parity);
