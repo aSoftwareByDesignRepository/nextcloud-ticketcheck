@@ -2,20 +2,11 @@
 
 declare(strict_types=1);
 
-/**
- * Time capture entity for TicketCheck
- *
- * @copyright Copyright (c) 2026, Nextcloud GmbH
- * @license AGPL-3.0-or-later
- */
-
 namespace OCA\Ticketcheck\Db;
 
 use OCP\AppFramework\Db\Entity;
 
 /**
- * Time capture entity
- *
  * @method int getId()
  * @method void setId(int $id)
  * @method string getUuid()
@@ -46,109 +37,124 @@ use OCP\AppFramework\Db\Entity;
  * @method void setPcProjectId(int|null $pcProjectId)
  * @method int|null getPcTimeEntryId()
  * @method void setPcTimeEntryId(int|null $pcTimeEntryId)
- *   string getSyncState()
+ * @method string getSyncState()
  * @method void setSyncState(string $syncState)
- *   string getSyncError()
- * @method void setSyncError(string $syncError)
- *   int getSyncAttempts()
+ * @method string|null getSyncError()
+ * @method void setSyncError(string|null $syncError)
+ * @method int getSyncAttempts()
  * @method void setSyncAttempts(int $syncAttempts)
- *   string getSyncNextAt()
- * @method void setSyncNextAt(string $syncNextAt)
- *   string getCreatedAt()
+ * @method string|null getSyncNextAt()
+ * @method void setSyncNextAt(string|null $syncNextAt)
+ * @method string getCreatedAt()
  * @method void setCreatedAt(string $createdAt)
- *   string getUpdatedAt()
+ * @method string getUpdatedAt()
  * @method void setUpdatedAt(string $updatedAt)
  */
 class TcTimeCaptures extends Entity
 {
-	/** @var int */
-	protected $id;
+    public const TABLE_NAME = 'tc_time_captures';
 
-	/** @var string */
-	protected $uuid;
+    public const STATE_RUNNING = 'running';
+    public const STATE_PAUSED = 'paused';
+    public const STATE_STOPPED = 'stopped';
+    public const STATE_BOOKED = 'booked';
+    public const STATE_CANCELLED = 'cancelled';
 
-	/** @var string|null */
-	protected $createPayloadHash;
+    public const SYNC_NONE = 'none';
+    public const SYNC_PENDING = 'pending';
+    public const SYNC_SYNCED = 'synced';
+    public const SYNC_FAILED = 'failed';
+    public const SYNC_BLOCKED = 'blocked';
 
-	/** @var int */
-	protected $ticketId;
+    protected $uuid;
+    protected $createPayloadHash;
+    protected $ticketId;
+    protected $ticketNumber;
+    protected $userId;
+    protected $state;
+    protected $startedAt;
+    protected $accumulatedSeconds;
+    protected $stoppedAt;
+    protected $workDate;
+    protected $durationMinutes;
+    protected $description;
+    protected $pcProjectId;
+    protected $pcTimeEntryId;
+    protected $syncState;
+    protected $syncError;
+    protected $syncAttempts;
+    protected $syncNextAt;
+    protected $createdAt;
+    protected $updatedAt;
 
-	/** @var string */
-	protected $ticketNumber;
+    public function __construct()
+    {
+        $this->addType('id', 'integer');
+        $this->addType('uuid', 'string');
+        $this->addType('createPayloadHash', 'string');
+        $this->addType('ticketId', 'integer');
+        $this->addType('ticketNumber', 'string');
+        $this->addType('userId', 'string');
+        $this->addType('state', 'string');
+        $this->addType('startedAt', 'string');
+        $this->addType('accumulatedSeconds', 'integer');
+        $this->addType('stoppedAt', 'string');
+        $this->addType('workDate', 'string');
+        $this->addType('durationMinutes', 'integer');
+        $this->addType('description', 'string');
+        $this->addType('pcProjectId', 'integer');
+        $this->addType('pcTimeEntryId', 'integer');
+        $this->addType('syncState', 'string');
+        $this->addType('syncError', 'string');
+        $this->addType('syncAttempts', 'integer');
+        $this->addType('syncNextAt', 'string');
+        $this->addType('createdAt', 'string');
+        $this->addType('updatedAt', 'string');
+    }
 
-	/** @var string */
-	protected $userId;
+    public function isMutableLocal(): bool
+    {
+        return in_array($this->getState(), [self::STATE_RUNNING, self::STATE_PAUSED, self::STATE_STOPPED], true);
+    }
 
-	/** @var string */
-	protected $state;
+    /**
+     * Second-precision columns still need a strictly advancing version token.
+     * Two mutations in one wall-clock second must never compare equal.
+     */
+    public static function nextUpdatedAt(string $current, \DateTimeInterface $now): string
+    {
+        $nowText = $now->format('Y-m-d H:i:s');
+        $currentDate = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $current, $now->getTimezone());
+        if ($currentDate === false) {
+            return $nowText;
+        }
+        $minNext = $currentDate->modify('+1 second')->format('Y-m-d H:i:s');
+        return strcmp($nowText, $minNext) >= 0 ? $nowText : $minNext;
+    }
 
-	/** @var string */
-	protected $startedAt;
-
-	/** @var int */
-	protected $accumulatedSeconds;
-
-	/** @var string|null */
-	protected $stoppedAt;
-
-	/** @var string|null */
-	protected $workDate;
-
-	/** @var int|null */
-	protected $durationMinutes;
-
-	/** @var string|null */
-	protected $description;
-
-	/** @var int|null */
-	protected $pcProjectId;
-
-	/** @var int|null */
-	protected $pcTimeEntryId;
-
-	/** @var string */
-	protected $syncState;
-
-	/** @var string|null */
-	protected $syncError;
-
-	/** @var int */
-	protected $syncAttempts;
-
-	/** @var string|null */
-	protected $syncNextAt;
-
-	/** @var string */
-	protected $createdAt;
-
-	/** @var string */
-	protected $updatedAt;
-
-	/**
-	 * Entity constructor.
-	 */
-	public function __construct()
-	{
-		$this->addType('id', 'integer');
-		$this->addType('uuid', 'string');
-		$this->addType('createPayloadHash', 'string');
-		$this->addType('ticketId', 'integer');
-		$this->addType('ticketNumber', 'string');
-		$this->addType('userId', 'string');
-		$this->addType('state', 'string');
-		$this->addType('startedAt', 'string');
-		$this->addType('accumulatedSeconds', 'integer');
-		$this->addType('stoppedAt', 'string');
-		$this->addType('workDate', 'string');
-		$this->addType('durationMinutes', 'integer');
-		$this->addType('description', 'string');
-		$this->addType('pcProjectId', 'integer');
-		$this->addType('pcTimeEntryId', 'integer');
-		$this->addType('syncState', 'string');
-		$this->addType('syncError', 'string');
-		$this->addType('syncAttempts', 'integer');
-		$this->addType('syncNextAt', 'string');
-		$this->addType('createdAt', 'string');
-		$this->addType('updatedAt', 'string');
-	}
+    public function toApiArray(bool $includeDescription = true): array
+    {
+        return [
+            'id' => $this->getId(),
+            'uuid' => $this->getUuid(),
+            'ticketId' => $this->getTicketId(),
+            'ticketNumber' => $this->getTicketNumber(),
+            'userId' => $this->getUserId(),
+            'state' => $this->getState(),
+            'startedAt' => $this->getStartedAt(),
+            'accumulatedSeconds' => $this->getAccumulatedSeconds(),
+            'stoppedAt' => $this->getStoppedAt(),
+            'workDate' => $this->getWorkDate(),
+            'durationMinutes' => $this->getDurationMinutes(),
+            'description' => $includeDescription ? $this->getDescription() : null,
+            'pcProjectId' => $this->getPcProjectId(),
+            'pcTimeEntryId' => $this->getPcTimeEntryId(),
+            'syncState' => $this->getSyncState(),
+            'syncError' => $this->getSyncError(),
+            'syncAttempts' => $this->getSyncAttempts(),
+            'syncNextAt' => $this->getSyncNextAt(),
+            'createdAt' => $this->getCreatedAt(),
+            'updatedAt' => $this->getUpdatedAt(),
+        ];
+    }
 }

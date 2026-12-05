@@ -2,49 +2,57 @@
 
 declare(strict_types=1);
 
-/**
- * Time capture segment entity for TicketCheck
- *
- * @copyright Copyright (c) 2026, Nextcloud GmbH
- * @license AGPL-3.0-or-later
- */
-
 namespace OCA\Ticketcheck\Db;
 
+use OCP\AppFramework\Db\Entity;
+
 /**
- * Time capture segment entity
- *
  * @method int getId()
  * @method void setId(int $id)
  * @method int getCaptureId()
  * @method void setCaptureId(int $captureId)
- *   string getStartedAt()
+ * @method string getStartedAt()
  * @method void setStartedAt(string $startedAt)
- *   string|null getEndedAt()
+ * @method string|null getEndedAt()
  * @method void setEndedAt(string|null $endedAt)
  */
-class TcTimeCaptureSegments extends \OCP\AppFramework\Db\Entity
+class TcTimeCaptureSegments extends Entity
 {
-	/** @var int */
-	protected $id;
+    public const TABLE_NAME = 'tc_time_capture_segments';
 
-	/** @var int */
-	protected $captureId;
+    protected $captureId;
+    protected $startedAt;
+    protected $endedAt;
 
-	/** @var string */
-	protected $startedAt;
+    public function __construct()
+    {
+        $this->addType('id', 'integer');
+        $this->addType('captureId', 'integer');
+        $this->addType('startedAt', 'string');
+        $this->addType('endedAt', 'string');
+    }
 
-	/** @var string|null */
-	protected $endedAt;
+    public function isOpen(): bool
+    {
+        return $this->getEndedAt() === null || $this->getEndedAt() === '';
+    }
 
-	/**
-	 * Entity constructor.
-	 */
-	public function __construct()
-	{
-		$this->addType('id', 'integer');
-		$this->addType('captureId', 'integer');
-		$this->addType('startedAt', 'string');
-		$this->addType('endedAt', 'string');
-	}
+    public function durationSeconds(): int
+    {
+        if (!$this->isOpen()) {
+            return max(0, strtotime((string)$this->getEndedAt()) - strtotime($this->getStartedAt()));
+        }
+        return max(0, time() - strtotime($this->getStartedAt()));
+    }
+
+    public function toApiArray(): array
+    {
+        return [
+            'id' => $this->getId(),
+            'captureId' => $this->getCaptureId(),
+            'startedAt' => $this->getStartedAt(),
+            'endedAt' => $this->getEndedAt(),
+            'durationSeconds' => $this->durationSeconds(),
+        ];
+    }
 }

@@ -28,12 +28,14 @@ use OCA\Ticketcheck\Exception\LicenseException;
 use OCA\Ticketcheck\Exception\RoleDeniedException;
 use OCA\Ticketcheck\Middleware\ClientLicenseMiddleware;
 use OCA\Ticketcheck\Service\CompanionGateService;
+use OCA\Ticketcheck\Service\CompanionRateLimitService;
 use OCA\Ticketcheck\Service\IdempotencyService;
 use OCA\Ticketcheck\Service\LicenseService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
+use OCA\Ticketcheck\Service\ProjectCheckIntegrationService;
 use OCA\Ticketcheck\Service\SettingsSectionCatalog;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\JSONResponse;
@@ -143,7 +145,17 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 		// Needs a JSON `payload` body beyond dummy args; the happy path is
 		// exercised by TicketCategoryServiceTest-driven endpoint coverage.
 		'SettingsController::importTicketCategories',
+		'SettingsController::createTicketStatus',
+		'SettingsController::updateTicketStatus',
+		'SettingsController::deleteTicketStatus',
+		'SettingsController::reorderTicketStatuses',
+		'SettingsController::importTicketStatuses',
 		'SettingsController::importTicketResources',
+		// Files-from-NC attach needs real actor Files scope / file ids.
+		'TicketController::attachFileFromNextcloud',
+		'CustomerPortalController::attachFileFromFiles',
+		'CompanionController::listFiles',
+		'CompanionController::attachFromFiles',
 	];
 
 	/**
@@ -215,6 +227,9 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 			'listTicketCategories', 'createTicketCategory', 'updateTicketCategory',
 			'deleteTicketCategory', 'reorderTicketCategories',
 			'exportTicketCategories', 'importTicketCategories', 'setDefaultTicketCategory',
+			'listTicketStatuses', 'createTicketStatus', 'updateTicketStatus',
+			'deleteTicketStatus', 'reorderTicketStatuses',
+			'exportTicketStatuses', 'importTicketStatuses',
 			'listTicketResources', 'createTicketResource', 'updateTicketResource',
 			'deleteTicketResource', 'reorderTicketResources', 'exportTicketResources', 'importTicketResources',
 		],
@@ -410,6 +425,7 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 			$tokenProvider,
 			$this->createStub(\OCP\IUserManager::class),
 			$this->createStub(\OCP\Security\Bruteforce\IThrottler::class),
+			$this->createStub(CompanionRateLimitService::class),
 		);
 		try {
 			$mw->beforeController(new \stdClass(), $action);
@@ -767,6 +783,25 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 				}
 				continue;
 			}
+			if ($typeName === ProjectCheckIntegrationService::class && $name === 'searchProjects') {
+				// Dedicated shape for the billing project picker happy path.
+				try {
+					$mock->method($name)->willReturn(['ok' => true, 'projects' => [], 'count' => 0]);
+				} catch (\Throwable) {
+				}
+				continue;
+			}
+			if ($typeName === \OCA\Ticketcheck\Service\TicketFilesAttachmentService::class && $name === 'parseFileIdsJson') {
+				// The generic array-shaped stub returns a synthetic non-empty row for
+				// this parser, which would wrongly exercise the eligible-Files flow
+				// in every portal happy path. No field in the canonical request means
+				// no Files copies.
+				try {
+					$mock->method($name)->willReturn([]);
+				} catch (\Throwable) {
+				}
+				continue;
+			}
 			if ($name === 'withGuestActivityGate') {
 				// The real gate acquires the lock then invokes the callback. A
 				// null-returning stub would skip $action entirely and mask the
@@ -936,7 +971,7 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 			return ['items' => [], 'nextCursor' => null];
 		}
 		if ($methodName === 'detail') {
-			return ['ticket' => ['id' => 1, 'version' => 1], 'comments' => [], 'attachments' => [], 'allowedTransitions' => [], 'canAssign' => true, 'watching' => false];
+			return ['ticket' => ['id' => 1, 'version' => 1], 'comments' => [], 'attachments' => [], 'allowedTransitions' => [], 'canAssign' => true, 'watching' => false, 'canMoveItems' => true];
 		}
 		if ($methodName === 'filterOptions') {
 			return ['projects' => [], 'priorities' => [], 'statuses' => []];
@@ -1159,6 +1194,13 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 			'rating' => 5,
 			'survey' => ['rating' => 5],
 			'language' => 'en',
+			'clientCaptureId' => '11111111-1111-4111-8111-111111111111',
+			'clientMutationId' => 'atlas-mutation-001',
+			'captureAction' => 'pause',
+			'expectedUpdatedAt' => '2026-12-04T10:00:00+00:00',
+			'workDate' => '2026-12-04',
+			'durationMinutes' => 30,
+			'pcProjectId' => 1,
 		];
 		$req->method('getParam')->willReturnCallback(static fn (string $k, $d = null) => $params[$k] ?? $d);
 		$req->method('getParams')->willReturn($params);
@@ -1197,6 +1239,7 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 						'section' => 'access',
 						'locale' => 'en',
 						'filename' => 'x.png',
+						'captureAction' => 'pause',
 						default => 'x',
 					},
 					'bool' => true,

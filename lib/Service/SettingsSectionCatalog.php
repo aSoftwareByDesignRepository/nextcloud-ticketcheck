@@ -33,7 +33,9 @@ final class SettingsSectionCatalog
 	public const SECTIONS = [
 		'access',
 		'categories',
+		'statuses',
 		'resources',
+		'time-capture',
 		'comments',
 		'email',
 		'inbound-mail',
@@ -80,8 +82,11 @@ final class SettingsSectionCatalog
 	public const LEGACY_ANCHORS = [
 		'settings-categories-heading' => 'categories',
 		'ticket-categories' => 'categories',
+		'settings-statuses-heading' => 'statuses',
+		'ticket-statuses' => 'statuses',
 		'ticket-resources' => 'resources',
 		'settings-resources-heading' => 'resources',
+		'settings-time-capture-heading' => 'time-capture',
 		'settings-comments-heading' => 'comments',
 		'settings-email-heading' => 'email',
 		'settings-inbound-mail-heading' => 'inbound-mail',
@@ -151,7 +156,9 @@ final class SettingsSectionCatalog
 		return match ($section) {
 			'access' => $l->t('Access control'),
 			'categories' => $l->t('Ticket categories'),
+			'statuses' => $l->t('Ticket statuses'),
 			'resources' => $l->t('Ticket resources'),
+			'time-capture' => $l->t('timecapture_title'),
 			'comments' => $l->t('Comment management'),
 			'email' => $l->t('Email notifications'),
 			'inbound-mail' => $l->t('Inbound email (IMAP)'),
@@ -176,7 +183,9 @@ final class SettingsSectionCatalog
 		return match ($section) {
 			'access' => $l->t('Access'),
 			'categories' => $l->t('Categories'),
+			'statuses' => $l->t('Statuses'),
 			'resources' => $l->t('Resources'),
+			'time-capture' => $l->t('timecapture_title'),
 			'comments' => $l->t('Comments'),
 			'email' => $l->t('Email'),
 			'inbound-mail' => $l->t('Inbound mail'),
@@ -206,7 +215,9 @@ final class SettingsSectionCatalog
 		return match ($section) {
 			'access' => $l->t('settings_app_access_lead'),
 			'categories' => $l->t('settings_categories_lead'),
+			'statuses' => $l->t('settings_statuses_lead'),
 			'resources' => $l->t('settings_resources_lead'),
+			'time-capture' => $l->t('timecapture_admin_lead'),
 			'comments' => $l->t('settings_comments_lead'),
 			'email' => $l->t('settings_email_lead'),
 			'inbound-mail' => $l->t('settings_inbound_mail_lead'),

@@ -68,6 +68,7 @@ class CustomerPortalControllerPortalSecurityTest extends TestCase
         $this->navigationContext = $this->createMock(NavigationContextService::class);
         $this->surveyService = $this->createMock(SurveyService::class);
         $this->ticketService = $this->createMock(TicketService::class);
+		$this->ticketService->method('isTicketOpenForWorkflow')->willReturnCallback(static fn (Ticket $ticket): bool => $ticket->isOpen());
 
         $l10n = $this->createMock(IL10N::class);
         $l10n->method('t')->willReturnCallback(static fn(string $key): string => $key);

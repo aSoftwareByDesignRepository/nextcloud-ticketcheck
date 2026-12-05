@@ -65,6 +65,7 @@ final class UpgradeBackupCatalog
 		'helpdesk_ticket_links',
 		'helpdesk_ticket_res_map',
 		'helpdesk_ticket_resources',
+		'helpdesk_ticket_statuses',
 		'helpdesk_ticket_surveys',
 		'helpdesk_ticket_teams',
 		'helpdesk_ticket_templates',
@@ -74,6 +75,10 @@ final class UpgradeBackupCatalog
 		'tc_idempotency',
 		'tc_license_state',
 		'tc_mobile_seats',
+		'tc_rate_bucket',
+		'tc_ticket_pc_project',
+		'tc_time_capture_segments',
+		'tc_time_captures',
 	];
 
 	/** @var list<string> */
@@ -107,6 +112,7 @@ final class UpgradeBackupCatalog
 		'helpdesk_ticket_links',
 		'helpdesk_ticket_res_map',
 		'helpdesk_ticket_resources',
+		'helpdesk_ticket_statuses',
 		'helpdesk_ticket_surveys',
 		'helpdesk_ticket_teams',
 		'helpdesk_ticket_templates',
@@ -116,6 +122,10 @@ final class UpgradeBackupCatalog
 		'tc_idempotency',
 		'tc_license_state',
 		'tc_mobile_seats',
+		'tc_rate_bucket',
+		'tc_ticket_pc_project',
+		'tc_time_capture_segments',
+		'tc_time_captures',
 	];
 
 	public static function isBackupTable(string $table): bool

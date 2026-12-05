@@ -17,6 +17,13 @@ use OCA\Ticketcheck\Service\CompanionPushService;
 use OCA\Ticketcheck\Service\CompanionTicketService;
 use OCA\Ticketcheck\Service\IdempotencyService;
 use OCA\Ticketcheck\Service\KnowledgeBaseService;
+use OCA\Ticketcheck\Service\TimerStateMachine;
+use OCA\Ticketcheck\Service\ProjectCheckIntegrationService;
+use OCA\Ticketcheck\Exception\CaptureIdempotencyMismatchException;
+use OCA\Ticketcheck\Exception\CaptureNotFoundException;
+use OCA\Ticketcheck\Exception\CaptureTransitionBusyException;
+use OCA\Ticketcheck\Exception\CaptureVersionConflictException;
+use OCA\Ticketcheck\Exception\ValidationException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -49,6 +56,10 @@ class CompanionController extends Controller
 		private readonly ?\OCA\Ticketcheck\Service\TemplateService $templates = null,
 		private readonly ?\OCP\L10N\IFactory $l10nFactory = null,
 		private readonly ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null,
+		private readonly ?TimerStateMachine $timeCaptures = null,
+		private readonly ?ProjectCheckIntegrationService $timeCaptureProjects = null,
+		private readonly ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
+		private readonly ?\OCA\Ticketcheck\Service\PermissionService $permissions = null,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -192,21 +203,81 @@ class CompanionController extends Controller
 	#[NoAdminRequired]
 	#[PublicPage]  // agent tokens never create a session — requireUid() is the auth gate
 	#[NoCSRFRequired]
-	public function downloadAttachment(int $id, int $attachmentId): \OCP\AppFramework\Http\Response
+	public function listFiles(): JSONResponse
 	{
 		try {
-			$this->requireUid();
-			$attachment = $this->tickets->attachmentForDownload($id, $attachmentId);
+			$uid = $this->requireUid();
+			// Scoped agent tokens must fail closed here even if routing metadata is
+			// ever broadened: Files endpoints are companion user-credential APIs only.
+			if ($this->agentContext !== null && $this->agentContext->isArmed()) {
+				return $this->error('access_denied', Http::STATUS_FORBIDDEN);
+			}
+			if ($this->filesAttachments === null || !$this->gate->canAccessCompanion($uid)) {
+				return $this->error('access_denied', Http::STATUS_FORBIDDEN);
+			}
+			$path = (string)$this->request->getParam('path', '');
+			$limitRaw = $this->request->getParam('limit', 200);
+			$limit = is_numeric($limitRaw) ? (int)$limitRaw : 200;
+			return new JSONResponse(['ok' => true] + $this->filesAttachments->listDirectory($uid, $path, $limit));
+		} catch (\InvalidArgumentException $e) {
+			$code = $e->getMessage();
+			$status = $code === 'files_attach_not_found' ? Http::STATUS_NOT_FOUND : Http::STATUS_UNPROCESSABLE_ENTITY;
+			return $this->error($code, $status);
+		} catch (CompanionUnauthorizedException $e) {
+			return $this->error($e->getErrorCode(), Http::STATUS_UNAUTHORIZED);
+		} catch (\Throwable $e) {
+			return $this->error('internal_error', Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]  // agent tokens never create a session — requireUid() is the auth gate
+	#[NoCSRFRequired]
+	public function attachFromFiles(int $id): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			if ($this->agentContext !== null && $this->agentContext->isArmed()) {
+				return $this->error('access_denied', Http::STATUS_FORBIDDEN);
+			}
+			if ($this->filesAttachments === null || !$this->gate->canAccessCompanion($uid)) {
+				return $this->error('access_denied', Http::STATUS_FORBIDDEN);
+			}
+
+			$rawFileId = $this->request->getParam('fileId');
+			if (!((is_int($rawFileId) || (is_string($rawFileId) && ctype_digit($rawFileId))) && (int)$rawFileId > 0)) {
+				return $this->error('invalid_file_id', Http::STATUS_UNPROCESSABLE_ENTITY);
+			}
+			$fileId = (int)$rawFileId;
+			$version = $this->requireVersion();
+
+			$result = $this->tickets->addFilesAttachment(
+				$id,
+				$uid,
+				$fileId,
+				$version,
+			);
+			return new JSONResponse(['ok' => true] + $result, Http::STATUS_CREATED);
 		} catch (CompanionNotFoundException $e) {
 			return $this->error($e->getErrorCode(), Http::STATUS_NOT_FOUND);
+		} catch (CompanionConflictException $e) {
+			return $this->error($e->getErrorCode(), Http::STATUS_CONFLICT, $e->getMessage());
+		} catch (CompanionValidationException $e) {
+			return $this->error($e->getErrorCode(), Http::STATUS_UNPROCESSABLE_ENTITY, $e->getMessage());
+		} catch (CompanionUnauthorizedException $e) {
+			return $this->error($e->getErrorCode(), Http::STATUS_UNAUTHORIZED);
+		} catch (\InvalidArgumentException $e) {
+			$code = match ($e->getMessage()) {
+				'files_attach_invalid_file_id' => 'invalid_file_id',
+				'files_attach_not_found' => 'file_not_found',
+				'file_too_large' => 'attachment_too_large',
+				default => 'invalid_attachment',
+			};
+			$status = $code === 'file_not_found' ? Http::STATUS_NOT_FOUND : Http::STATUS_UNPROCESSABLE_ENTITY;
+			return $this->error($code, $status);
+		} catch (\Throwable $e) {
+			return $this->error('internal_error', Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
-
-		$inline = $this->request->getParam('inline') === '1';
-		$result = $this->attachmentDelivery->buildStreamResponse($attachment, $id, $inline);
-		if (!($result['ok'] ?? false)) {
-			return $this->error('attachment_unavailable', Http::STATUS_NOT_FOUND);
-		}
-		return $result['response'];
 	}
 
 	#[NoAdminRequired]
@@ -438,6 +509,301 @@ class CompanionController extends Controller
 		} catch (CompanionValidationException $e) {
 			return $this->error($e->getErrorCode(), Http::STATUS_UNPROCESSABLE_ENTITY, $e->getMessage());
 		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureList(int $id): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$this->tickets->detail($id, $uid);
+			return new JSONResponse(['ok' => true] + $this->timeCaptureMachine()->listCaptures($id, $uid, false));
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureStart(int $id): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$this->tickets->detail($id, $uid);
+			$capture = $this->timeCaptureMachine()->startCapture($id, $uid, $this->requiredString('clientCaptureId'));
+			return $this->timeCapturePayload($capture, $uid, Http::STATUS_CREATED);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureManual(int $id): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$this->tickets->detail($id, $uid);
+			$capture = $this->timeCaptureMachine()->createManualCapture(
+				$id,
+				$uid,
+				$this->requiredString('clientCaptureId'),
+				$this->requiredString('workDate'),
+				$this->requiredPositiveInt('durationMinutes'),
+				$this->optionalString('description'),
+				$this->optionalPositiveInt('pcProjectId'),
+			);
+			return $this->timeCapturePayload($capture, $uid, Http::STATUS_CREATED);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureAction(int $captureId, string $captureAction): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$machine = $this->timeCaptureMachine();
+			if (in_array($captureAction, ['book', 'void'], true)) {
+				$key = $this->mutationKey();
+				$payload = $this->request->getParams();
+				unset($payload['clientMutationId']);
+				$payloadHash = $machine->mutationPayloadHash($captureAction, $captureId, $payload);
+				$result = $this->idempotency->run($uid, 'timecapture.' . $captureAction . '.' . $captureId, $key, function () use ($machine, $captureId, $uid, $captureAction): array {
+					$capture = $captureAction === 'book'
+						? $machine->bookCapture($captureId, $uid, $this->requiredCasParam(), $this->requiredString('workDate'), $this->requiredPositiveInt('durationMinutes'), $this->optionalString('description'), $this->optionalPositiveInt('pcProjectId'))
+						: $machine->voidCapture($captureId, $uid, $this->requiredCasParam());
+					return ['serverNow' => gmdate('c'), 'capture' => $machine->serializeCapture($capture, $uid)];
+				}, $payloadHash);
+				return new JSONResponse(['ok' => true] + $result);
+			}
+			$capture = match ($captureAction) {
+				'pause' => $machine->pauseCapture($captureId, $uid, $this->optionalString('expectedUpdatedAt')),
+				'resume' => $machine->resumeCapture($captureId, $uid, $this->optionalString('expectedUpdatedAt')),
+				'stop' => $machine->stopCapture($captureId, $uid, $this->optionalString('expectedUpdatedAt')),
+				'cancel' => $machine->cancelCapture($captureId, $uid, $this->optionalString('expectedUpdatedAt')),
+				'retry-sync' => $machine->retrySync($captureId, $uid),
+				default => throw new CompanionValidationException('invalid_capture_action', 'invalid capture action'),
+			};
+			return $this->timeCapturePayload($capture, $uid);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureCorrect(int $captureId): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$machine = $this->timeCaptureMachine();
+			$key = $this->mutationKey();
+			$payload = $this->request->getParams();
+			unset($payload['clientMutationId']);
+			$payloadHash = $machine->mutationPayloadHash('correct', $captureId, $payload);
+			$result = $this->idempotency->run($uid, 'timecapture.correct.' . $captureId, $key, function () use ($machine, $captureId, $uid): array {
+				$capture = $machine->correctCapture(
+					$captureId,
+					$uid,
+					$this->requiredCasParam(),
+					$this->requiredString('workDate'),
+					$this->requiredPositiveInt('durationMinutes'),
+					$this->optionalString('description'),
+					$this->optionalPositiveInt('pcProjectId'),
+					$this->boolParam('confirmRemoveAccounting', false),
+				);
+				return ['serverNow' => gmdate('c'), 'capture' => $machine->serializeCapture($capture, $uid)];
+			}, $payloadHash);
+			return new JSONResponse(['ok' => true] + $result);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureProjectSearch(): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$query = $this->optionalString('q');
+			if (strlen($query) > 100) {
+				throw new ValidationException(['q' => 'invalid_query'], 'invalid_query');
+			}
+			$result = $this->timeCaptureProjectService()->searchProjects($uid, $query, 20);
+			if (!$result['ok']) {
+				return $this->error('projectcheck_unavailable', Http::STATUS_SERVICE_UNAVAILABLE);
+			}
+			return new JSONResponse(['ok' => true, 'projects' => $result['projects'], 'count' => count($result['projects'])]);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureSetBillingProject(int $id): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$detail = $this->tickets->detail($id, $uid);
+			if (($detail['canMoveItems'] ?? false) !== true) {
+				throw new CompanionNotFoundException('not_found');
+			}
+			$projectId = $this->requiredPositiveInt('pcProjectId');
+			$this->timeCaptureProjectService()->setDefaultProjectId($id, $projectId, $uid);
+			return new JSONResponse(['ok' => true, 'pcProjectId' => $projectId]);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function timeCaptureClearBillingProject(int $id): JSONResponse
+	{
+		try {
+			$uid = $this->requireUid();
+			$detail = $this->tickets->detail($id, $uid);
+			if (($detail['canMoveItems'] ?? false) !== true) {
+				throw new CompanionNotFoundException('not_found');
+			}
+			$this->timeCaptureProjectService()->clearDefaultProjectId($id);
+			return new JSONResponse(['ok' => true, 'pcProjectId' => null]);
+		} catch (\Throwable $e) {
+			return $this->timeCaptureError($e);
+		}
+	}
+
+	private function timeCapturePayload(\OCA\Ticketcheck\Db\TcTimeCaptures $capture, string $uid, int $status = Http::STATUS_OK): JSONResponse
+	{
+		return new JSONResponse(['ok' => true, 'serverNow' => gmdate('c'), 'capture' => $this->timeCaptureMachine()->serializeCapture($capture, $uid)], $status);
+	}
+
+	private function timeCaptureMachine(): TimerStateMachine
+	{
+		if ($this->timeCaptures === null) {
+			throw new CompanionValidationException('timecapture_unavailable', 'time capture unavailable');
+		}
+		return $this->timeCaptures;
+	}
+
+	private function timeCaptureProjectService(): ProjectCheckIntegrationService
+	{
+		if ($this->timeCaptureProjects === null) {
+			throw new CompanionValidationException('projectcheck_unavailable', 'ProjectCheck unavailable');
+		}
+		return $this->timeCaptureProjects;
+	}
+
+	private function requiredString(string $name): string
+	{
+		$value = $this->request->getParam($name);
+		if (!is_string($value) || trim($value) === '') {
+			throw new ValidationException([$name => 'required'], 'validation_failed');
+		}
+		return trim($value);
+	}
+
+	/**
+	 * Missing CAS tokens are a concurrency failure, not a generic validation
+	 * error: book/correct/void must return 409 capture_version_conflict before
+	 * any mutation or idempotency key is burned (see bug 20261204-timecapture-
+	 * cas-fail-open).
+	 */
+	private function requiredCasParam(): string
+	{
+		$value = $this->optionalString('expectedUpdatedAt');
+		if ($value === '') {
+			throw new CaptureVersionConflictException();
+		}
+		return $value;
+	}
+
+	private function optionalString(string $name): string
+	{
+		$value = $this->request->getParam($name);
+		return is_string($value) ? trim($value) : '';
+	}
+
+	private function requiredPositiveInt(string $name): int
+	{
+		$value = $this->optionalPositiveInt($name);
+		if ($value === null) {
+			throw new ValidationException([$name => 'required'], 'validation_failed');
+		}
+		return $value;
+	}
+
+	private function boolParam(string $name, bool $default): bool
+	{
+		$value = $this->request->getParam($name);
+		if ($value === null || $value === '') {
+			return $default;
+		}
+		if (is_bool($value)) {
+			return $value;
+		}
+		if ($value === '1' || $value === 'true') {
+			return true;
+		}
+		if ($value === '0' || $value === 'false') {
+			return false;
+		}
+		throw new ValidationException([$name => 'invalid_type'], 'validation_failed');
+	}
+
+	private function mutationKey(): string
+	{
+		$key = $this->requiredString('clientMutationId');
+		if (!preg_match('/^[a-z0-9-]{8,64}$/', $key)) {
+			throw new ValidationException(['clientMutationId' => 'invalid_idempotency_key'], 'invalid_idempotency_key');
+		}
+		return $key;
+	}
+
+	private function timeCaptureError(\Throwable $e): JSONResponse
+	{
+		if ($e instanceof CaptureNotFoundException || $e instanceof CompanionNotFoundException) {
+			return $this->error('not_found', Http::STATUS_NOT_FOUND);
+		}
+		if ($e instanceof CaptureVersionConflictException) {
+			return $this->error('capture_version_conflict', Http::STATUS_CONFLICT);
+		}
+		if ($e instanceof CaptureIdempotencyMismatchException) {
+			return $this->error('capture_idempotency_mismatch', Http::STATUS_CONFLICT);
+		}
+		if ($e instanceof CaptureTransitionBusyException) {
+			return $this->error('capture_transition_busy', Http::STATUS_CONFLICT);
+		}
+		if ($e instanceof \InvalidArgumentException && $e->getMessage() === 'project_not_bookable') {
+			return new JSONResponse(['ok' => false, 'error' => ['code' => 'invalid_project', 'message' => 'invalid_project', 'fields' => ['pcProjectId' => 'invalid_project']], 'fields' => ['pcProjectId' => 'invalid_project']], Http::STATUS_UNPROCESSABLE_ENTITY);
+		}
+		if ($e instanceof ValidationException) {
+			$fields = $e->getErrors();
+			$code = $e->getErrorCode() !== '' ? $e->getErrorCode() : 'validation_failed';
+			$status = in_array($code, ['invalid_capture_state', 'capture_not_editable'], true) ? Http::STATUS_CONFLICT : Http::STATUS_UNPROCESSABLE_ENTITY;
+			return new JSONResponse(['ok' => false, 'error' => ['code' => $code, 'message' => $code, 'fields' => $fields], 'fields' => $fields], $status);
+		}
+		if ($e instanceof CompanionUnauthorizedException) {
+			return $this->error($e->getErrorCode(), Http::STATUS_UNAUTHORIZED);
+		}
+		if ($e instanceof CompanionValidationException) {
+			return $this->error($e->getErrorCode(), Http::STATUS_UNPROCESSABLE_ENTITY, $e->getMessage());
+		}
+		return $this->error('internal_error', Http::STATUS_INTERNAL_SERVER_ERROR);
 	}
 
 	/**

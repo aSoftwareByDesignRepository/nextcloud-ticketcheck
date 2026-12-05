@@ -226,9 +226,9 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
                                         </td>
                                         <td>
                                             <span class="helpdesk-badge helpdesk-badge--<?php p(str_replace('_', '-', $ticket->getStatus())); ?>"
-                                                title="<?php p($l->t('status_' . $ticket->getStatus())); ?>"
-                                                aria-label="<?php p($l->t('status') . ': ' . $l->t('status_' . $ticket->getStatus())); ?>">
-                                                <?php p($l->t('status_' . $ticket->getStatus())); ?>
+                                                title="<?php p((string)(($_['statusLabelMap'] ?? [])[(string)$ticket->getStatus()] ?? $l->t('status_' . $ticket->getStatus()))); ?>"
+                                                aria-label="<?php p($l->t('status') . ': ' . (string)(($_['statusLabelMap'] ?? [])[(string)$ticket->getStatus()] ?? $l->t('status_' . $ticket->getStatus()))); ?>">
+                                                <?php p((string)(($_['statusLabelMap'] ?? [])[(string)$ticket->getStatus()] ?? $l->t('status_' . $ticket->getStatus()))); ?>
                                             </span>
                                         </td>
                                         <td>
@@ -340,9 +340,9 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
                                         </div>
                                         <div class="helpdesk-ticket-card__status">
                                             <span class="helpdesk-badge helpdesk-badge--<?php p(str_replace('_', '-', $ticket->getStatus())); ?>"
-                                                title="<?php p($l->t('status_' . $ticket->getStatus())); ?>"
-                                                aria-label="<?php p($l->t('status') . ': ' . $l->t('status_' . $ticket->getStatus())); ?>">
-                                                <?php p($l->t('status_' . $ticket->getStatus())); ?>
+                                                title="<?php p((string)(($_['statusLabelMap'] ?? [])[(string)$ticket->getStatus()] ?? $l->t('status_' . $ticket->getStatus()))); ?>"
+                                                aria-label="<?php p($l->t('status') . ': ' . (string)(($_['statusLabelMap'] ?? [])[(string)$ticket->getStatus()] ?? $l->t('status_' . $ticket->getStatus()))); ?>">
+                                                <?php p((string)(($_['statusLabelMap'] ?? [])[(string)$ticket->getStatus()] ?? $l->t('status_' . $ticket->getStatus()))); ?>
                                             </span>
                                             <span class="helpdesk-badge helpdesk-badge--priority-<?php p($ticket->getPriority()); ?>"
                                                 title="<?php p($l->t('priority_' . $ticket->getPriority())); ?>"

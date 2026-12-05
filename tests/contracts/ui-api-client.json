@@ -789,7 +789,7 @@
   {
    "id": "companion-template-process",
    "param": "ticket_id",
-   "description": "Companion canned replies (TC-COMP-QUICKACT): GET /companion/api/v1/templates returns metadata only (id,name,category); POST /companion/api/v1/templates/{id}/process requires body ticket_id and renders server-derived variables \u2014 a caller-supplied variables map is ignored by design (NN-07). Web surfaces never call these routes.",
+   "description": "Companion canned replies (TC-COMP-QUICKACT): GET /companion/api/v1/templates returns metadata only (id,name,category); POST /companion/api/v1/templates/{id}/process requires body ticket_id and renders server-derived variables — a caller-supplied variables map is ignored by design (NN-07). Web surfaces never call these routes.",
    "errorCodes": [
     "invalid_ticket_id",
     "template_not_found"
@@ -1007,7 +1007,7 @@
   {
    "id": "ticket-detail-geo",
    "param": "geoLat+geoLng (optional read-only detail fields)",
-   "description": "Geo-maps spec US-002/US-006: ticket detail payloads and surfaces carry an optional lat/lng pair. Absence is the contract \u2014 old servers/clients interoperate. Mobile geo section + Open-in-Maps action render iff both are finite numbers.",
+   "description": "Geo-maps spec US-002/US-006: ticket detail payloads and surfaces carry an optional lat/lng pair. Absence is the contract — old servers/clients interoperate. Mobile geo section + Open-in-Maps action render iff both are finite numbers.",
    "errorCodes": [],
    "server": [
     {
@@ -1115,6 +1115,206 @@
    ],
    "mobile": null,
    "mobileReason": "Project administration is web-only; the companion app has no project-member or group-link management surface. Group-derived assignable users are covered server-side."
+  },
+  {
+   "id": "timecapture-manual-create-fields",
+   "param": "clientCaptureId+workDate+durationMinutes+description+pcProjectId",
+   "description": "Manual time capture requires immutable creation idempotency, work date, positive duration and description; project id is user-selectable when sync is enabled. Web and companion expose the same fields.",
+   "errorCodes": [
+    "invalid_idempotency_key",
+    "capture_idempotency_mismatch",
+    "invalid_work_date",
+    "invalid_duration_minutes",
+    "project_required",
+    "projectcheck_unavailable"
+   ],
+   "server": [
+    {
+     "file": "lib/Controller/TimeCaptureController.php",
+     "needles": [
+      "stringParam('clientCaptureId')",
+      "stringParam('workDate')",
+      "intParam('durationMinutes')",
+      "nullableIntParam('pcProjectId')"
+     ]
+    },
+    {
+     "file": "lib/Controller/CompanionController.php",
+     "needles": [
+      "timeCaptureManual",
+      "clientCaptureId",
+      "durationMinutes",
+      "pcProjectId"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "templates/common/time-capture-panel.php",
+     "needles": [
+      "name=\"workDate\"",
+      "name=\"durationMinutes\"",
+      "name=\"pcProjectId\"",
+      "name=\"description\""
+     ]
+    },
+    {
+     "file": "js/ticket-detail.js",
+     "needles": [
+      "payload.clientCaptureId = uuid()",
+      "workDate: document.getElementById",
+      "durationMinutes: parseInt",
+      "pcProjectId: projectRaw"
+     ]
+    }
+   ],
+   "mobile": [
+    {
+     "file": "src/screens/parts/TimeCaptureCard.tsx",
+     "needles": [
+      "workDate,",
+      "durationMinutes: minutes",
+      "pcProjectId: project?.id ?? null",
+      "clientCaptureId: isCreate ? newUuid()"
+     ]
+    },
+    {
+     "file": "src/api/client.ts",
+     "needles": [
+      "clientCaptureId: string; workDate: string; durationMinutes: number",
+      "createManualTimeCapture("
+     ]
+    }
+   ]
+  },
+  {
+   "id": "timecapture-mutation-cas-idempotency",
+   "param": "expectedUpdatedAt+clientMutationId",
+   "description": "Booking, correction, void and cancellation are CAS mutations; mutation idempotency keys make offline replay safe. Pause/resume use current server state and cancellation/void also carry mutation keys.",
+   "errorCodes": [
+    "capture_version_conflict",
+    "invalid_idempotency_key",
+    "capture_mutation_conflict",
+    "projectcheck_entry_locked"
+   ],
+   "server": [
+    {
+     "file": "lib/Controller/TimeCaptureController.php",
+     "needles": [
+      "requiredCasParam()",
+      "clientMutationId",
+      "capture_version_conflict"
+     ]
+    },
+    {
+     "file": "lib/Controller/CompanionController.php",
+     "needles": [
+      "clientMutationId",
+      "expectedUpdatedAt",
+      "timeCaptureCorrect"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/ticket-detail.js",
+     "needles": [
+      "expectedUpdatedAt: capture.updatedAt",
+      "clientMutationId: mutationKey()",
+      "payload.confirmRemoveAccounting = true",
+      "captureAction(capture.id, 'void'"
+     ]
+    }
+   ],
+   "mobile": [
+    {
+     "file": "src/screens/parts/TimeCaptureCard.tsx",
+     "needles": [
+      "expectedUpdatedAt: capture.updatedAt",
+      "clientMutationId: !isCreate ? newUuid()",
+      "setVoidTarget(capture)"
+     ]
+    },
+    {
+     "file": "src/api/client.ts",
+     "needles": [
+      "clientMutationId: string; expectedUpdatedAt: string",
+      "correctTimeCapture(",
+      "voidTimeCapture("
+     ]
+    }
+   ]
+  },
+  {
+   "id": "timecapture-admin-capability-flags",
+   "param": "timecapture_enabled+timecapture_projectcheck_enabled+timecapture_require_project+includeTeam",
+   "description": "Admin feature flags are strict 0/1 settings, server-rendered for web, advertised through companion bootstrap capabilities, and includeTeam is a boolean read filter reserved to helpdesk admins.",
+   "errorCodes": [
+    "timecapture_admin_invalid_flag",
+    "access_denied"
+   ],
+   "server": [
+    {
+     "file": "lib/Controller/SettingsController.php",
+     "needles": [
+      "timecapture_enabled",
+      "timecapture_projectcheck_enabled",
+      "timecapture_require_project",
+      "syncCounts"
+     ]
+    },
+    {
+     "file": "lib/Service/CompanionGateService.php",
+     "needles": [
+      "timeCaptureProjectCheckSync",
+      "timeCaptureRequireProject",
+      "timeCaptureMinimumServerVersion"
+     ]
+    },
+    {
+     "file": "lib/Controller/TimeCaptureController.php",
+     "needles": [
+      "boolParam('includeTeam'",
+      "isHelpdeskAdmin"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "templates/parts/settings/time-capture.php",
+     "needles": [
+      "name=\"timecapture_enabled\"",
+      "name=\"timecapture_projectcheck_enabled\"",
+      "name=\"timecapture_require_project\"",
+      "syncCounts"
+     ]
+    },
+    {
+     "file": "js/settings.js",
+     "needles": [
+      "timecapture_enabled: captureEnabled",
+      "timecapture_projectcheck_enabled: pcEnabled",
+      "timecapture_require_project: requireProject"
+     ]
+    }
+   ],
+   "mobile": [
+    {
+     "file": "src/auth/authState.ts",
+     "needles": [
+      "timeCaptureProjectCheckSync",
+      "timeCaptureRequireProject",
+      "timeCaptureMinimumServerVersion"
+     ]
+    },
+    {
+     "file": "src/types.ts",
+     "needles": [
+      "timeCaptureProjectCheckSync?: boolean",
+      "timeCaptureRequireProject?: boolean"
+     ]
+    }
+   ]
   }
  ]
 }

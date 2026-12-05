@@ -7,7 +7,9 @@ namespace OCA\Ticketcheck\Middleware;
 use OCA\Ticketcheck\Exception\CompanionUnauthorizedException;
 use OCA\Ticketcheck\Exception\PaymentRequiredException;
 use OCA\Ticketcheck\Exception\RoleDeniedException;
+use OCA\Ticketcheck\Exception\CompanionRateLimitException;
 use OCA\Ticketcheck\Service\CompanionGateService;
+use OCA\Ticketcheck\Service\CompanionRateLimitService;
 use OCA\Ticketcheck\Service\GuestAccessAllowlist;
 use OCA\Ticketcheck\Service\LicenseService;
 use OCP\AppFramework\Http;
@@ -47,6 +49,7 @@ class ClientLicenseMiddleware extends Middleware
 		private readonly ITokenProvider $tokenProvider,
 		private readonly IUserManager $userManager,
 		private readonly IThrottler $throttler,
+		private readonly CompanionRateLimitService $companionRateLimit,
 	) {
 	}
 
@@ -121,6 +124,10 @@ class ClientLicenseMiddleware extends Middleware
 			};
 			throw new PaymentRequiredException($code);
 		}
+
+		if ($this->isTimeCaptureMutation($path, (string)$this->request->getMethod())) {
+			$this->companionRateLimit->assertMutationAllowed($userId, time());
+		}
 	}
 
 	public function afterController($controller, $methodName, Response $response)
@@ -171,6 +178,19 @@ class ClientLicenseMiddleware extends Middleware
 			], Http::STATUS_FORBIDDEN);
 		}
 
+		if ($exception instanceof CompanionRateLimitException) {
+			$response = new JSONResponse([
+				'ok' => false,
+				'error' => [
+					'code' => 'RATE_LIMITED',
+					'type' => 'rate_limited',
+					'message' => 'RATE_LIMITED',
+				],
+			], Http::STATUS_TOO_MANY_REQUESTS);
+			$response->addHeader('Retry-After', (string)$exception->getRetryAfter());
+			return $response;
+		}
+
 		if (!$exception instanceof PaymentRequiredException) {
 			throw $exception;
 		}
@@ -196,6 +216,15 @@ class ClientLicenseMiddleware extends Middleware
 				'message' => 'RATE_LIMITED',
 			],
 		], Http::STATUS_TOO_MANY_REQUESTS);
+	}
+
+	private function isTimeCaptureMutation(string $path, string $method): bool
+	{
+		if (!in_array(strtoupper($method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+			return false;
+		}
+		return str_contains($path, '/time-captures')
+			|| preg_match('#^/companion/api/v1/tickets/\d+/billing-project$#', $path) === 1;
 	}
 
 	private function isCompanionPath(string $path): bool

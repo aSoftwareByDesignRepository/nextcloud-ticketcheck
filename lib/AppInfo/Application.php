@@ -61,6 +61,12 @@ class Application extends App implements IBootstrap
         $context->registerMiddleware(\OCA\Ticketcheck\Middleware\PortalAuthMiddleware::class);
         $context->registerMiddleware(\OCA\Ticketcheck\Middleware\AppAccessMiddleware::class);
         // Companion TKC2 seat gate (Basic auth only; never gates browser session)
+        $context->registerService(\OCA\Ticketcheck\Db\TcRateBucketMapper::class, function ($c): \OCA\Ticketcheck\Db\TcRateBucketMapper {
+            return new \OCA\Ticketcheck\Db\TcRateBucketMapper($c->get(\OCP\IDBConnection::class));
+        });
+        $context->registerService(\OCA\Ticketcheck\Service\CompanionRateLimitService::class, function ($c): \OCA\Ticketcheck\Service\CompanionRateLimitService {
+            return new \OCA\Ticketcheck\Service\CompanionRateLimitService($c->get(\OCA\Ticketcheck\Db\TcRateBucketMapper::class));
+        });
         $context->registerMiddleware(\OCA\Ticketcheck\Middleware\ClientLicenseMiddleware::class);
         // Register CSP middleware to enforce policies and inject nonces (SCOPED to helpdesk routes only)
         $context->registerMiddleware(\OCA\Ticketcheck\Middleware\CSPMiddleware::class);
@@ -315,6 +321,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Agent\AgentContext::class),
                 $c->get(\OCP\IUserManager::class),
                 $c->get(\OCP\EventDispatcher\IEventDispatcher::class),
+                $c->get(\OCA\Ticketcheck\Service\TimerStateMachine::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\TicketService::class, function ($c) {
@@ -451,6 +458,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IDBConnection::class),
                 $c->get(\OCA\Ticketcheck\Service\TicketWorkflowLock::class),
                 $c->get(\OCA\Ticketcheck\Service\TicketResourceService::class),
+                $c->get(\OCA\Ticketcheck\Service\TimerStateMachine::class),
             );
         });
 

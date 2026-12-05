@@ -136,6 +136,8 @@ class TicketController extends Controller
         ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentities = null,
         ?\OCA\Ticketcheck\Service\GuestInviteService $guestInvite = null,
         private readonly ?TicketAssigneeService $assigneeService = null,
+        private readonly ?\OCA\Ticketcheck\Service\TicketStatusService $ticketStatuses = null,
+        private readonly ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
     ) {
         $this->guestIdentities = $guestIdentities;
         $this->guestInvite = $guestInvite;
@@ -169,6 +171,56 @@ class TicketController extends Controller
         $this->ticketCategories = $ticketCategories;
         $this->ticketResources = $ticketResources;
         $this->notificationDispatcher = $notificationDispatcher;
+    }
+
+    /**
+     * @return array{statuses:list<string>, statusCatalog:list<array<string,mixed>>, statusOptions:list<array<string,mixed>>, statusLabelMap:array<string,string>}
+     */
+    private function ticketStatusTemplateContext(bool $includeDisabled = true): array
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if ($this->ticketStatuses !== null) {
+            try {
+                $catalog = $this->ticketStatuses->listDtos($this->currentLocale());
+            } catch (\Throwable) {
+                $catalog = [];
+            }
+            if (!is_array($catalog)) { $catalog = []; }
+            $catalog = array_values(array_filter($catalog, static fn(mixed $s): bool => is_array($s) && isset($s['key'])));
+            $options = $includeDisabled ? $catalog : array_values(array_filter($catalog, static fn(array $s): bool => !empty($s['enabled'])));
+            $labelMap = [];
+            foreach ($catalog as $s) {
+                $k = (string)($s['key'] ?? '');
+                if ($k !== '') { $labelMap[$k] = (string)($s['label'] ?? $k); }
+            }
+            foreach (['open' => 'new', 'working' => 'in_progress', 'inprogress' => 'in_progress', 'waiting_customer' => 'waiting', 'resolved' => 'done', 'closed' => 'done'] as $alias => $target) {
+                if (!isset($labelMap[$alias]) && isset($labelMap[$target])) { $labelMap[$alias] = $labelMap[$target]; }
+            }
+            if ($catalog !== []) {
+                return [
+                    'statuses' => array_values(array_map(static fn(array $s): string => (string)$s['key'], $options)),
+                    'statusCatalog' => $catalog,
+                    'statusOptions' => $options,
+                    'statusLabelMap' => $labelMap,
+                ];
+            }
+        }
+        $legacy = ['new','in_progress','waiting','done'];
+        $labels = ['new'=>$l->t('new'),'in_progress'=>$l->t('in_progress'),'waiting'=>$l->t('waiting'),'done'=>$l->t('status_done')];
+        $catalog = [];
+        foreach ($legacy as $i => $k) { $catalog[] = ['key'=>$k,'label'=>$labels[$k] ?? $k,'stateClass'=>($k==='done'?'closed':($k==='waiting'?'waiting':'open')),'enabled'=>true,'builtin'=>true,'position'=>$i,'ticketCount'=>0]; }
+        return ['statuses'=>$legacy,'statusCatalog'=>$catalog,'statusOptions'=>$catalog,'statusLabelMap'=>$labels];
+    }
+
+    private function currentLocale(): string
+    {
+        try {
+            $uid = $this->userSession->getUser()?->getUID();
+            if (is_string($uid) && $uid !== '') {
+                return (string)$this->config->getUserValue($uid, 'core', 'lang', $this->config->getSystemValueString('default_language', 'en'));
+            }
+        } catch (\Throwable) {}
+        return $this->config->getSystemValueString('default_language', 'en');
     }
 
     /**
@@ -398,6 +450,7 @@ class TicketController extends Controller
         $tickets = $this->fetchTicketsForListFilters($resolved['dbFilters'], $resolved['search'], $ticketLimit);
         $projectsAndCustomers = $this->resolveEditableProjectsAndCustomers();
 
+        $statusCtx = $this->ticketStatusTemplateContext();
         $params = [
             'tickets' => $tickets,
             'ticketResourceMap' => $this->ticketResources !== null
@@ -407,7 +460,10 @@ class TicketController extends Controller
             'coAssigneeMap' => $this->assigneeService?->getCoAssigneesWithDisplayForTickets(
                 array_values(array_map(static fn (\OCA\Ticketcheck\Db\Ticket $t) => (int)$t->getId(), $tickets))
             ) ?? [],
-            'statuses' => Ticket::getStatuses(),
+            'statuses' => $statusCtx['statuses'],
+            'statusCatalog' => $statusCtx['statusCatalog'],
+            'statusOptions' => $statusCtx['statusOptions'],
+            'statusLabelMap' => $statusCtx['statusLabelMap'],
             'priorities' => Ticket::getPriorities(),
             // Filters include disabled categories — historic tickets stay filterable.
             ...$this->categoryTemplateParams(true),
@@ -781,11 +837,16 @@ class TicketController extends Controller
             $geoLng = $ticket->getGeoLng();
             $ticketHasGeo = $geoLat !== null && $geoLng !== null;
 
+            $statusCtx = $this->ticketStatusTemplateContext(true);
             $response = $this->renderAppPage(
                 'ticket-detail',
                 [
                     'ticket' => $ticket,
                     'priorities' => Ticket::getPriorities(),
+                    'statuses' => $statusCtx['statuses'],
+                    'statusCatalog' => $statusCtx['statusCatalog'],
+                    'statusOptions' => $statusCtx['statusOptions'],
+                    'statusLabelMap' => $statusCtx['statusLabelMap'],
                     ...$this->categoryTemplateParams(true),
                     ...$this->resourceTemplateParams($ticket ?? null),
                     'comments' => $comments,
@@ -1225,6 +1286,91 @@ class TicketController extends Controller
         return max(0, (int) ($validation['fileCount'] ?? 0));
     }
 
+
+    /**
+     * Count + byte total for the already validated device-upload batch.
+     *
+     * @return array{count:int,totalSize:int}
+     */
+    private function pendingAttachmentUploadStats(): array
+    {
+        if (!isset($_FILES['attachments']) || !is_array($_FILES['attachments']['name'] ?? null)) {
+            return ['count' => 0, 'totalSize' => 0];
+        }
+        $validation = $this->attachmentUploadService->validateUploadedFilesBatch($_FILES['attachments']);
+        if (($validation['success'] ?? false) !== true) {
+            return ['count' => 0, 'totalSize' => 0];
+        }
+        return [
+            'count' => max(0, (int)($validation['fileCount'] ?? 0)),
+            'totalSize' => max(0, (int)($validation['totalSize'] ?? 0)),
+        ];
+    }
+
+    /** @param list<array{tmpPath:string}> $staged */
+    private function cleanupFilesAttachmentStaging(array $staged): void
+    {
+        foreach ($staged as $item) {
+            $tmp = (string)($item['tmpPath'] ?? '');
+            if ($tmp !== '' && is_file($tmp)) {
+                @unlink($tmp);
+            }
+        }
+    }
+
+    /**
+     * Parse + prevalidate/copy form-level Files selections before mutation.
+     *
+     * @return array{fileIds:list<int>,staged:list<array{fileId:int,tmpPath:string,originalName:string,size:int,mimeType:string}>}|JSONResponse
+     */
+    private function prepareFilesAttachmentBatch(string $uid, int $existingCount, int $existingBytes): array|JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if ($this->filesAttachments === null) {
+            $raw = $this->request->getParam('attachment_file_ids');
+            if ($raw === null || $raw === '') {
+                return ['fileIds' => [], 'staged' => []];
+            }
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('an_error_occurred'),
+                'error_code' => 'files_attach_unavailable',
+            ], 503);
+        }
+        try {
+            $fileIds = $this->filesAttachments->parseFileIdsJson($this->request->getParam('attachment_file_ids'));
+        } catch (\InvalidArgumentException $e) {
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('invalid_parameters'),
+                'error_code' => $e->getMessage() === 'upload_limit_exceeded' ? 'upload_limit_exceeded' : 'invalid_attachment_file_ids',
+                'fields' => ['attachment_file_ids' => $l->t('invalid_parameters')],
+            ], 422);
+        }
+        if ($fileIds === []) {
+            return ['fileIds' => [], 'staged' => []];
+        }
+        try {
+            return [
+                'fileIds' => $fileIds,
+                'staged' => $this->filesAttachments->copyBatchToTemp($uid, $fileIds, $existingCount, $existingBytes),
+            ];
+        } catch (\InvalidArgumentException $e) {
+            $code = match ($e->getMessage()) {
+                'files_attach_invalid_file_id' => 'invalid_file_id',
+                'files_attach_not_found' => 'file_not_found',
+                'file_too_large' => 'attachment_too_large',
+                'upload_limit_exceeded' => 'upload_limit_exceeded',
+                default => 'invalid_attachment',
+            };
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('invalid_parameters'),
+                'error_code' => $code,
+            ], $code === 'file_not_found' ? 404 : 422);
+        }
+    }
+
     /**
      * Process a single file upload
      * (Copied from CustomerPortalController for consistency)
@@ -1386,56 +1532,91 @@ class TicketController extends Controller
             if ($attachmentValidationError !== null) {
                 return $attachmentValidationError;
             }
-            $pendingAttachmentCount = $this->countPendingAttachmentUploads();
+            $uploadStats = $this->pendingAttachmentUploadStats();
+            $pendingAttachmentCount = (int)$uploadStats['count'];
+            $filesPrep = $this->prepareFilesAttachmentBatch(
+                (string)($this->permissionService->getCurrentUserId() ?? ''),
+                $pendingAttachmentCount,
+                (int)$uploadStats['totalSize']
+            );
+            if ($filesPrep instanceof JSONResponse) {
+                return $filesPrep;
+            }
+            $stagedFiles = $filesPrep['staged'];
 
             $resourceKeys = $this->resolveResourceParam();
             if ($resourceKeys instanceof JSONResponse) {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
                 return $resourceKeys;
             }
             // Customer mail is deferred (notifyCustomer=false) until the
             // attachment batch lands — a failed attach compensation-deletes
             // the ticket, and a confirmation for a deleted row must never
             // escape. Dispatch runs service-side via the shared dispatcher.
-            $ticket = $this->ticketService->createTicket($data, false);
-            $this->assignTicketResources((int)$ticket->getId(), $resourceKeys);
-
             $uploadedFiles = [];
-            if ($pendingAttachmentCount > 0) {
-                try {
-                    $uploadedFiles = $this->handleMultipleFileUploads(
-                        (int) $ticket->getId(),
-                        $pendingAttachmentCount
-                    );
-                } catch (\Throwable $e) {
+            try {
+                $ticket = $this->ticketService->createTicket($data, false);
+                $this->assignTicketResources((int)$ticket->getId(), $resourceKeys);
+
+                if ($pendingAttachmentCount > 0 || $stagedFiles !== []) {
                     try {
-                        $this->ticketService->deleteTicket((int) $ticket->getId());
-                    } catch (\Throwable $cleanup) {
-                        $this->logger->error('Staff store attach failed; ticket compensation delete failed', [
+                        if ($pendingAttachmentCount > 0) {
+                            $uploadedFiles = $this->handleMultipleFileUploads(
+                                (int) $ticket->getId(),
+                                $pendingAttachmentCount
+                            );
+                        }
+                        if ($stagedFiles !== []) {
+                            $filesAttachments = $this->filesAttachments->attachBatchToTicket(
+                                (int)$ticket->getId(),
+                                $stagedFiles,
+                                null,
+                                $this->buildTicketCommentAuthzAssert(),
+                                false,
+                                false
+                            );
+                            foreach ($filesAttachments as $filesAttachment) {
+                                $uploadedFiles[] = [
+                                    'id' => (int)$filesAttachment->getId(),
+                                    'fileName' => (string)$filesAttachment->getFileName(),
+                                    'fileSize' => (int)$filesAttachment->getFileSize(),
+                                ];
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        $this->compensateUploadedAttachments((int)$ticket->getId(), $uploadedFiles);
+                        try {
+                            $this->ticketService->deleteTicket((int) $ticket->getId());
+                        } catch (\Throwable $cleanup) {
+                            $this->logger->error('Staff store attach failed; ticket compensation delete failed', [
+                                'ticket_id' => $ticket->getId(),
+                                'exception' => $cleanup,
+                            ]);
+                        }
+                        if ($e instanceof AppAccessDeniedException) {
+                            return new JSONResponse([
+                                'success' => false,
+                                'message' => $l->t('access_denied'),
+                            ], 403);
+                        }
+                        if ($e instanceof \InvalidArgumentException) {
+                            return new JSONResponse([
+                                'success' => false,
+                                'message' => $l->t('file_upload_failed_try_again'),
+                            ], 400);
+                        }
+                        $this->logger->error('Staff store attach failed with unexpected error', [
                             'ticket_id' => $ticket->getId(),
-                            'exception' => $cleanup,
+                            'exception' => $e,
                         ]);
-                    }
-                    if ($e instanceof AppAccessDeniedException) {
                         return new JSONResponse([
                             'success' => false,
-                            'message' => $l->t('access_denied'),
-                        ], 403);
-                    }
-                    if ($e instanceof \InvalidArgumentException) {
-                        return new JSONResponse([
-                            'success' => false,
-                            'message' => $l->t('file_upload_failed_try_again'),
+                            'message' => $l->t('server_error_try_again_later'),
                         ], 400);
                     }
-                    $this->logger->error('Staff store attach failed with unexpected error', [
-                        'ticket_id' => $ticket->getId(),
-                        'exception' => $e,
-                    ]);
-                    return new JSONResponse([
-                        'success' => false,
-                        'message' => $l->t('server_error_try_again_later'),
-                    ], 400);
                 }
+            } finally {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
             }
 
             // Soft-fail notifications (same contract as createWithAttachments).
@@ -1657,7 +1838,23 @@ class TicketController extends Controller
             if ($attachmentValidationError !== null) {
                 return $attachmentValidationError;
             }
-            $pendingAttachmentCount = $this->countPendingAttachmentUploads();
+            $uploadStats = $this->pendingAttachmentUploadStats();
+            $pendingAttachmentCount = (int)$uploadStats['count'];
+            $filesPrep = $this->prepareFilesAttachmentBatch(
+                (string)($this->permissionService->getCurrentUserId() ?? ''),
+                $pendingAttachmentCount,
+                (int)$uploadStats['totalSize']
+            );
+            if ($filesPrep instanceof JSONResponse) {
+                return $filesPrep;
+            }
+            $stagedFiles = $filesPrep['staged'];
+
+            $updKeys = $this->resolveResourceParam();
+            if ($updKeys instanceof JSONResponse) {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
+                return $updKeys;
+            }
 
             // Attach-first when this request includes files: never mutate ticket
             // fields if the attach batch fails (create-style all-or-nothing UX).
@@ -1672,30 +1869,47 @@ class TicketController extends Controller
                         $pendingAttachmentCount
                     );
                 }
+                if ($stagedFiles !== []) {
+                    $filesAttachments = $this->filesAttachments->attachBatchToTicket(
+                        $activeId,
+                        $stagedFiles,
+                        null,
+                        $this->buildTicketCommentAuthzAssert(),
+                        false,
+                        false
+                    );
+                    foreach ($filesAttachments as $filesAttachment) {
+                        $uploadedFiles[] = [
+                            'id' => (int)$filesAttachment->getId(),
+                            'fileName' => (string)$filesAttachment->getFileName(),
+                            'fileSize' => (int)$filesAttachment->getFileSize(),
+                        ];
+                    }
+                }
 
                 $updatedTicket = $this->ticketService->updateTicket(
                     $activeId,
                     $data,
                     $this->buildTicketUpdateAuthzAssert($projectId)
                 );
-            $updKeys = $this->resolveResourceParam();
-            if ($updKeys instanceof JSONResponse) {
-                return $updKeys;
-            }
             $this->assignTicketResources($activeId ?? $id, $updKeys);
             } catch (\InvalidArgumentException $e) {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
                 return new JSONResponse([
                     'success' => false,
                     'message' => $l->t('file_upload_failed_try_again'),
                     'ticket_id' => $activeId,
                 ], 400);
             } catch (AppAccessDeniedException $e) {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
                 $this->compensateUploadedAttachments($activeId, $uploadedFiles);
                 throw $e;
             } catch (\Throwable $e) {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
                 $this->compensateUploadedAttachments($activeId, $uploadedFiles);
                 throw $e;
             }
+            $this->cleanupFilesAttachmentStaging($stagedFiles);
 
             // Customer mail fans out inside TicketService::updateTicket (MH-10 parity).
             $currentUser = $this->userSession->getUser();
@@ -2606,13 +2820,59 @@ class TicketController extends Controller
                 $isInternal = false;
             }
 
-            $comment = $this->ticketService->addComment(
-                $activeId,
-                $content,
-                $isInternal,
-                false,
-                $this->buildTicketCommentAuthzAssert()
+            $filesPrep = $this->prepareFilesAttachmentBatch(
+                (string)($this->permissionService->getCurrentUserId() ?? ''),
+                0,
+                0
             );
+            if ($filesPrep instanceof JSONResponse) {
+                return $filesPrep;
+            }
+            $stagedFiles = $filesPrep['staged'];
+
+            $uploadedFiles = [];
+            try {
+                $comment = $this->ticketService->addComment(
+                    $activeId,
+                    $content,
+                    $isInternal,
+                    false,
+                    $this->buildTicketCommentAuthzAssert()
+                );
+                if ($stagedFiles !== []) {
+                    try {
+                        $filesAttachments = $this->filesAttachments->attachBatchToTicket(
+                            $activeId,
+                            $stagedFiles,
+                            (int)$comment->getId(),
+                            $this->buildTicketCommentAuthzAssert(),
+                            false,
+                            false
+                        );
+                        foreach ($filesAttachments as $filesAttachment) {
+                            $uploadedFiles[] = [
+                                'id' => (int)$filesAttachment->getId(),
+                                'fileName' => (string)$filesAttachment->getFileName(),
+                                'fileSize' => (int)$filesAttachment->getFileSize(),
+                            ];
+                        }
+                    } catch (\Throwable $e) {
+                        $this->compensateUploadedAttachments($activeId, $uploadedFiles);
+                        try {
+                            $this->ticketService->deleteComment($activeId, (int)$comment->getId());
+                        } catch (\Throwable $cleanup) {
+                            $this->logger->error('Staff reply Files attach failed; comment compensation delete failed', [
+                                'ticket_id' => $activeId,
+                                'comment_id' => $comment->getId(),
+                                'exception' => $cleanup,
+                            ]);
+                        }
+                        throw $e;
+                    }
+                }
+            } finally {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
+            }
 
             // Customer mail fans out inside TicketService::addComment (MH-10 parity);
             // internal notes never trigger customer mail (NN-04).
@@ -2634,6 +2894,7 @@ class TicketController extends Controller
                     'content' => $comment->getContent(),
                     'created_at' => $comment->getCreatedAt()->format('Y-m-d H:i:s'),
                 ],
+                'uploaded_files' => $uploadedFiles,
             ];
             if ($activeId !== $id) {
                 $payload['redirected_from'] = $id;
@@ -4402,4 +4663,84 @@ class TicketController extends Controller
             'invite_sent' => $sent,
         ]);
     }
+
+    #[NoAdminRequired]
+    public function attachFileFromNextcloud(int $id): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if ($this->filesAttachments === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred'), 'error_code' => 'files_attach_unavailable'], 503);
+        }
+        $uid = (string)($this->userSession->getUser()?->getUID() ?? '');
+        if ($uid === '') {
+            return new JSONResponse(['error' => $l->t('access_denied'), 'error_code' => 'access_denied'], 403);
+        }
+
+        $resolved = $this->resolveActiveTicketForStaffMutate($id);
+        if ($resolved instanceof JSONResponse) {
+            return $resolved;
+        }
+        $ticket = $resolved;
+        if (!$this->permissionService->canCommentOnTicket($ticket)) {
+            return new JSONResponse(['error' => $l->t('access_denied'), 'error_code' => 'access_denied'], 403);
+        }
+        $activeId = (int)$ticket->getId();
+
+        $rawFileId = $this->request->getParam('fileId');
+        if (!((is_int($rawFileId) || (is_string($rawFileId) && ctype_digit($rawFileId))) && (int)$rawFileId > 0)) {
+            return new JSONResponse(['error' => $l->t('invalid_parameters'), 'error_code' => 'invalid_file_id'], 422);
+        }
+        $fileId = (int)$rawFileId;
+
+        $commentId = $this->normalizeOptionalPositiveInt($this->request->getParam('comment_id'));
+        if ($commentId === false || ($commentId !== null && !$this->commentBelongsToTicket($activeId, $commentId))) {
+            return new JSONResponse(['error' => $l->t('invalid_parameters'), 'error_code' => 'invalid_parameters'], 400);
+        }
+
+        try {
+            $attachment = $this->filesAttachments->attachFileToTicket(
+                $activeId,
+                $uid,
+                $fileId,
+                $commentId,
+                $this->buildTicketCommentAuthzAssert(),
+                false,
+                false
+            );
+        } catch (AppAccessDeniedException $e) {
+            return new JSONResponse(['error' => $l->t('access_denied'), 'error_code' => 'access_denied'], 403);
+        } catch (\InvalidArgumentException $e) {
+            $code = match ($e->getMessage()) {
+                'files_attach_invalid_file_id' => 'invalid_file_id',
+                'files_attach_not_found' => 'file_not_found',
+                'file_too_large' => 'attachment_too_large',
+                'invalid_attachment' => 'invalid_attachment',
+                default => 'invalid_attachment',
+            };
+            $status = $code === 'file_not_found' ? 404 : 422;
+            return new JSONResponse(['error' => $l->t('invalid_parameters'), 'error_code' => $code], $status);
+        } catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), 'already in progress')) {
+                return new JSONResponse(['error' => $l->t('ticket_update_conflict'), 'error_code' => 'conflict'], 409);
+            }
+            $this->logger->error('Nextcloud Files attachment persist failed', [
+                'exception' => $e,
+                'ticket_id' => $activeId,
+                'uid' => $uid,
+                'file_id' => $fileId,
+            ]);
+            return new JSONResponse(['error' => $l->t('an_error_occurred'), 'error_code' => 'upload_failed'], 500);
+        }
+
+        return new JSONResponse([
+            'success' => true,
+            'message' => $l->t('file_uploaded'),
+            'attachment' => [
+                'id' => (int)$attachment->getId(),
+                'fileName' => (string)$attachment->getFileName(),
+                'fileSize' => (int)$attachment->getFileSize(),
+            ],
+        ], 201);
+    }
+
 }

@@ -19,8 +19,8 @@ use Exception;
  */
 class CaptureTransitionBusyException extends Exception
 {
-    public function __construct(string $message = 'Capture transition busy')
+    public function __construct(string $message = 'Capture transition busy', int $code = 409, ?\Throwable $previous = null)
     {
-        parent::__construct($message, 409);
+        parent::__construct($message, $code, $previous);
     }
 }

@@ -49,6 +49,15 @@ final class SettingsTemplateRenderTest extends TestCase
 		// The agent partial reads the extracted template var (NC extract($_)),
 		// so mirror the real render path here instead of passing it via $_ only.
 		$agentAccess = is_array($vars['agentAccess'] ?? null) ? $vars['agentAccess'] : ['visible' => false];
+		if (!isset($_['urlGenerator'])) {
+			$_['urlGenerator'] = new class {
+				/** @param array<string, mixed> $params */
+				public function linkToRoute(string $route, array $params = []): string
+				{
+					return '/apps/ticketcheck/' . $route;
+				}
+			};
+		}
 		ob_start();
 		try {
 			include $file;

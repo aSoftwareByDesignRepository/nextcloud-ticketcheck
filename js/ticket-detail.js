@@ -713,10 +713,14 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const isInternalEl = replyFormEl.querySelector('#is-internal, input[name="is_internal"]');
+        const filesIdsInput = replyFormEl.querySelector('input[name="attachment_file_ids"]');
         const data = {
             content: content,
             is_internal: Boolean(isInternalEl && isInternalEl.checked),
         };
+        if (filesIdsInput && String(filesIdsInput.value || '').trim() !== '' && String(filesIdsInput.value).trim() !== '[]') {
+            data.attachment_file_ids = String(filesIdsInput.value).trim();
+        }
 
         const originalText = submitBtn ? submitBtn.textContent : '';
         replySubmitting = true;
@@ -2254,5 +2258,447 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
         });
     }
+
+    // FM-07 server-authoritative time capture panel.
+    safeInit('time-capture', function () {
+        const root = document.getElementById('tc-time-capture');
+        if (!root) {
+            return;
+        }
+        const ticketId = parseInt(root.dataset.ticketId || '0', 10);
+        const ticketNumber = String(root.dataset.ticketNumber || '');
+        if (!ticketId) {
+            return;
+        }
+        const rowsEl = root.querySelector('[data-tc-capture-rows]');
+        const emptyEl = root.querySelector('[data-tc-capture-empty]');
+        const activeEl = root.querySelector('[data-tc-capture-active]');
+        const activeStateEl = root.querySelector('[data-tc-capture-active-state]') || activeEl;
+        const activeElapsedEl = root.querySelector('[data-tc-capture-active-elapsed]');
+        const featureEl = root.querySelector('[data-tc-capture-feature]');
+        const elsewhereEl = root.querySelector('[data-tc-capture-elsewhere]');
+        const elsewhereText = root.querySelector('[data-tc-capture-elsewhere-text]');
+        const switchBtn = root.querySelector('[data-tc-capture-switch]');
+        const startBtn = root.querySelector('[data-tc-capture-start]');
+        const pauseBtn = root.querySelector('[data-tc-capture-pause]');
+        const resumeBtn = root.querySelector('[data-tc-capture-resume]');
+        const stopBtn = root.querySelector('[data-tc-capture-stop]');
+        const manualBtn = root.querySelector('[data-tc-capture-manual]');
+        const bookDialog = document.getElementById('tc-time-capture-book-dialog');
+        const reviewDialog = document.getElementById('tc-time-capture-review-dialog');
+        const bookForm = bookDialog ? bookDialog.querySelector('[data-tc-capture-book-form]') : null;
+        const projectSearch = document.getElementById('tc-capture-project-search');
+        const projectResults = document.getElementById('tc-capture-project-results');
+        const projectIdInput = bookDialog ? bookDialog.querySelector('[data-tc-project-id]') : null;
+        const projectSelected = bookDialog ? bookDialog.querySelector('[data-tc-project-selected]') : null;
+        const projectPicker = bookDialog ? bookDialog.querySelector('[data-tc-project-picker]') : null;
+        const projectDisabled = bookDialog ? bookDialog.querySelector('[data-tc-project-disabled]') : null;
+        const defaultUnavailable = bookDialog ? bookDialog.querySelector('[data-tc-default-unavailable]') : null;
+        const clearProjectDefault = bookDialog ? bookDialog.querySelector('[data-tc-clear-project-default]') : null;
+        const formStatus = bookDialog ? bookDialog.querySelector('[data-tc-capture-form-status]') : null;
+        const reviewSummary = reviewDialog ? reviewDialog.querySelector('[data-tc-review-summary]') : null;
+        let captures = [];
+        let capabilities = {};
+        let activeTimer = null;
+        let runningElsewhere = null;
+        let defaultPcProjectId = null;
+        let defaultPcProjectUnavailable = false;
+        let pendingBook = null;
+        let bookingMode = 'book';
+        let busy = false;
+        let tickHandle = null;
+        let activeTimerTickBaseMs = 0;
+        let lastAnnouncedState = '';
+
+        function txt(key, fallback, params) {
+            return tSafe(key, fallback, params);
+        }
+        function uuid() {
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return window.crypto.randomUUID();
+            }
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                const r = Math.random() * 16 | 0;
+                return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+            });
+        }
+        function mutationKey() {
+            return uuid() + '-' + Date.now().toString(36);
+        }
+        function isoDate(d) {
+            return d.toISOString().slice(0, 10);
+        }
+        function minutesLabel(minutes) {
+            const n = Number(minutes || 0);
+            return nText('timecapture_minutes', 'timecapture_minutes_plural', n).replace('%n', String(n));
+        }
+        function secondsLabel(seconds) {
+            const total = Math.max(0, Number(seconds || 0));
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            return h > 0 ? (h + ' h ' + m + ' min') : minutesLabel(Math.max(1, Math.round(total / 60)));
+        }
+        function syncLabel(capture) {
+            const sync = capture.sync || {};
+            if (!capture.project || !capture.project.projectId) {
+                return txt('timecapture_local_only', 'Local only');
+            }
+            if (sync.state === 'synced') {
+                return txt('timecapture_accounted', 'Accounted');
+            }
+            if (sync.state === 'blocked') {
+                return txt('timecapture_accounting_blocked', 'Accounting blocked');
+            }
+            if (sync.state === 'failed') {
+                return txt('timecapture_accounting_failed', 'Accounting failed');
+            }
+            return txt('timecapture_not_yet_accounted', 'Not yet accounted');
+        }
+        function captureError(err) {
+            return (err && (err.message || err.error)) || txt('an_error_occurred', 'An error occurred');
+        }
+        function setBusy(value) {
+            busy = !!value;
+            [startBtn, pauseBtn, resumeBtn, stopBtn, manualBtn].forEach(function (btn) {
+                if (btn) {
+                    btn.disabled = busy;
+                }
+            });
+        }
+        function captureAction(id, action, body) {
+            return tcApiPost('/apps/ticketcheck/api/time-captures/' + id + '/' + action, body || {});
+        }
+        function refresh() {
+            return tcApiGet('/apps/ticketcheck/api/tickets/' + ticketId + '/time-captures', { limit: 50 }).then(function (data) {
+                captures = Array.isArray(data.captures) ? data.captures : [];
+                capabilities = data.capabilities || {};
+                runningElsewhere = data.runningElsewhere || null;
+                defaultPcProjectId = data.defaultPcProjectId || null;
+                defaultPcProjectUnavailable = data.defaultPcProjectUnavailable === true;
+                renderCaptures();
+                renderElsewhere();
+                renderProjectState();
+            }).catch(function (err) {
+                if (featureEl) {
+                    featureEl.hidden = false;
+                    featureEl.textContent = captureError(err);
+                }
+            });
+        }
+        function renderProjectState() {
+            const syncAvailable = capabilities.timeCaptureProjectCheckSync === true;
+            if (projectPicker) projectPicker.hidden = !syncAvailable;
+            if (projectDisabled) projectDisabled.hidden = syncAvailable;
+            if (defaultUnavailable) defaultUnavailable.hidden = !(syncAvailable && defaultPcProjectUnavailable);
+            if (clearProjectDefault) clearProjectDefault.hidden = !(syncAvailable && defaultPcProjectId);
+        }
+        function renderElsewhere() {
+            if (!elsewhereEl || !elsewhereText) return;
+            if (!runningElsewhere) {
+                elsewhereEl.hidden = true;
+                return;
+            }
+            elsewhereText.textContent = runningElsewhere.ticketNumber
+                ? txt('timecapture_running_elsewhere', 'A timer is running on ticket {number}.', { number: runningElsewhere.ticketNumber }).replace('{number}', runningElsewhere.ticketNumber)
+                : txt('timecapture_running_elsewhere_unknown', 'Another timer is running.');
+            elsewhereEl.hidden = false;
+            if (switchBtn) switchBtn.hidden = false;
+        }
+        function stopTick() {
+            if (tickHandle !== null) {
+                window.clearInterval(tickHandle);
+                tickHandle = null;
+            }
+        }
+        function renderActive() {
+            activeTimer = captures.find(function (capture) { return capture.state === 'running' || capture.state === 'paused'; }) || null;
+            const stateText = activeTimer
+                ? (activeTimer.state === 'running' ? txt('timecapture_running', 'Timer running') : txt('timecapture_paused', 'Timer paused'))
+                : txt('timecapture_no_active_timer', 'No timer is running.');
+            // Announce state changes only (polite live region); elapsed ticks are aria-hidden.
+            if (stateText !== lastAnnouncedState) {
+                if (activeStateEl) activeStateEl.textContent = stateText;
+                lastAnnouncedState = stateText;
+            }
+            const renderElapsed = function () {
+                if (!activeElapsedEl) return;
+                if (!activeTimer) { activeElapsedEl.textContent = ''; return; }
+                const base = Number(activeTimer.elapsedSeconds || 0);
+                const extra = activeTimer.state === 'running' && activeTimerTickBaseMs ? Math.max(0, Math.floor((Date.now() - activeTimerTickBaseMs) / 1000)) : 0;
+                activeElapsedEl.textContent = ' · ' + secondsLabel(base + extra);
+            };
+            stopTick();
+            if (activeTimer && activeTimer.state === 'running') {
+                activeTimerTickBaseMs = Date.now();
+                renderElapsed();
+                tickHandle = window.setInterval(renderElapsed, 1000);
+            } else {
+                activeTimerTickBaseMs = 0;
+                renderElapsed();
+            }
+            if (pauseBtn) pauseBtn.hidden = !(activeTimer && activeTimer.canPause);
+            if (resumeBtn) resumeBtn.hidden = !(activeTimer && activeTimer.canResume);
+            if (stopBtn) stopBtn.hidden = !(activeTimer && activeTimer.canStop);
+            if (startBtn) startBtn.hidden = !!(activeTimer && activeTimer.state === 'running');
+        }
+        function renderCaptures() {
+            renderActive();
+            if (pauseBtn) pauseBtn.hidden = !(activeTimer && activeTimer.canPause);
+            if (resumeBtn) resumeBtn.hidden = !(activeTimer && activeTimer.canResume);
+            if (stopBtn) stopBtn.hidden = !(activeTimer && activeTimer.canStop);
+            if (startBtn) startBtn.hidden = !!(activeTimer && activeTimer.state === 'running');
+            if (emptyEl) emptyEl.hidden = captures.length > 0;
+            if (!rowsEl) return;
+            rowsEl.textContent = '';
+            captures.forEach(function (capture) {
+                const tr = document.createElement('tr');
+                const stateTd = document.createElement('td');
+                stateTd.setAttribute('data-cell', txt('timecapture_col_state', 'State'));
+                const badge = document.createElement('span');
+                badge.className = 'helpdesk-badge helpdesk-badge--' + String(capture.state).replace('_', '-');
+                badge.textContent = txt('timecapture_state_' + capture.state, capture.state);
+                stateTd.appendChild(badge);
+                const durationTd = document.createElement('td');
+                durationTd.setAttribute('data-cell', txt('timecapture_col_duration', 'Duration'));
+                durationTd.textContent = capture.state === 'booked' ? minutesLabel(capture.durationMinutes) : secondsLabel(capture.elapsedSeconds || 0);
+                const descTd = document.createElement('td');
+                descTd.setAttribute('data-cell', txt('timecapture_col_description', 'Description'));
+                descTd.textContent = capture.description || '—';
+                const syncTd = document.createElement('td');
+                syncTd.setAttribute('data-cell', txt('timecapture_col_accounting', 'Accounting'));
+                syncTd.textContent = syncLabel(capture);
+                const actionsTd = document.createElement('td');
+                actionsTd.setAttribute('data-cell', txt('actions', 'Actions'));
+                actionsTd.className = 'helpdesk-table-actions';
+                function addAction(label, handler, primary) {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'helpdesk-btn helpdesk-btn--sm ' + (primary ? 'helpdesk-btn--primary' : 'helpdesk-btn--secondary');
+                    b.textContent = label;
+                    b.addEventListener('click', handler);
+                    actionsTd.appendChild(b);
+                }
+                if (capture.canStop) addAction(txt('timecapture_stop_book', 'Stop and book'), function () { stopCapture(capture); }, true);
+                if (capture.canCorrect) addAction(txt('timecapture_correct', 'Correct'), function () { openBookDialog(capture, 'correct'); });
+                if (capture.canRetrySync) addAction(txt('timecapture_retry_sync', 'Retry sync'), function () { mutate(captureAction(capture.id, 'retry-sync', { clientMutationId: mutationKey() })); });
+                if (capture.canCancel) addAction(txt('timecapture_cancel', 'Cancel'), function () { mutate(captureAction(capture.id, 'cancel', { expectedUpdatedAt: capture.updatedAt, clientMutationId: mutationKey() })); });
+                if (capture.canVoid) addAction(txt('timecapture_void', 'Void'), function () { mutate(captureAction(capture.id, 'void', { expectedUpdatedAt: capture.updatedAt, clientMutationId: mutationKey() })); });
+                tr.appendChild(stateTd); tr.appendChild(durationTd); tr.appendChild(descTd); tr.appendChild(syncTd); tr.appendChild(actionsTd);
+                rowsEl.appendChild(tr);
+            });
+        }
+        function mutate(promise) {
+            if (busy) return Promise.resolve();
+            setBusy(true);
+            return promise.then(function () {
+                return refresh();
+            }).catch(function (err) {
+                showAlert(captureError(err));
+            }).finally(function () {
+                setBusy(false);
+            });
+        }
+        function defaultDescription() {
+            return txt('timecapture_default_description', 'Ticket {number}', { number: ticketNumber }).replace('{number}', ticketNumber);
+        }
+        function fillProjectDefault(defaultId) {
+            if (!projectIdInput || !projectSelected) return;
+            if (defaultId) {
+                projectIdInput.value = String(defaultId);
+                projectSelected.textContent = txt('timecapture_project_default_selected', 'Ticket default project is selected.');
+            } else {
+                projectIdInput.value = '';
+                projectSelected.textContent = txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
+            }
+        }
+        function openBookDialog(capture, mode) {
+            if (!bookDialog || !bookForm) return;
+            bookingMode = mode;
+            pendingBook = { capture: capture };
+            bookForm.reset();
+            bookForm.querySelector('[data-tc-book-capture-id]').value = capture.id;
+            document.getElementById('tc-capture-work-date').value = isoDate(new Date());
+            document.getElementById('tc-capture-duration').value = capture.durationMinutes || Math.max(1, Math.round((capture.elapsedSeconds || 60) / 60));
+            document.getElementById('tc-capture-description').value = capture.description || defaultDescription();
+            const captureProject = capture.project && capture.project.projectId ? capture.project.projectId : null;
+            const seededProject = captureProject || (capabilities.timeCaptureProjectCheckSync === true ? defaultPcProjectId : null);
+            fillProjectDefault(seededProject);
+            if (projectSearch) projectSearch.value = '';
+            if (projectResults) projectResults.hidden = true;
+            if (formStatus) formStatus.hidden = true;
+            if (typeof bookDialog.showModal === 'function') bookDialog.showModal();
+        }
+        function stopCapture(capture) {
+            mutate(captureAction(capture.id, 'stop', { clientMutationId: mutationKey() }).then(function (data) {
+                const stopped = data && data.capture ? data.capture : capture;
+                openBookDialog(stopped, 'book');
+            }));
+        }
+        function payloadForPending() {
+            const capture = pendingBook.capture;
+            const projectRaw = projectIdInput ? projectIdInput.value : '';
+            return {
+                expectedUpdatedAt: capture.updatedAt,
+                workDate: document.getElementById('tc-capture-work-date').value,
+                durationMinutes: parseInt(document.getElementById('tc-capture-duration').value, 10),
+                description: document.getElementById('tc-capture-description').value.trim(),
+                pcProjectId: projectRaw ? parseInt(projectRaw, 10) : null,
+                clientMutationId: mutationKey(),
+            };
+        }
+        function submitPending() {
+            if (!pendingBook) return;
+            const capture = pendingBook.capture;
+            const payload = pendingBook.payload;
+            const saveDefault = bookForm && bookForm.querySelector('[data-tc-save-project-default]').checked && payload.pcProjectId;
+            const request = bookingMode === 'manual'
+                ? tcApiPost('/apps/ticketcheck/api/tickets/' + ticketId + '/time-captures/manual', payload)
+                : (bookingMode === 'correct'
+                    ? requireApi().request('/apps/ticketcheck/api/time-captures/' + capture.id, { method: 'PATCH', body: payload })
+                    : captureAction(capture.id, 'book', payload));
+            mutate(request.then(function () {
+                if (saveDefault) {
+                    return tcApiPut('/apps/ticketcheck/api/tickets/' + ticketId + '/billing-project', { pcProjectId: payload.pcProjectId });
+                }
+            }).then(function () {
+                if (bookDialog && bookDialog.open) bookDialog.close();
+                showSuccess(txt('timecapture_booked_success', 'Time capture booked.'));
+            }));
+        }
+        if (startBtn) startBtn.addEventListener('click', function () {
+            mutate(tcApiPost('/apps/ticketcheck/api/tickets/' + ticketId + '/time-captures/start', { clientCaptureId: uuid() }));
+        });
+        if (switchBtn) switchBtn.addEventListener('click', function () {
+            if (!runningElsewhere) return;
+            const msg = txt('timecapture_switch_confirm', 'Switching pauses the other timer and starts a new timer on this ticket.');
+            if (typeof window.confirm === 'function' && !window.confirm(msg)) return;
+            mutate(tcApiPost('/apps/ticketcheck/api/tickets/' + ticketId + '/time-captures/start', { clientCaptureId: uuid() }));
+        });
+        if (pauseBtn) pauseBtn.addEventListener('click', function () {
+            if (activeTimer) mutate(captureAction(activeTimer.id, 'pause', { clientMutationId: mutationKey() }));
+        });
+        if (resumeBtn) resumeBtn.addEventListener('click', function () {
+            if (activeTimer) mutate(captureAction(activeTimer.id, 'resume', { clientMutationId: mutationKey() }));
+        });
+        if (stopBtn) stopBtn.addEventListener('click', function () {
+            if (activeTimer) stopCapture(activeTimer);
+        });
+        if (manualBtn) manualBtn.addEventListener('click', function () {
+            const pseudo = { id: 0, updatedAt: '', elapsedSeconds: 3600, description: defaultDescription(), project: null };
+            openBookDialog(pseudo, 'manual');
+        });
+        if (bookForm) bookForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            if (!pendingBook) return;
+            const payload = payloadForPending();
+            if (!payload.workDate || !Number.isFinite(payload.durationMinutes) || payload.durationMinutes < 1) {
+                if (formStatus) {
+                    formStatus.textContent = txt('timecapture_invalid_booking', 'Enter a valid date and duration.');
+                    formStatus.hidden = false;
+                }
+                return;
+            }
+            if (capabilities.timeCaptureRequireProject === true && capabilities.timeCaptureProjectCheckSync === true && !payload.pcProjectId) {
+                if (formStatus) {
+                    formStatus.textContent = txt('timecapture_project_required', 'Choose a ProjectCheck project for this booking.');
+                    formStatus.hidden = false;
+                }
+                return;
+            }
+            if (bookingMode === 'manual') {
+                payload.clientCaptureId = uuid();
+                delete payload.expectedUpdatedAt;
+                pendingBook.payload = payload;
+            } else {
+                pendingBook.payload = payload;
+            }
+            const removingAccounting = bookingMode === 'correct'
+                && pendingBook.capture
+                && pendingBook.capture.project
+                && pendingBook.capture.project.projectId
+                && pendingBook.capture.pcTimeEntryId
+                && !payload.pcProjectId;
+            if (removingAccounting) {
+                const msg = txt('timecapture_remove_accounting_confirm', 'This removes the linked ProjectCheck accounting entry. The time capture will remain local only. Continue?');
+                if (typeof window.confirm !== 'function' || !window.confirm(msg)) {
+                    return;
+                }
+                payload.confirmRemoveAccounting = true;
+                pendingBook.payload = payload;
+            }
+            if (payload.pcProjectId) {
+                if (reviewSummary) {
+                    reviewSummary.innerHTML = '';
+                    [['timecapture_work_date', payload.workDate], ['timecapture_duration_minutes', minutesLabel(payload.durationMinutes)], ['timecapture_project', projectSearch && projectSearch.value ? projectSearch.value : String(payload.pcProjectId)]].forEach(function (pair) {
+                        const dt = document.createElement('dt'); dt.textContent = txt(pair[0], pair[0]);
+                        const dd = document.createElement('dd'); dd.textContent = pair[1];
+                        reviewSummary.appendChild(dt); reviewSummary.appendChild(dd);
+                    });
+                }
+                if (bookDialog.open) bookDialog.close();
+                if (reviewDialog && typeof reviewDialog.showModal === 'function') reviewDialog.showModal();
+                return;
+            }
+            submitPending();
+        });
+        const cancelBtn = bookDialog ? bookDialog.querySelector('[data-tc-capture-cancel]') : null;
+        if (cancelBtn) cancelBtn.addEventListener('click', function () { bookDialog.close(); });
+        if (clearProjectDefault) clearProjectDefault.addEventListener('click', function () {
+            tcApiDel('/apps/ticketcheck/api/tickets/' + ticketId + '/billing-project').then(function () {
+                defaultPcProjectId = null;
+                fillProjectDefault(null);
+                renderProjectState();
+                showSuccess(txt('timecapture_project_default_cleared', 'Ticket default project cleared.'));
+            }).catch(function (err) {
+                showAlert(captureError(err));
+            });
+        });
+        const backBtn = reviewDialog ? reviewDialog.querySelector('[data-tc-review-back]') : null;
+        if (backBtn) backBtn.addEventListener('click', function () {
+            reviewDialog.close();
+            if (bookDialog && typeof bookDialog.showModal === 'function') bookDialog.showModal();
+        });
+        const confirmBtn = reviewDialog ? reviewDialog.querySelector('[data-tc-review-confirm]') : null;
+        if (confirmBtn) confirmBtn.addEventListener('click', function () {
+            reviewDialog.close();
+            submitPending();
+        });
+        if (projectSearch) projectSearch.addEventListener('input', function () {
+            const q = projectSearch.value.trim();
+            if (q.length < 2) {
+                projectResults.hidden = true;
+                return;
+            }
+            tcApiGet('/apps/ticketcheck/api/projectcheck-projects/search', { q: q, limit: 8 }).then(function (data) {
+                projectResults.textContent = '';
+                const projects = data.projects || [];
+                if (!projects.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'tc-select-combobox__option';
+                    empty.textContent = txt('timecapture_no_projects', 'No bookable ProjectCheck projects found.');
+                    projectResults.appendChild(empty);
+                }
+                projects.forEach(function (project) {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.className = 'tc-select-combobox__option';
+                    option.setAttribute('role', 'option');
+                    option.textContent = project.name + (project.customerName ? ' · ' + project.customerName : '');
+                    option.addEventListener('click', function () {
+                        projectIdInput.value = String(project.projectId);
+                        projectSearch.value = project.name;
+                        projectSelected.textContent = project.name + (project.customerName ? ' · ' + project.customerName : '');
+                        projectResults.hidden = true;
+                    });
+                    projectResults.appendChild(option);
+                });
+                projectResults.hidden = false;
+            }).catch(function () {
+                projectResults.hidden = true;
+            });
+        });
+        refresh();
+    });
+
 });
 

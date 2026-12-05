@@ -20,8 +20,11 @@
 	const ANCHOR_SECTIONS = Object.freeze({
 		'settings-categories-heading': 'categories',
 		'ticket-categories': 'categories',
+		'settings-statuses-heading': 'statuses',
+		'ticket-statuses': 'statuses',
 		'ticket-resources': 'resources',
 		'settings-resources-heading': 'resources',
+		'settings-time-capture-heading': 'time-capture',
 		'settings-comments-heading': 'comments',
 		'settings-email-heading': 'email',
 		'settings-inbound-mail-heading': 'inbound-mail',

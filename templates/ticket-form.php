@@ -455,6 +455,10 @@ foreach ($categoryOptions as $opt) {
                             <label class="helpdesk-form-label" id="ticket-attachments-heading" for="ticket-attachments">
                                 <?php p($isEdit ? $l->t('add_more_files') : $l->t('upload_files')); ?>
                             </label>
+                            <div class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="pending">
+                                <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                            </div>
                             <div class="helpdesk-upload-dropzone"
                                 data-attachment-dropzone="ticket-form"
                                 role="button"

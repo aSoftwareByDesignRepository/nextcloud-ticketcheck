@@ -115,11 +115,11 @@ $showProjectFilter = empty($_['scopedProjectId']) && count($portalProjects) > 1;
 						<label for="portal-filter-status" class="tc-filter-field__label"><?php p($l->t('status')); ?></label>
 						<select name="status" id="portal-filter-status" class="tc-filter-field__control">
 							<option value=""><?php p($l->t('all_statuses')); ?></option>
-							<?php foreach (($_['statuses'] ?? []) as $status): ?>
+							<?php foreach ((($_['statusOptions'] ?? null) ?: array_map(fn($s)=>['key'=>$s,'label'=>($_['statusLabelMap'][$s] ?? $s),'enabled'=>true], ($_['statuses'] ?? []))) as $stOpt): $status = (string)($stOpt['key'] ?? ''); if ($status === '') continue; $stLabel = (string)($stOpt['label'] ?? ($_['statusLabelMap'][$status] ?? $status)); ?>
 								<option value="<?php p($status); ?>" <?php if (($cfTickets['status'] ?? '') === $status) {
 									p('selected');
 								} ?>>
-									<?php p($l->t('status_' . $status)); ?>
+									<?php p($stLabel); ?>
 								</option>
 							<?php endforeach; ?>
 						</select>

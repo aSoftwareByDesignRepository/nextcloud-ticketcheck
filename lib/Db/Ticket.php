@@ -445,8 +445,9 @@ class Ticket extends Entity
             $errors['priority'] = 'Invalid priority';
         }
 
-        // Validate status
-        if (!in_array($this->getStatus(), self::getStatuses())) {
+        // Validate status — custom statuses are registry-backed; entity enforces key shape only.
+        $status = (string)$this->getStatus();
+        if ($status === '' || strlen($status) > 32 || preg_match('/^[a-z0-9]+(_[a-z0-9]+)*$/', $status) !== 1) {
             $errors['status'] = 'Invalid status';
         }
 

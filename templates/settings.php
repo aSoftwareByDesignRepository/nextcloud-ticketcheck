@@ -20,7 +20,9 @@ include __DIR__ . '/common/page-start.php';
 $tcSettingsSectionFiles = [
 	'access' => 'access.php',
 	'categories' => 'categories.php',
+	'statuses' => 'statuses.php',
 	'resources' => 'resources.php',
+	'time-capture' => 'time-capture.php',
 	'comments' => 'comments.php',
 	'email' => 'email.php',
 	'inbound-mail' => 'inbound-mail.php',

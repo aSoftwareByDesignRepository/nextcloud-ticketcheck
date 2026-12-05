@@ -13,7 +13,9 @@ const { ensureAuthenticated } = require('./helpers/auth-guard');
 const settingsSections = [
   'access',
   'categories',
+  'statuses',
   'resources',
+  'time-capture',
   'comments',
   'email',
   'inbound-mail',

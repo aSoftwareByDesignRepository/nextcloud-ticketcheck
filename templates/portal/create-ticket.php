@@ -326,6 +326,12 @@ if ($activeProjectCount === 1) {
                             <div class="helpdesk-card__body">
                                 <div class="helpdesk-form-group tc-field">
                                     <label class="helpdesk-form-label" id="portal-attachments-label" for="ticket-attachments"><?php p($l->t('upload_files')); ?></label>
+                                    <?php if (!empty($_['canAttachFromFiles'])): ?>
+                                        <div class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="pending">
+                                            <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                            <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="helpdesk-upload-dropzone"
                                         data-attachment-dropzone="portal-create-form"
                                         role="button"

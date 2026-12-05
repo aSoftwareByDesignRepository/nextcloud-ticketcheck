@@ -70,6 +70,7 @@ class DeletionService
         IUserManager $userManager,
 		private ?\OCA\Ticketcheck\Service\TicketResourceService $ticketResources = null,
 		private ?\OCA\Ticketcheck\Db\CommentMoveMapper $commentMoveMapper = null,
+		private ?TimerStateMachine $timeCaptures = null,
 	) {
         $this->db = $db;
         $this->ticketMapper = $ticketMapper;
@@ -88,6 +89,7 @@ class DeletionService
         $this->workflowLock = $workflowLock;
         $this->templateService = $templateService;
         $this->userManager = $userManager;
+        $this->timeCaptures = $timeCaptures;
     }
 
     /**
@@ -350,6 +352,27 @@ class DeletionService
             if ($count > 0) {
                 $dependencies['dependencies'][$key] = $count;
                 $dependencies['total_affected'] += $count;
+            }
+        }
+
+        // Time capture impact: keep the three operator-relevant categories
+        // distinct. Pending/failed/blocked booked rows make deletion unsafe
+        // until the accounting intent is resolved (FM-11).
+        if ($this->timeCaptures !== null) {
+            $captureImpact = $this->timeCaptures->deletionImpact($ticketId);
+            if ($captureImpact['unbooked'] > 0) {
+                $dependencies['dependencies']['time_captures_unbooked'] = $captureImpact['unbooked'];
+                $dependencies['total_affected'] += $captureImpact['unbooked'];
+            }
+            if ($captureImpact['booked_synced'] > 0) {
+                $dependencies['dependencies']['time_captures_booked_synced'] = $captureImpact['booked_synced'];
+                $dependencies['total_affected'] += $captureImpact['booked_synced'];
+            }
+            if ($captureImpact['booked_unsynced'] > 0) {
+                $dependencies['dependencies']['time_captures_booked_unsynced'] = $captureImpact['booked_unsynced'];
+                $dependencies['total_affected'] += $captureImpact['booked_unsynced'];
+                $dependencies['can_delete'] = false;
+                $dependencies['blocking'][] = 'capture_sync_unresolved';
             }
         }
 
@@ -661,6 +684,11 @@ class DeletionService
             return [];
         }
 
+        // FM-11: cancel unbooked evidence, block unresolved accounting, and
+        // drop the ticket billing default before the ticket row disappears.
+        // ProjectCheck rows are never touched here.
+        $this->timeCaptures?->prepareTicketDeletion($ticketId);
+
         $commentCount = $this->commentMapper->deleteByTicketId($ticketId);
         if ($commentCount > 0) {
             $deletedCounts['comments'] = $commentCount;
@@ -689,6 +717,8 @@ class DeletionService
         }
 
         $this->ticketResources?->detachForTicket($ticketId);
+
+        $this->timeCaptures?->deleteRowsForTicket($ticketId);
 
         $this->ticketMapper->delete($ticket);
 

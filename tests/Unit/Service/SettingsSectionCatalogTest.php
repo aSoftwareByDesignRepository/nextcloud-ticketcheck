@@ -62,7 +62,7 @@ final class SettingsSectionCatalogTest extends TestCase
 		}
 		// Routable = SECTIONS minus HIDDEN, order preserved.
 		self::assertSame(
-			['access', 'categories', 'resources', 'comments', 'email', 'inbound-mail', 'knowledge-base', 'kb-categories', 'escalation', 'sla', 'about', 'agent', 'transfer'],
+			['access', 'categories', 'statuses', 'resources', 'time-capture', 'comments', 'email', 'inbound-mail', 'knowledge-base', 'kb-categories', 'escalation', 'sla', 'about', 'agent', 'transfer'],
 			SettingsSectionCatalog::routableSections(),
 		);
 	}
@@ -163,7 +163,9 @@ final class SettingsSectionCatalogTest extends TestCase
 		$expected = [
 			'access' => 'T:Access control',
 			'categories' => 'T:Ticket categories',
+			'statuses' => 'T:Ticket statuses',
 			'resources' => 'T:Ticket resources',
+			'time-capture' => 'T:timecapture_title',
 			'comments' => 'T:Comment management',
 			'email' => 'T:Email notifications',
 			'inbound-mail' => 'T:Inbound email (IMAP)',
@@ -189,7 +191,9 @@ final class SettingsSectionCatalogTest extends TestCase
 		$expected = [
 			'access' => 'T:Access',
 			'categories' => 'T:Categories',
+			'statuses' => 'T:Statuses',
 			'resources' => 'T:Resources',
+			'time-capture' => 'T:timecapture_title',
 			'comments' => 'T:Comments',
 			'email' => 'T:Email',
 			'inbound-mail' => 'T:Inbound mail',
@@ -229,6 +233,7 @@ final class SettingsSectionCatalogTest extends TestCase
 		$fingerprints = [
 			'access' => 'settings_app_access_lead',
 			'categories' => 'settings_categories_lead',
+			'statuses' => 'settings_statuses_lead',
 			'resources' => 'settings_resources_lead',
 			'email' => 'settings_email_lead',
 			'knowledge-base' => 'settings_kb_lead',

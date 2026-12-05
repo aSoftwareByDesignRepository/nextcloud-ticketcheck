@@ -99,6 +99,7 @@ class CustomerPortalController extends Controller
     private ?\OCA\Ticketcheck\Service\PortalSessionService $portalSessions = null;
     private ?\OCA\Ticketcheck\Db\GuestIdentityMapper $guestIdentities = null;
     private ?\OCA\Ticketcheck\Service\TicketNotificationDispatcher $notificationDispatcher = null;
+    private ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null;
 
     /** Maximum tickets loaded for guest list pages (email-scoped). */
     private const PORTAL_TICKET_LIST_LIMIT = 500;
@@ -138,8 +139,10 @@ class CustomerPortalController extends Controller
         ?\OCA\Ticketcheck\Service\PortalSessionService $portalSessions = null,
         ?\OCA\Ticketcheck\Db\GuestIdentityMapper $guestIdentities = null,
         ?\OCA\Ticketcheck\Service\TicketNotificationDispatcher $notificationDispatcher = null,
+        ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
     ) {
         $this->notificationDispatcher = $notificationDispatcher;
+        $this->filesAttachments = $filesAttachments;
         $this->portalSessions = $portalSessions;
         $this->guestIdentities = $guestIdentities;
         parent::__construct($appName, $request);
@@ -495,6 +498,7 @@ class CustomerPortalController extends Controller
                 'hasAccessibleProjects' => $hasAccessibleProjects,
                 'hasActiveProjects' => $hasActiveProjects,
                 'canCreateTicket' => $canCreateTicket,
+                'canAttachFromFiles' => $canCreateTicket && $this->permissionService->canUsePortalFilesPicker(),
             ],
             $l->t('create_new_ticket'),
             $l->t('portal_create_lead'),
@@ -529,6 +533,32 @@ class CustomerPortalController extends Controller
                 return new JSONResponse([
                     'error' => $l->t('guest_no_active_projects_message'),
                 ], 403);
+            }
+
+            try {
+                $attachmentFileIds = $this->filesAttachments !== null
+                    ? $this->filesAttachments->parseFileIdsJson($this->request->getParam('attachment_file_ids'))
+                    : [];
+            } catch (\InvalidArgumentException $e) {
+                return new JSONResponse([
+                    'error' => $l->t('invalid_parameters'),
+                    'error_code' => $e->getMessage() === 'upload_limit_exceeded' ? 'upload_limit_exceeded' : 'invalid_attachment_file_ids',
+                    'fields' => ['attachment_file_ids' => $l->t('invalid_parameters')],
+                ], 422);
+            }
+            if ($attachmentFileIds !== []) {
+                if (!$this->permissionService->canUsePortalFilesPicker()) {
+                    return new JSONResponse([
+                        'error' => $l->t('files_attach_requires_account'),
+                        'error_code' => 'files_attach_requires_account',
+                    ], 403);
+                }
+                if ($this->filesAttachments === null) {
+                    return new JSONResponse([
+                        'error' => $l->t('an_error_occurred'),
+                        'error_code' => 'files_attach_unavailable',
+                    ], 503);
+                }
             }
 
             $title = $this->request->getParam('title');
@@ -637,7 +667,31 @@ class CustomerPortalController extends Controller
             if ($attachmentValidationError !== null) {
                 return $attachmentValidationError;
             }
-            $pendingAttachmentCount = $this->countPendingAttachmentUploads();
+            $uploadStats = $this->pendingAttachmentUploadStats();
+            $pendingAttachmentCount = (int)$uploadStats['count'];
+            $stagedFiles = [];
+            if ($attachmentFileIds !== []) {
+                try {
+                    $stagedFiles = $this->filesAttachments->copyBatchToTemp(
+                        $userId,
+                        $attachmentFileIds,
+                        $pendingAttachmentCount,
+                        (int)$uploadStats['totalSize']
+                    );
+                } catch (\InvalidArgumentException $e) {
+                    $code = match ($e->getMessage()) {
+                        'files_attach_invalid_file_id' => 'invalid_file_id',
+                        'files_attach_not_found' => 'file_not_found',
+                        'file_too_large' => 'attachment_too_large',
+                        'upload_limit_exceeded' => 'upload_limit_exceeded',
+                        default => 'invalid_attachment',
+                    };
+                    return new JSONResponse([
+                        'error' => $l->t('invalid_parameters'),
+                        'error_code' => $code,
+                    ], $code === 'file_not_found' ? 404 : 422);
+                }
+            }
 
             // Rate check + create (+ bundled uploads) under one exclusive gate so
             // parallel POSTs cannot exceed the daily ceiling via attachment fan-out.
@@ -646,10 +700,11 @@ class CustomerPortalController extends Controller
             $projectDenied = false;
             $projectInactive = false;
             try {
-                $ticket = $this->ticketService->withGuestActivityGate($userId, function () use ($userId, &$rateLimited, &$projectDenied, &$projectInactive, $ticketData, $pendingAttachmentCount, &$uploadedFiles) {
+                try {
+                    $ticket = $this->ticketService->withGuestActivityGate($userId, function () use ($userId, &$rateLimited, &$projectDenied, &$projectInactive, $ticketData, $pendingAttachmentCount, $stagedFiles, $attachmentFileIds, &$uploadedFiles) {
                     $since = new \DateTime('-24 hours');
                     $recentCount = $this->ticketService->countRecentPortalActionsByUser($userId, $since);
-                    $slotsNeeded = 1 + $pendingAttachmentCount;
+                    $slotsNeeded = 1 + $pendingAttachmentCount + count($attachmentFileIds);
                     if (!$this->permissionService->checkRateLimit($recentCount + $slotsNeeded - 1)) {
                         $rateLimited = true;
                         return null;
@@ -696,15 +751,35 @@ class CustomerPortalController extends Controller
                     // batch compensation-deletes the ticket and a
                     // confirmation for a deleted row must never escape.
                     $created = $this->ticketService->createTicket($ticketData, false);
-                    if ($pendingAttachmentCount > 0) {
+                    if ($pendingAttachmentCount > 0 || $stagedFiles !== []) {
                         try {
-                            $uploadedFiles = $this->handleMultipleFileUploads(
-                                (int) $created->getId(),
-                                $pendingAttachmentCount
-                            );
+                            if ($pendingAttachmentCount > 0) {
+                                $uploadedFiles = $this->handleMultipleFileUploads(
+                                    (int) $created->getId(),
+                                    $pendingAttachmentCount
+                                );
+                            }
+                            if ($stagedFiles !== []) {
+                                $filesAttachments = $this->filesAttachments->attachBatchToTicket(
+                                    (int)$created->getId(),
+                                    $stagedFiles,
+                                    null,
+                                    $this->buildPortalTicketAuthzAssert(),
+                                    false,
+                                    true
+                                );
+                                foreach ($filesAttachments as $filesAttachment) {
+                                    $uploadedFiles[] = [
+                                        'id' => (int)$filesAttachment->getId(),
+                                        'fileName' => (string)$filesAttachment->getFileName(),
+                                        'fileSize' => (int)$filesAttachment->getFileSize(),
+                                    ];
+                                }
+                            }
                         } catch (\Throwable $e) {
                             // Compensate: never leave an orphan ticket after a failed attach batch
                             // (covers InvalidArgument, ticket_not_found, and Error).
+                            $this->compensateUploadedAttachments((int)$created->getId(), $uploadedFiles);
                             try {
                                 $this->ticketService->deleteTicket((int) $created->getId());
                             } catch (\Throwable $cleanup) {
@@ -716,14 +791,24 @@ class CustomerPortalController extends Controller
                             throw $e;
                         }
                     }
-                    return $created;
-                });
+                        return $created;
+                    });
+                } finally {
+                    $this->cleanupFilesAttachmentStaging($stagedFiles);
+                }
             } catch (\InvalidArgumentException $e) {
                 if ($e->getMessage() === 'file_upload_failed_try_again') {
                     return new JSONResponse([
                         'error' => $l->t('file_upload_failed_try_again'),
                         'message' => $l->t('file_upload_failed_try_again'),
                     ], 400);
+                }
+                // Workflow-lock contention is the only InvalidArgumentException
+                // that may become 429. Validation/authorization failures raised
+                // by the create or attachment action must not be misreported as
+                // rate limiting.
+                if (!str_contains($e->getMessage(), 'already in progress')) {
+                    throw $e;
                 }
                 return new JSONResponse([
                     'error' => $l->t('too_many_requests'),
@@ -897,6 +982,38 @@ class CustomerPortalController extends Controller
         }
 
         return max(0, (int) ($validation['fileCount'] ?? 0));
+    }
+
+
+    /**
+     * Count + byte total for the already validated device-upload batch.
+     *
+     * @return array{count:int,totalSize:int}
+     */
+    private function pendingAttachmentUploadStats(): array
+    {
+        if (!isset($_FILES['attachments']) || !is_array($_FILES['attachments']['name'] ?? null)) {
+            return ['count' => 0, 'totalSize' => 0];
+        }
+        $validation = $this->attachmentUploadService->validateUploadedFilesBatch($_FILES['attachments']);
+        if (($validation['success'] ?? false) !== true) {
+            return ['count' => 0, 'totalSize' => 0];
+        }
+        return [
+            'count' => max(0, (int)($validation['fileCount'] ?? 0)),
+            'totalSize' => max(0, (int)($validation['totalSize'] ?? 0)),
+        ];
+    }
+
+    /** @param list<array{tmpPath:string}> $staged */
+    private function cleanupFilesAttachmentStaging(array $staged): void
+    {
+        foreach ($staged as $item) {
+            $tmp = (string)($item['tmpPath'] ?? '');
+            if ($tmp !== '' && is_file($tmp)) {
+                @unlink($tmp);
+            }
+        }
     }
 
     /**
@@ -1108,6 +1225,7 @@ class CustomerPortalController extends Controller
                     'links' => $links,
                     'showSurveyForm' => $showSurveyForm,
                     'showReplyForm' => $showReplyForm,
+                    'canAttachFromFiles' => $showReplyForm && $this->permissionService->canUsePortalFilesPicker(),
                     'comments' => $comments,
                     'commentsWithAttachments' => $commentsWithAttachments,
                     'attachments' => $attachments,
@@ -1323,7 +1441,39 @@ class CustomerPortalController extends Controller
             $ticket = $active;
             $activeId = (int) $ticket->getId();
 
-            if (!$ticket->isOpen()) {
+            $attachmentFileIds = [];
+            try {
+                $attachmentFileIds = $this->filesAttachments !== null
+                    ? $this->filesAttachments->parseFileIdsJson($this->request->getParam('attachment_file_ids'))
+                    : [];
+            } catch (\InvalidArgumentException $e) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('invalid_parameters'),
+                    'error_code' => $e->getMessage() === 'upload_limit_exceeded' ? 'upload_limit_exceeded' : 'invalid_attachment_file_ids',
+                    'fields' => ['attachment_file_ids' => $l->t('invalid_parameters')],
+                ], 422);
+            }
+            if ($attachmentFileIds !== []) {
+                // Never silently ignore the field and never perform a Files lookup
+                // for passwordless identities, contained guests, or non-requesters.
+                if (!$this->permissionService->canUsePortalFilesPicker()) {
+                    return new JSONResponse([
+                        'success' => false,
+                        'error' => $l->t('files_attach_requires_account'),
+                        'error_code' => 'files_attach_requires_account',
+                    ], 403);
+                }
+                if ($this->filesAttachments === null) {
+                    return new JSONResponse([
+                        'success' => false,
+                        'error' => $l->t('an_error_occurred'),
+                        'error_code' => 'files_attach_unavailable',
+                    ], 503);
+                }
+            }
+
+            if (!$this->ticketService->isTicketOpenForWorkflow($ticket)) {
                 return new JSONResponse([
                     'error' => $l->t('portal_ticket_closed_no_reply'),
                 ], 403);
@@ -1333,29 +1483,77 @@ class CustomerPortalController extends Controller
             if ($attachmentValidationError !== null) {
                 return $attachmentValidationError;
             }
-            $pendingAttachmentCount = $this->countPendingAttachmentUploads();
+            $uploadStats = $this->pendingAttachmentUploadStats();
+            $pendingAttachmentCount = (int)$uploadStats['count'];
+
+            $stagedFiles = [];
+            if ($attachmentFileIds !== []) {
+                $uid = (string)($this->userSession->getUser()?->getUID() ?? '');
+                try {
+                    $stagedFiles = $this->filesAttachments->copyBatchToTemp(
+                        $uid,
+                        $attachmentFileIds,
+                        $pendingAttachmentCount,
+                        (int)$uploadStats['totalSize']
+                    );
+                } catch (\InvalidArgumentException $e) {
+                    $code = match ($e->getMessage()) {
+                        'files_attach_invalid_file_id' => 'invalid_file_id',
+                        'files_attach_not_found' => 'file_not_found',
+                        'file_too_large' => 'attachment_too_large',
+                        'upload_limit_exceeded' => 'upload_limit_exceeded',
+                        default => 'invalid_attachment',
+                    };
+                    return new JSONResponse([
+                        'success' => false,
+                        'error' => $l->t('invalid_parameters'),
+                        'error_code' => $code,
+                    ], $code === 'file_not_found' ? 404 : 422);
+                }
+            }
 
             $uploadedFiles = [];
-            $commentOrLimit = $this->runGuestPortalActionWithRateLimit(
-                $l,
-                function () use ($activeId, $comment, $pendingAttachmentCount, &$uploadedFiles) {
-                    $commentObj = $this->ticketService->addComment(
-                        $activeId,
-                        trim($comment),
-                        false, // Not an internal note
-                        true,  // Guests cannot reply to closed tickets (re-check under lock)
-                        $this->buildPortalTicketAuthzAssert(),
-                        true   // Portal replies are customer-side comments (incl. requesters — MH-10)
-                    );
-                    if ($pendingAttachmentCount > 0) {
+            try {
+                $commentOrLimit = $this->runGuestPortalActionWithRateLimit(
+                    $l,
+                    function () use ($activeId, $comment, $pendingAttachmentCount, $stagedFiles, &$uploadedFiles) {
+                        $commentObj = $this->ticketService->addComment(
+                            $activeId,
+                            trim($comment),
+                            false, // Not an internal note
+                            true,  // Guests cannot reply to closed tickets (re-check under lock)
+                            $this->buildPortalTicketAuthzAssert(),
+                            true   // Portal replies are customer-side comments (incl. requesters — MH-10)
+                        );
                         try {
-                            $uploadedFiles = $this->handleMultipleReplyFileUploads(
-                                $activeId,
-                                (int) $commentObj->getId(),
-                                $pendingAttachmentCount
-                            );
+                            if ($pendingAttachmentCount > 0) {
+                                $uploadedFiles = $this->handleMultipleReplyFileUploads(
+                                    $activeId,
+                                    (int) $commentObj->getId(),
+                                    $pendingAttachmentCount
+                                );
+                            }
+                            if ($stagedFiles !== []) {
+                                $filesAttachments = $this->filesAttachments->attachBatchToTicket(
+                                    $activeId,
+                                    $stagedFiles,
+                                    (int)$commentObj->getId(),
+                                    $this->buildPortalTicketAuthzAssert(),
+                                    true,
+                                    true
+                                );
+                                foreach ($filesAttachments as $filesAttachment) {
+                                    $uploadedFiles[] = [
+                                        'id' => (int)$filesAttachment->getId(),
+                                        'fileName' => (string)$filesAttachment->getFileName(),
+                                        'fileSize' => (int)$filesAttachment->getFileSize(),
+                                    ];
+                                }
+                            }
                         } catch (\Throwable $e) {
-                            // Compensate: never leave an orphan reply after a failed attach batch.
+                            // Compensate every attachment row created by this request
+                            // before removing the orphan reply itself.
+                            $this->compensateUploadedAttachments($activeId, $uploadedFiles);
                             try {
                                 $this->ticketService->deleteComment(
                                     $activeId,
@@ -1370,11 +1568,13 @@ class CustomerPortalController extends Controller
                             }
                             throw $e;
                         }
-                    }
-                    return $commentObj;
-                },
-                $pendingAttachmentCount
-            );
+                        return $commentObj;
+                    },
+                    $pendingAttachmentCount + count($attachmentFileIds)
+                );
+            } finally {
+                $this->cleanupFilesAttachmentStaging($stagedFiles);
+            }
             if ($commentOrLimit instanceof JSONResponse) {
                 return $commentOrLimit;
             }
@@ -1547,7 +1747,7 @@ class CustomerPortalController extends Controller
             $ticket = $active;
             $activeId = (int) $ticket->getId();
 
-            if (!$ticket->isOpen()) {
+            if (!$this->ticketService->isTicketOpenForWorkflow($ticket)) {
                 return new JSONResponse([
                     'success' => false,
                     'message' => $l->t('portal_ticket_closed_no_reply'),
@@ -1656,6 +1856,167 @@ class CustomerPortalController extends Controller
             return new JSONResponse([
                 'success' => false,
                 'message' => $l->t('an_error_occurred')
+            ], 400);
+        }
+    }
+
+    /**
+     * Attach one actor-readable Nextcloud Files copy to a visible portal ticket.
+     * This mirrors the standalone device-upload surface only; reply/create
+     * comment binding is compensated inside those mutations, never here.
+     */
+    #[PublicPage]
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function attachFileFromFiles(int $id): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        try {
+            $ticket = $this->ticketMapper->find($id);
+            if (!$this->permissionService->canPortalViewTicket($ticket)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('ticket_not_found'),
+                    'error_code' => 'ticket_not_found',
+                ], 404);
+            }
+
+            try {
+                $active = $this->ticketService->getActiveTicket($id);
+            } catch (\Throwable) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('ticket_not_found'),
+                    'error_code' => 'ticket_not_found',
+                ], 404);
+            }
+            if (!$this->permissionService->canPortalViewTicket($active)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('ticket_not_found'),
+                    'error_code' => 'ticket_not_found',
+                ], 404);
+            }
+            $ticket = $active;
+            $activeId = (int)$ticket->getId();
+
+            // Eligibility is checked after ticket visibility but before any
+            // Files lookup, so file-id existence/readability cannot become an oracle.
+            if (!$this->permissionService->canUsePortalFilesPicker()) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('files_attach_requires_account'),
+                    'error_code' => 'files_attach_requires_account',
+                ], 403);
+            }
+            if ($this->filesAttachments === null) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('an_error_occurred'),
+                    'error_code' => 'files_attach_unavailable',
+                ], 503);
+            }
+            if (!$this->ticketService->isTicketOpenForWorkflow($ticket)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('portal_ticket_closed_no_reply'),
+                    'error_code' => 'portal_ticket_closed_no_reply',
+                ], 403);
+            }
+
+            if ($this->request->getParam('comment_id') !== null) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('invalid_parameters'),
+                    'error_code' => 'invalid_parameters',
+                ], 422);
+            }
+            $rawFileId = $this->request->getParam('fileId');
+            if (!((is_int($rawFileId) || (is_string($rawFileId) && ctype_digit($rawFileId))) && (int)$rawFileId > 0)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('invalid_parameters'),
+                    'error_code' => 'invalid_file_id',
+                ], 422);
+            }
+            $fileId = (int)$rawFileId;
+            $uid = (string)($this->userSession->getUser()?->getUID() ?? '');
+            if ($uid === '') {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('files_attach_requires_account'),
+                    'error_code' => 'files_attach_requires_account',
+                ], 403);
+            }
+
+            $attachmentOrLimit = $this->runGuestPortalActionWithRateLimit($l, function () use ($activeId, $uid, $fileId) {
+                return $this->filesAttachments->attachFileToTicket(
+                    $activeId,
+                    $uid,
+                    $fileId,
+                    null,
+                    $this->buildPortalTicketAuthzAssert(),
+                    true,
+                    true
+                );
+            });
+            if ($attachmentOrLimit instanceof JSONResponse) {
+                return $attachmentOrLimit;
+            }
+            $attachment = $attachmentOrLimit;
+
+            try {
+                $this->notificationDispatcher?->ticketUpdatedFromCurrentActor(
+                    $ticket,
+                    sprintf('Attachment added: %s', (string)$attachment->getFileName())
+                );
+            } catch (\Throwable $e) {
+                $this->logger->warning('Portal Files attachment mail dispatch failed', ['exception' => $e]);
+            }
+
+            return new JSONResponse([
+                'success' => true,
+                'message' => $l->t('file_uploaded'),
+                'attachment' => [
+                    'id' => (int)$attachment->getId(),
+                    'fileName' => (string)$attachment->getFileName(),
+                    'fileSize' => (int)$attachment->getFileSize(),
+                ],
+            ], 201);
+        } catch (\InvalidArgumentException $e) {
+            $code = match ($e->getMessage()) {
+                'files_attach_invalid_file_id' => 'invalid_file_id',
+                'files_attach_not_found' => 'file_not_found',
+                'file_too_large' => 'attachment_too_large',
+                'invalid_attachment' => 'invalid_attachment',
+                default => 'invalid_attachment',
+            };
+            $status = $code === 'file_not_found' ? 404 : 422;
+            return new JSONResponse([
+                'success' => false,
+                'error' => $l->t($code === 'file_not_found' ? 'file_not_found' : 'invalid_parameters'),
+                'error_code' => $code,
+            ], $status);
+        } catch (\Throwable $e) {
+            if ($this->isUniformTicketNotFound($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('ticket_not_found'),
+                    'error_code' => 'ticket_not_found',
+                ], 404);
+            }
+            if ($e->getMessage() === 'portal_ticket_closed_no_reply') {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('portal_ticket_closed_no_reply'),
+                    'error_code' => 'portal_ticket_closed_no_reply',
+                ], 403);
+            }
+            $this->logger->error('Portal Files attachment failed', ['exception' => $e]);
+            return new JSONResponse([
+                'success' => false,
+                'error' => $l->t('an_error_occurred'),
+                'error_code' => 'internal_error',
             ], 400);
         }
     }
@@ -2761,13 +3122,18 @@ class CustomerPortalController extends Controller
                 return $action();
             });
         } catch (\InvalidArgumentException $e) {
-            // Lock contention → rate-limit response. Upload failures must not look like 429.
+            // Upload batch failure keeps its legacy 400; workflow-lock contention
+            // is the only InvalidArgumentException that may become 429. Validation
+            // errors from the action itself must propagate unchanged.
             if ($e->getMessage() === 'file_upload_failed_try_again') {
                 return new JSONResponse([
                     'success' => false,
                     'error' => $l->t('file_upload_failed_try_again'),
                     'message' => $l->t('file_upload_failed_try_again'),
                 ], 400);
+            }
+            if (!str_contains($e->getMessage(), 'already in progress')) {
+                throw $e;
             }
             return new JSONResponse([
                 'success' => false,

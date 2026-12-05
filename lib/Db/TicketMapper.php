@@ -57,9 +57,11 @@ class TicketMapper extends QBMapper
      * Seconds from ticket creation to close, or null when not measurable.
      * Requires done status, a close timestamp, and a positive duration.
      */
-    public static function computeResolutionSeconds(Ticket $ticket): ?int
+    public static function computeResolutionSeconds(Ticket $ticket, ?\OCA\Ticketcheck\Service\TicketStatusService $statusService = null): ?int
     {
-        if (!self::isDoneStatus((string)$ticket->getStatus())) {
+        $status = (string)$ticket->getStatus();
+        $isClosed = $statusService !== null ? $statusService->isClosedKey($status) : self::isDoneStatus($status);
+        if (!$isClosed) {
             return null;
         }
 
@@ -104,8 +106,26 @@ class TicketMapper extends QBMapper
     public function __construct(
         IDBConnection $db,
         private ?TicketAssigneeMapper $assigneeMapper = null,
+        private ?\OCA\Ticketcheck\Service\TicketStatusService $statusService = null,
     ) {
         parent::__construct($db, 'helpdesk_tickets', Ticket::class);
+    }
+
+    private function isClosedStatusValue(string $status): bool
+    {
+        if ($this->statusService !== null) {
+            return $this->statusService->isClosedKey($status);
+        }
+        return self::isDoneStatus($status);
+    }
+
+    private function isOpenStatusValue(string $status): bool
+    {
+        if ($this->statusService !== null) {
+            return $this->statusService->isOpenKey($status);
+        }
+        $normalized = strtolower(trim($status));
+        return in_array($normalized, ['new','open','in_progress','waiting','waiting_customer','working','inprogress'], true);
     }
 
     /**
@@ -1562,9 +1582,9 @@ class TicketMapper extends QBMapper
             $status = $ticket->getStatus();
             $analytics['by_status'][$status] = ($analytics['by_status'][$status] ?? 0) + 1;
 
-            if (in_array($status, ['resolved', 'closed', 'done'])) {
+            if ($this->isClosedStatusValue($status)) {
                 $analytics['resolved_tickets']++;
-            } elseif (in_array($status, ['new', 'open', 'in_progress', 'waiting_customer', 'working', 'waiting'])) {
+            } else {
                 $analytics['open_tickets']++;
             }
 
@@ -1576,7 +1596,7 @@ class TicketMapper extends QBMapper
             $category = $ticket->getCategory();
             $analytics['by_category'][$category] = ($analytics['by_category'][$category] ?? 0) + 1;
 
-            $resolutionSeconds = self::computeResolutionSeconds($ticket);
+            $resolutionSeconds = self::computeResolutionSeconds($ticket, $this->statusService);
             if ($resolutionSeconds !== null) {
                 $resolutionTimes[] = $resolutionSeconds;
                 $createdAt = $ticket->getCreatedAt();
@@ -1679,9 +1699,9 @@ class TicketMapper extends QBMapper
             $status = $ticket->getStatus();
             $analytics['by_status'][$status] = ($analytics['by_status'][$status] ?? 0) + 1;
 
-            if (in_array($status, ['resolved', 'closed', 'done'])) {
+            if ($this->isClosedStatusValue($status)) {
                 $analytics['resolved_tickets']++;
-            } elseif (in_array($status, ['new', 'open', 'in_progress', 'waiting_customer', 'working', 'waiting'])) {
+            } else {
                 $analytics['open_tickets']++;
             }
 
@@ -1699,7 +1719,7 @@ class TicketMapper extends QBMapper
                 $analytics['by_assignee'][$assignedTo] = ($analytics['by_assignee'][$assignedTo] ?? 0) + 1;
             }
 
-            $resolutionSeconds = self::computeResolutionSeconds($ticket);
+            $resolutionSeconds = $this->computeResolutionSeconds($ticket);
             if ($resolutionSeconds !== null) {
                 $resolutionTimes[] = $resolutionSeconds;
                 $createdAt = $ticket->getCreatedAt();

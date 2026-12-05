@@ -20,11 +20,19 @@ class ValidationException extends Exception
 {
     private array $errors;
 
-    public function __construct(array $errors)
+    private string $errorCode;
+
+    public function __construct(array $errors, string $errorCode = 'validation_failed')
     {
         $this->errors = $errors;
-        $message = 'Validation failed: ' . implode(', ', $errors);
+        $this->errorCode = $errorCode;
+        $message = 'Validation failed: ' . implode(', ', array_map('strval', $errors));
         parent::__construct($message, 400);
+    }
+
+    public function getErrorCode(): string
+    {
+        return $this->errorCode;
     }
 
     public function getErrors(): array

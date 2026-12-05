@@ -22,6 +22,7 @@ class CrmHelpdeskReadFacade
 		private readonly HelpdeskCustomerMapper $customerMapper,
 		private readonly TicketMapper $ticketMapper,
 		private readonly IURLGenerator $urlGenerator,
+		private readonly ?\OCA\Ticketcheck\Service\TicketStatusService $ticketStatuses = null,
 	) {
 	}
 
@@ -64,13 +65,15 @@ class CrmHelpdeskReadFacade
 	 */
 	public function countTickets(int $customerId): array
 	{
+		$openKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->openKeys() : ['new', 'in_progress', 'waiting'];
+		$waitingKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->keysForStateClass('waiting') : [Ticket::STATUS_WAITING];
 		$open = $this->ticketMapper->search('', [
 			'customer_id' => $customerId,
-			'status_in' => ['new', 'in_progress', 'waiting'],
+			'status_in' => $openKeys,
 		]);
 		$waiting = $this->ticketMapper->search('', [
 			'customer_id' => $customerId,
-			'status' => Ticket::STATUS_WAITING,
+			'status_in' => $waitingKeys,
 		]);
 
 		return [
@@ -99,8 +102,9 @@ class CrmHelpdeskReadFacade
 	 */
 	public function listWaitingTickets(int $limit = 50): array
 	{
+		$waitingKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->keysForStateClass('waiting') : [Ticket::STATUS_WAITING];
 		$tickets = $this->ticketMapper->search('', [
-			'status' => Ticket::STATUS_WAITING,
+			'status_in' => $waitingKeys,
 		]);
 		$out = [];
 		foreach (array_slice($tickets, 0, max(1, min(200, $limit))) as $ticket) {
@@ -126,10 +130,13 @@ class CrmHelpdeskReadFacade
 	{
 		$out = [];
 		foreach ($tickets as $ticket) {
+			$status = (string)$ticket->getStatus();
 			$out[] = [
 				'id' => (int)$ticket->getId(),
 				'subject' => (string)$ticket->getTitle(),
-				'status' => (string)$ticket->getStatus(),
+				'status' => $status,
+				'statusLabel' => $this->ticketStatuses !== null ? $this->ticketStatuses->labelFor($status) : $status,
+				'stateClass' => $this->ticketStatuses !== null ? $this->ticketStatuses->stateClassFor($status) : null,
 				'deepLink' => $this->urlGenerator->linkToRouteAbsolute(
 					'ticketcheck.ticket.show',
 					['id' => (int)$ticket->getId()],

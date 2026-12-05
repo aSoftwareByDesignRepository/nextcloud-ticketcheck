@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Service;
 
-use OCP\L10N\IFactory as IL10NFactory;
 use OCP\IL10N;
+use OCP\L10N\IFactory as IL10NFactory;
 
+/**
+ * Legacy status label/color helper. Delegates to TicketStatusService when available.
+ */
 class StatusService
 {
     private IL10N $l10n;
 
-    public function __construct(IL10NFactory $l10nFactory)
-    {
+    public function __construct(
+        IL10NFactory $l10nFactory,
+        private readonly ?TicketStatusService $ticketStatuses = null,
+    ) {
         $this->l10n = $l10nFactory->get('ticketcheck');
     }
 
@@ -21,50 +26,71 @@ class StatusService
         if ($status === null) {
             return null;
         }
-        $status = strtolower(trim($status));
-        // Map legacy → new
-        switch ($status) {
-            case 'new':
-            case 'open':
-                return 'new';
-            case 'in_progress':
-            case 'working':
-            case 'inprogress':
-                return 'in_progress';
-            case 'waiting_customer':
-                return 'waiting';
-            case 'resolved':
-            case 'closed':
-                return 'done';
-            case 'waiting':
-            case 'done':
-                return $status;
-            default:
-                return $status; // leave unknowns untouched for validation elsewhere
+        if ($this->ticketStatuses !== null) {
+            $normalized = $this->ticketStatuses->normalizeKey($status);
+            // preserve unknown untouched for validation elsewhere? spec says normalize legacy aliases.
+            return $normalized;
         }
+        $status = strtolower(trim($status));
+        return match ($status) {
+            'new', 'open' => 'new',
+            'in_progress', 'working', 'inprogress' => 'in_progress',
+            'waiting_customer', 'waiting' => 'waiting',
+            'resolved', 'closed', 'done' => 'done',
+            default => $status,
+        };
     }
 
     public function label(string $status): string
     {
-        $status = $this->normalize($status) ?? '';
+        $normalized = $this->normalize($status) ?? '';
+        if ($this->ticketStatuses !== null) {
+            return $this->ticketStatuses->labelFor($normalized);
+        }
         $map = [
             'new' => $this->l10n->t('new'),
             'in_progress' => $this->l10n->t('in_progress'),
             'waiting' => $this->l10n->t('waiting'),
             'done' => $this->l10n->t('status_done'),
         ];
-        return $map[$status] ?? ucfirst(str_replace('_', ' ', $status));
+        return $map[$normalized] ?? ucfirst(str_replace('_', ' ', $normalized));
     }
 
     public function color(string $status): string
     {
-        $status = $this->normalize($status) ?? '';
+        $normalized = $this->normalize($status) ?? '';
+        if ($this->ticketStatuses !== null) {
+            $class = $this->ticketStatuses->stateClassFor($normalized);
+            return match ($class) {
+                'closed' => 'success',
+                'waiting' => 'warning',
+                default => in_array($normalized, ['new'], true) ? 'info' : 'primary',
+            };
+        }
         $colors = [
             'new' => 'info',
             'in_progress' => 'primary',
             'waiting' => 'secondary',
             'done' => 'success',
         ];
-        return $colors[$status] ?? 'secondary';
+        return $colors[$normalized] ?? 'secondary';
+    }
+
+    public function isOpen(string $status): bool
+    {
+        $normalized = $this->normalize($status) ?? '';
+        if ($this->ticketStatuses !== null) {
+            return $this->ticketStatuses->isOpenKey($normalized);
+        }
+        return $normalized !== 'done';
+    }
+
+    public function isWaiting(string $status): bool
+    {
+        $normalized = $this->normalize($status) ?? '';
+        if ($this->ticketStatuses !== null) {
+            return $this->ticketStatuses->isWaitingKey($normalized);
+        }
+        return $normalized === 'waiting';
     }
 }

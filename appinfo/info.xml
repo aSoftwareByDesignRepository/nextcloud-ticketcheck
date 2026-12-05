@@ -444,7 +444,7 @@ Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) TicketCheck'
 - PHP 8.2–8.5
 - MySQL/MariaDB veya PostgreSQL]]></description>
 
-	<version>2.7.0</version>
+	<version>2.7.1</version>
 	<licence>agpl</licence>
 	<author>Lara Raffel</author>
 	<author>Alexander Mäule</author>
@@ -477,6 +477,8 @@ Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) TicketCheck'
 		<job>OCA\Ticketcheck\BackgroundJob\WeeklyDigestJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\EscalationJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\IdempotencyPurgeJob</job>
+		<job>OCA\Ticketcheck\BackgroundJob\TimeCaptureSyncRetryJob</job>
+		<job>OCA\Ticketcheck\BackgroundJob\TimeCaptureReconcileJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\InboundMailSyncJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\InboundMailRetentionJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\PortalMailOutboxJob</job>

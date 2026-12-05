@@ -61,6 +61,7 @@ final class EnsureTicketcheckSchema implements IRepairStep
 		}
 		$output->info('Ticketcheck: schema repair completed; all tables are now present.');
 		$this->ensureBuiltinTicketCategories($output);
+		$this->ensureBuiltinTicketStatuses($output);
 	}
 
 	/**
@@ -106,6 +107,56 @@ final class EnsureTicketcheckSchema implements IRepairStep
 		}
 		if ($missingKeys > 0) {
 			$output->info(sprintf('Ticketcheck: seeded %d missing builtin ticket categor(ies).', $missingKeys));
+		}
+	}
+
+	/**
+	 * Backstop for a partial seed: ticket status table can exist while
+	 * builtin rows were skipped. Builtin keys are the API contract.
+	 */
+	private function ensureBuiltinTicketStatuses(IOutput $output): void
+	{
+		$missingBefore = $this->missingTables();
+		if ($missingBefore !== [] || !in_array('helpdesk_ticket_statuses', SchemaTableCatalog::EXPECTED_TABLES, true)) {
+			return;
+		}
+		$builtins = [
+			['status_key' => 'new', 'position' => 0, 'state_class' => 'open'],
+			['status_key' => 'in_progress', 'position' => 1, 'state_class' => 'open'],
+			['status_key' => 'waiting', 'position' => 2, 'state_class' => 'waiting'],
+			['status_key' => 'done', 'position' => 3, 'state_class' => 'closed'],
+		];
+		$missingKeys = 0;
+		foreach ($builtins as $builtin) {
+			$check = $this->connection->getQueryBuilder();
+			$check->select($check->func()->count('id'))
+				->from('helpdesk_ticket_statuses')
+				->where($check->expr()->eq('status_key', $check->createNamedParameter($builtin['status_key'])));
+			if ((int)$check->executeQuery()->fetchOne() > 0) {
+				continue;
+			}
+			try {
+				$now = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+				$qb = $this->connection->getQueryBuilder();
+				$qb->insert('helpdesk_ticket_statuses')
+					->values([
+						'status_key' => $qb->createNamedParameter($builtin['status_key']),
+						'labels' => $qb->createNamedParameter(null),
+						'position' => $qb->createNamedParameter($builtin['position'], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT),
+						'state_class' => $qb->createNamedParameter($builtin['state_class']),
+						'builtin' => $qb->createNamedParameter(true, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_BOOL),
+						'is_enabled' => $qb->createNamedParameter(true, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_BOOL),
+						'created_at' => $qb->createNamedParameter($now),
+						'updated_at' => $qb->createNamedParameter($now),
+					])
+					->executeStatement();
+				$missingKeys++;
+			} catch (\Throwable $e) {
+				$output->info('Ticketcheck: builtin status "' . $builtin['status_key'] . '" seed skipped: ' . $e->getMessage());
+			}
+		}
+		if ($missingKeys > 0) {
+			$output->info(sprintf('Ticketcheck: seeded %d missing builtin ticket status(es).', $missingKeys));
 		}
 	}
 

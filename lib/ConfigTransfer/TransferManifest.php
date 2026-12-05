@@ -172,6 +172,8 @@ final class TransferManifest extends AbstractTransferManifest
 			// ══ catalogue — admin-managed structure ══
 			'helpdesk_ticket_categories' => ['class' => 'catalog', 'strategy' => 'upsert-natural-key',
 				'natural_key' => ['cat_key']],
+			'helpdesk_ticket_statuses' => ['class' => 'catalog', 'strategy' => 'upsert-natural-key',
+				'natural_key' => ['status_key']],
 			'helpdesk_ticket_resources' => ['class' => 'catalog', 'strategy' => 'upsert-natural-key',
 				'natural_key' => ['res_key']],
 			'helpdesk_kb_categories' => ['class' => 'catalog', 'strategy' => 'upsert-natural-key',

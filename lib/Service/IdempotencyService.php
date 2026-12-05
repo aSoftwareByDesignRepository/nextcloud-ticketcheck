@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Service;
 
+use OCA\Ticketcheck\Exception\CaptureIdempotencyMismatchException;
 use OCA\Ticketcheck\Exception\CompanionConflictException;
 use OCA\Ticketcheck\Exception\CompanionValidationException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -56,7 +57,7 @@ class IdempotencyService
 	 * @param callable():array<string,mixed> $operation
 	 * @return array<string,mixed>
 	 */
-	public function run(string $userId, string $scope, ?string $rawKey, callable $operation): array
+	public function run(string $userId, string $scope, ?string $rawKey, callable $operation, ?string $payloadHash = null): array
 	{
 		$key = $this->normalizeKey($rawKey);
 		if ($key === null) {
@@ -69,7 +70,7 @@ class IdempotencyService
 		$hash = hash('sha256', $key);
 		$cached = $this->lookup($userId, $scope, $hash);
 		if ($cached !== null) {
-			return $cached;
+			return $this->validatedCachedResponse($cached, $payloadHash);
 		}
 
 		$lockName = 'ticketcheck/idem/' . substr($hash, 0, 40);
@@ -82,14 +83,14 @@ class IdempotencyService
 		try {
 			$cached = $this->lookup($userId, $scope, $hash);
 			if ($cached !== null) {
-				return $cached;
+				return $this->validatedCachedResponse($cached, $payloadHash);
 			}
 			$result = $operation();
-			$this->store($userId, $scope, $hash, $result);
+			$this->store($userId, $scope, $hash, $result, $payloadHash);
 			// Prefer the stored row after a unique-constraint race so all
 			// winners/losers converge on one canonical response body.
 			$cached = $this->lookup($userId, $scope, $hash);
-			return $cached ?? $result;
+			return $cached !== null ? $this->validatedCachedResponse($cached, $payloadHash) : $result;
 		} finally {
 			$this->locking->releaseLock($lockName, ILockingProvider::LOCK_EXCLUSIVE);
 		}
@@ -120,11 +121,14 @@ class IdempotencyService
 	}
 
 	/** @param array<string,mixed> $response */
-	private function store(string $userId, string $scope, string $hash, array $response): void
+	private function store(string $userId, string $scope, string $hash, array $response, ?string $payloadHash = null): void
 	{
 		$nowTs = $this->timeFactory->getTime();
 		$now = gmdate('Y-m-d H:i:s', $nowTs);
 		$exp = gmdate('Y-m-d H:i:s', $nowTs + self::TTL_SECONDS);
+		if ($payloadHash !== null) {
+			$response['_tc_payload_hash'] = $payloadHash;
+		}
 		$json = json_encode($response, JSON_THROW_ON_ERROR);
 		try {
 			$ins = $this->db->getQueryBuilder();
@@ -161,4 +165,17 @@ class IdempotencyService
 			->where($qb->expr()->lt('expires_at', $qb->createNamedParameter($now)));
 		return (int)$qb->executeStatement();
 	}
+	/** @param array<string,mixed> $cached @return array<string,mixed> */
+	private function validatedCachedResponse(array $cached, ?string $payloadHash): array
+	{
+		if ($payloadHash !== null) {
+			$stored = (string)($cached['_tc_payload_hash'] ?? '');
+			if ($stored === '' || !hash_equals($stored, $payloadHash)) {
+				throw new CaptureIdempotencyMismatchException();
+			}
+		}
+		unset($cached['_tc_payload_hash']);
+		return $cached;
+	}
+
 }

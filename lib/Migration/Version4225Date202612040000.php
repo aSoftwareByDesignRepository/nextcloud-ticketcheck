@@ -40,11 +40,10 @@ final class Version4225Date202612040000 extends SimpleMigrationStep
 			$table->addColumn('uuid', Types::STRING, [
 				'notnull' => true,
 				'length' => 36,
-				'unique' => true,
 			]);
 			$table->addColumn('create_payload_hash', Types::STRING, [
 				'length' => 64,
-				'nullable' => true,
+				'notnull' => false,
 			]);
 			$table->addColumn('ticket_id', Types::BIGINT, [
 				'notnull' => true,
@@ -71,25 +70,24 @@ final class Version4225Date202612040000 extends SimpleMigrationStep
 				'unsigned' => true,
 			]);
 			$table->addColumn('stopped_at', Types::DATETIME, [
-				'nullable' => true,
+				'notnull' => false,
 			]);
-			$table->addColumn('work_date', Types::STRING, [
-				'length' => 10,
-				'nullable' => true,
+			$table->addColumn('work_date', Types::DATE, [
+				'notnull' => false,
 			]);
 			$table->addColumn('duration_minutes', Types::INTEGER, [
-				'nullable' => true,
+				'notnull' => false,
 				'unsigned' => true,
 			]);
 			$table->addColumn('description', Types::TEXT, [
-				'nullable' => true,
+				'notnull' => false,
 			]);
 			$table->addColumn('pc_project_id', Types::BIGINT, [
-				'nullable' => true,
+				'notnull' => false,
 				'unsigned' => true,
 			]);
 			$table->addColumn('pc_time_entry_id', Types::BIGINT, [
-				'nullable' => true,
+				'notnull' => false,
 				'unsigned' => true,
 			]);
 			$table->addColumn('sync_state', Types::STRING, [
@@ -99,7 +97,7 @@ final class Version4225Date202612040000 extends SimpleMigrationStep
 			]);
 			$table->addColumn('sync_error', Types::STRING, [
 				'length' => 64,
-				'nullable' => true,
+				'notnull' => false,
 			]);
 			$table->addColumn('sync_attempts', Types::INTEGER, [
 				'notnull' => true,
@@ -107,7 +105,7 @@ final class Version4225Date202612040000 extends SimpleMigrationStep
 				'unsigned' => true,
 			]);
 			$table->addColumn('sync_next_at', Types::DATETIME, [
-				'nullable' => true,
+				'notnull' => false,
 			]);
 			$table->addColumn('created_at', Types::DATETIME, [
 				'notnull' => true,
@@ -139,7 +137,7 @@ final class Version4225Date202612040000 extends SimpleMigrationStep
 				'notnull' => true,
 			]);
 			$table->addColumn('ended_at', Types::DATETIME, [
-				'nullable' => true,
+				'notnull' => false,
 			]);
 			$table->setPrimaryKey(['id'], 'tc_tcseg_pk');
 			$table->addIndex(['capture_id'], 'tc_tcseg_capture_idx');

@@ -10,6 +10,7 @@ use OCP\App\IAppManager;
 use OCP\IConfig;
 use OCP\IGroupManager;
 use OCP\IUserManager;
+use OCA\Ticketcheck\Service\ProjectCheckIntegrationService;
 
 /**
  * Role + license reporting for companion bootstrap / middleware.
@@ -33,6 +34,7 @@ class CompanionGateService
 		// `push` is appended dynamically when CompanionPushService::isFeatureEnabled()
 		// (ops flag + Expo access token) — never advertise delivery that cannot run.
 		'attachments',
+		'filesAttach',
 		'filters',
 		'sla',
 		'watchers',
@@ -54,6 +56,7 @@ class CompanionGateService
 		private readonly IConfig $config,
 		private readonly ?IAppManager $appManager = null,
 		private readonly ?CompanionPushService $push = null,
+		private readonly ?ProjectCheckIntegrationService $timeCaptureIntegration = null,
 	) {
 	}
 
@@ -148,6 +151,9 @@ class CompanionGateService
 			$features[] = 'quickActions';
 		}
 
+		$timeCaptureCapabilities = $this->timeCaptureIntegration !== null
+			? $this->timeCaptureIntegration->capabilities($uid)
+			: [];
 		return [
 			'ok' => true,
 			'server' => [
@@ -189,6 +195,10 @@ class CompanionGateService
 				// templates means the routes exist AND the caller is staff.
 				'quickActions' => $pushEnabled,
 				'templates' => $staff,
+				'timeCapture' => $staff && ($timeCaptureCapabilities['timeCapture'] ?? false),
+				'timeCaptureProjectCheckSync' => $staff && ($timeCaptureCapabilities['timeCaptureProjectCheckSync'] ?? false),
+				'timeCaptureRequireProject' => $staff && ($timeCaptureCapabilities['timeCaptureRequireProject'] ?? false),
+				'timeCaptureMinimumServerVersion' => $timeCaptureCapabilities['minimumServerVersion'] ?? '2.7.0',
 			],
 		];
 	}

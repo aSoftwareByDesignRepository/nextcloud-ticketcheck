@@ -13,6 +13,7 @@ namespace OCA\Ticketcheck\Controller;
 
 use OCA\Ticketcheck\Db\EscalationRule;
 use OCA\Ticketcheck\Db\EscalationRuleMapper;
+use OCA\Ticketcheck\Db\TcTimeCaptureMapper;
 use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
 use OCA\Ticketcheck\Service\LicenseService;
@@ -93,10 +94,12 @@ class SettingsController extends Controller
     private ?InboundMailOAuthService $inboundMailOAuth;
     private ?ProjectService $projectService;
     private ?\OCA\Ticketcheck\Service\TicketCategoryService $ticketCategories;
+    private ?\OCA\Ticketcheck\Service\TicketStatusService $ticketStatuses;
     private ?\OCA\Ticketcheck\Service\TicketResourceService $ticketResources;
     private SlaPolicyService $slaPolicy;
     private ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts;
     private ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings;
+    private ?TcTimeCaptureMapper $timeCaptureMapper;
 
     public function __construct(
         string $appName,
@@ -124,10 +127,12 @@ class SettingsController extends Controller
         ?InboundMailOAuthService $inboundMailOAuth = null,
         ?ProjectService $projectService = null,
         ?\OCA\Ticketcheck\Service\TicketCategoryService $ticketCategories = null,
+        ?\OCA\Ticketcheck\Service\TicketStatusService $ticketStatuses = null,
         ?\OCA\Ticketcheck\Service\TicketResourceService $ticketResources = null,
         ?SlaPolicyService $slaPolicy = null,
         ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts = null,
         ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings = null,
+        ?TcTimeCaptureMapper $timeCaptureMapper = null,
     ) {
         parent::__construct($appName, $request);
         $this->permissionService = $permissionService;
@@ -153,10 +158,12 @@ class SettingsController extends Controller
         $this->inboundMailOAuth = $inboundMailOAuth;
         $this->projectService = $projectService;
         $this->ticketCategories = $ticketCategories;
+        $this->ticketStatuses = $ticketStatuses;
         $this->ticketResources = $ticketResources;
         $this->slaPolicy = $slaPolicy ?? new SlaPolicyService($config);
         $this->transferReceipts = $transferReceipts;
         $this->agentSettings = $agentSettings;
+        $this->timeCaptureMapper = $timeCaptureMapper;
     }
 
     protected function getFrontEndAssetService(): FrontEndAssetService
@@ -294,7 +301,9 @@ class SettingsController extends Controller
         return match ($section) {
             'access' => $this->accessSettingsExtras(),
             'categories' => $this->ticketCategorySettingsExtras(),
+            'statuses' => $this->ticketStatusSettingsExtras(),
             'resources' => $this->ticketResourceSettingsExtras(),
+            'time-capture' => ['timeCaptureSettings' => $this->timeCaptureSettingsPayload()],
             'comments' => [
                 'commentEditWindowMinutes' => $this->permissionService->commentEditWindowMinutes(),
             ],
@@ -507,6 +516,58 @@ class SettingsController extends Controller
      * poison the window used inside the lifecycle lock.
      */
     #[NoAdminRequired]
+    /** @return array<string,mixed> */
+    private function timeCaptureSettingsPayload(): array
+    {
+        $flag = fn(string $key, string $default): bool => $this->config->getAppValue('ticketcheck', $key, $default) === '1';
+        return [
+            'timeCaptureEnabled' => $flag('timecapture_enabled', '1'),
+            'projectCheckSyncEnabled' => $flag('timecapture_projectcheck_enabled', '0'),
+            'projectRequired' => $flag('timecapture_require_project', '0'),
+            'syncCounts' => $this->timeCaptureMapper?->countBySyncState() ?? ['none' => 0, 'pending' => 0, 'synced' => 0, 'failed' => 0, 'blocked' => 0],
+        ];
+    }
+
+    /** Persist TimeCapture feature and accounting-sync controls. */
+    #[NoAdminRequired]
+    public function updateTimeCapture(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        foreach (['timecapture_enabled', 'timecapture_projectcheck_enabled', 'timecapture_require_project'] as $key) {
+            $raw = $this->request->getParam($key, '0');
+            if (!in_array($raw, ['0', '1', 0, 1, 'false', 'true'], true)) {
+                return new JSONResponse([
+                    'error' => $l->t('timecapture_admin_invalid_flag'),
+                    'fields' => [$key => $l->t('timecapture_admin_invalid_flag')],
+                ], 400);
+            }
+        }
+        $enabled = in_array($this->request->getParam('timecapture_enabled', '0'), ['1', 1, 'true'], true) ? '1' : '0';
+        $sync = in_array($this->request->getParam('timecapture_projectcheck_enabled', '0'), ['1', 1, 'true'], true) ? '1' : '0';
+        $require = in_array($this->request->getParam('timecapture_require_project', '0'), ['1', 1, 'true'], true) ? '1' : '0';
+        if ($enabled === '0') {
+            $sync = '0';
+            $require = '0';
+        }
+        if ($sync === '0') {
+            $require = '0';
+        }
+        $this->config->setAppValue('ticketcheck', 'timecapture_enabled', $enabled);
+        $this->config->setAppValue('ticketcheck', 'timecapture_projectcheck_enabled', $sync);
+        $this->config->setAppValue('ticketcheck', 'timecapture_require_project', $require);
+        return new JSONResponse([
+            'success' => true,
+            'saved_values' => [
+                'timecapture_enabled' => $enabled,
+                'timecapture_projectcheck_enabled' => $sync,
+                'timecapture_require_project' => $require,
+            ],
+        ]);
+    }
+
     public function updateComments(): JSONResponse
     {
         $l = $this->l10nFactory->get('ticketcheck');
@@ -1064,6 +1125,21 @@ class SettingsController extends Controller
         ];
     }
 
+    private function ticketStatusSettingsExtras(): array
+    {
+        $statuses = [];
+        if ($this->ticketStatuses !== null) {
+            try {
+                $statuses = $this->ticketStatuses->listDtos($this->currentLocale());
+            } catch (\Throwable) {
+                $statuses = [];
+            }
+        }
+        return [
+            'ticketStatuses' => $statuses,
+        ];
+    }
+
     private function ticketCategoryActorUid(): string
     {
         return (string)($this->userSession->getUser()?->getUID() ?? '');
@@ -1305,6 +1381,222 @@ class SettingsController extends Controller
             $this->logger->error('Settings operation failed', ['exception' => $e]);
             return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
         }
+    }
+
+    #[NoAdminRequired]
+    public function listTicketStatuses(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        return new JSONResponse($this->ticketStatuses->listDtos($this->currentLocale()));
+    }
+
+    #[NoAdminRequired]
+    public function createTicketStatus(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        $labels = $this->request->getParam('labels', []);
+        $stateClass = $this->request->getParam('stateClass', $this->request->getParam('state_class', ''));
+        if (!is_array($labels)) {
+            $labels = [];
+        }
+        try {
+            $status = $this->ticketStatuses->createStatus(['labels' => $labels, 'stateClass' => (string)$stateClass], $this->currentLocale());
+            $this->auditBestEffort('status_create', (string)$status['key'], ['stateClass' => $status['stateClass']]);
+            return new JSONResponse(['success' => true, 'status' => $status], 201);
+        } catch (\InvalidArgumentException $e) {
+            return $this->statusValidationError($l, $e);
+        } catch (\Throwable $e) {
+            $this->logger->error('Settings operation failed', ['exception' => $e]);
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function updateTicketStatus(string $key): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        $input = [];
+        $labels = $this->request->getParam('labels');
+        if (is_array($labels)) { $input['labels'] = $labels; }
+        $position = $this->request->getParam('position');
+        if ($position !== null && $position !== '') { $input['position'] = (int)$position; }
+        $enabled = $this->request->getParam('enabled');
+        if ($enabled !== null) { $input['enabled'] = $enabled; }
+        $stateClass = $this->request->getParam('stateClass', $this->request->getParam('state_class'));
+        if ($stateClass !== null && $stateClass !== '') { $input['stateClass'] = (string)$stateClass; }
+        try {
+            $status = $this->ticketStatuses->updateStatus($key, $input, $this->currentLocale());
+            $this->auditBestEffort('status_update', (string)$status['key'], ['enabled' => $status['enabled'], 'position' => $status['position']]);
+            return new JSONResponse(['success' => true, 'status' => $status]);
+        } catch (DoesNotExistException) {
+            return new JSONResponse(['success' => false, 'error' => $l->t('status_not_found')], 404);
+        } catch (\InvalidArgumentException $e) {
+            return $this->statusValidationError($l, $e);
+        } catch (\Throwable $e) {
+            $this->logger->error('Settings operation failed', ['exception' => $e]);
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function deleteTicketStatus(string $key): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        $reassignTo = $this->request->getParam('reassign_to');
+        try {
+            $result = $this->ticketStatuses->deleteStatus($key, is_string($reassignTo) ? $reassignTo : null);
+            $this->auditBestEffort('status_delete', $key, $result);
+            return new JSONResponse(['success' => true] + $result);
+        } catch (DoesNotExistException) {
+            return new JSONResponse(['success' => false, 'error' => $l->t('status_not_found')], 404);
+        } catch (\InvalidArgumentException $e) {
+            if ($e->getMessage() === 'status_reassign_required') {
+                $counts = $this->ticketStatuses->listDtos($this->currentLocale());
+                $ticketCount = 0;
+                foreach ($counts as $row) { if (($row['key'] ?? '') === $key) { $ticketCount = (int)($row['ticketCount'] ?? 0); break; } }
+                return new JSONResponse(['success' => false, 'error' => $l->t('status_reassign_required'), 'reassignRequired' => true, 'ticketCount' => $ticketCount], 422);
+            }
+            return $this->statusValidationError($l, $e);
+        } catch (\Throwable $e) {
+            $this->logger->error('Settings operation failed', ['exception' => $e]);
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function reorderTicketStatuses(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        $keys = $this->request->getParam('keys', []);
+        if (!is_array($keys)) {
+            return new JSONResponse(['error' => $l->t('status_validation_failed'), 'fields' => ['order' => 'invalid_status_order']], 422);
+        }
+        $keys = array_values(array_map(fn(mixed $k): string => is_scalar($k) ? (string)$k : '', $keys));
+        try {
+            $this->ticketStatuses->reorder($keys);
+            $this->auditBestEffort('status_reorder', '', ['count' => count($keys)]);
+            return new JSONResponse(['success' => true]);
+        } catch (\InvalidArgumentException $e) {
+            return $this->statusValidationError($l, $e);
+        } catch (\Throwable $e) {
+            $this->logger->error('Settings operation failed', ['exception' => $e]);
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
+        }
+    }
+
+    #[NoAdminRequired]
+    public function exportTicketStatuses(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        return new JSONResponse($this->ticketStatuses->exportSnapshot($this->currentLocale()));
+    }
+
+    #[NoAdminRequired]
+    public function importTicketStatuses(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->ticketStatuses === null) {
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 500);
+        }
+        $payload = $this->request->getParam('payload');
+        if (is_string($payload)) {
+            $decoded = json_decode($payload, true);
+            $payload = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($payload)) {
+            return new JSONResponse(['error' => $l->t('status_import_invalid')], 422);
+        }
+        try {
+            $result = $this->ticketStatuses->importSnapshot($payload, $this->currentLocale());
+            $this->auditBestEffort('status_import', '', $result);
+            return new JSONResponse(['success' => true] + $result);
+        } catch (\InvalidArgumentException $e) {
+            return $this->statusValidationError($l, $e);
+        } catch (\Throwable $e) {
+            $this->logger->error('Settings operation failed', ['exception' => $e]);
+            return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
+        }
+    }
+
+    private function statusValidationError($l, \InvalidArgumentException $e): JSONResponse
+    {
+        $code = $e->getMessage();
+        $fieldMap = [
+            'status_label_required' => ['labels' => 'required'],
+            'status_label_too_long' => ['labels' => 'too_long'],
+            'invalid_state_class' => ['stateClass' => 'invalid_state_class'],
+            'state_class_immutable' => ['stateClass' => 'state_class_immutable'],
+            'builtin_status_cannot_be_disabled' => ['enabled' => 'builtin_status_cannot_be_disabled'],
+            'builtin_status_cannot_be_deleted' => ['status' => 'builtin_status_cannot_be_deleted'],
+            'invalid_reassign_target' => ['reassign_to' => 'invalid_reassign_target'],
+            'invalid_status_order' => ['order' => 'invalid_status_order'],
+            'status_limit_reached' => ['status' => 'status_limit_reached'],
+            'invalid_import_payload' => ['payload' => 'invalid_import_payload'],
+            'invalid_status_key' => ['key' => 'invalid_status_key'],
+            'reserved_status_key' => ['key' => 'reserved_status_key'],
+        ];
+        $fields = $fieldMap[$code] ?? ['status' => $code];
+        $status = in_array($code, ['builtin_status_cannot_be_deleted'], true) ? 400 : 422;
+        return new JSONResponse(['success' => false, 'error' => $l->t('status_validation_failed'), 'fields' => $fields, 'error_code' => $code], $status);
+    }
+
+    private function currentLocale(): string
+    {
+        try {
+            $uid = $this->userSession->getUser()?->getUID();
+            if (is_string($uid) && $uid !== '') {
+                return (string)$this->config->getUserValue($uid, 'core', 'lang', $this->config->getSystemValueString('default_language', 'en'));
+            }
+        } catch (\Throwable) {}
+        return $this->config->getSystemValueString('default_language', 'en');
+    }
+
+    private function auditBestEffort(string $action, string $target, array $meta = []): void
+    {
+        try {
+            $user = $this->userSession->getUser();
+            $uid = $user?->getUID() ?? 'unknown';
+            $this->logger->info('TicketCheck status registry mutation', ['actor' => $uid, 'action' => $action, 'target' => $target, 'meta' => $meta]);
+        } catch (\Throwable) {}
     }
 
     /**

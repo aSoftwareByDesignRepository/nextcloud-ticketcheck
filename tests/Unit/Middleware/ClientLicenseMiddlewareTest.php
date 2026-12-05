@@ -9,6 +9,7 @@ use OCA\Ticketcheck\Exception\PaymentRequiredException;
 use OCA\Ticketcheck\Exception\RoleDeniedException;
 use OCA\Ticketcheck\Middleware\ClientLicenseMiddleware;
 use OCA\Ticketcheck\Service\CompanionGateService;
+use OCA\Ticketcheck\Service\CompanionRateLimitService;
 use OCA\Ticketcheck\Service\LicenseService;
 use OCA\Ticketcheck\Exception\MobileGateException;
 use OCP\AppFramework\Http;
@@ -36,6 +37,7 @@ final class ClientLicenseMiddlewareTest extends TestCase
 		?ITokenProvider $tokenProvider = null,
 		?IUserManager $userManager = null,
 		?IThrottler $throttler = null,
+		?CompanionRateLimitService $companionRateLimit = null,
 	): ClientLicenseMiddleware {
 		$session = $ncSession ?? $this->createMock(ISession::class);
 		if ($ncSession === null) {
@@ -48,6 +50,7 @@ final class ClientLicenseMiddlewareTest extends TestCase
 		}
 		$userManager ??= $this->createStub(IUserManager::class);
 		$throttler ??= $this->createStub(IThrottler::class);
+		$companionRateLimit ??= $this->createStub(CompanionRateLimitService::class);
 		return new ClientLicenseMiddleware(
 			$request,
 			$userSession,
@@ -58,6 +61,7 @@ final class ClientLicenseMiddlewareTest extends TestCase
 			$tokenProvider,
 			$userManager,
 			$throttler,
+			$companionRateLimit,
 		);
 	}
 

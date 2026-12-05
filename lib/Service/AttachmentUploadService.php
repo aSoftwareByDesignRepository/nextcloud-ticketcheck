@@ -51,6 +51,34 @@ class AttachmentUploadService
     ) {
     }
 
+    public function getMaxUploadBytes(): int
+    {
+        return self::MAX_FILE_SIZE;
+    }
+
+    /**
+     * Cheap metadata pre-filter for Files browser rows. Byte-level MIME
+     * validation still happens after copying; this only avoids presenting
+     * rows that are hopeless by size or extension policy.
+     */
+    public function isFileNameAndSizePotentiallyAllowed(string $name, int $size): bool
+    {
+        if ($size < 0 || $size > self::MAX_FILE_SIZE) {
+            return false;
+        }
+        $originalName = basename($name);
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        if (!in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
+            return false;
+        }
+        foreach (self::DANGEROUS_EXTENSIONS as $dangerousExtension) {
+            if (stripos($originalName, '.' . $dangerousExtension) !== false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * @param array{name?:mixed,tmp_name?:mixed,size?:mixed} $file
      * @return array{success:bool,message?:string,mimeType?:string,originalName?:string}

@@ -2,961 +2,1047 @@
 
 declare(strict_types=1);
 
-/**
- * Timer state machine for TicketCheck TimeCapture feature.
- * Handles state transitions, concurrency via named locks, and idempotency
- * for time captures per spec: ticket-timecapture-projectcheck-2026-12-04 §FM-02.
- *
- * @copyright Copyright (c) 2026, Nextcloud GmbH
- * @license AGPL-3.0-or-later
- */
-
 namespace OCA\Ticketcheck\Service;
 
-use OCA\Ticketcheck\Db\TcTimeCaptures;
+use OCA\Ticketcheck\Db\TcTimeCaptureMapper;
+use OCA\Ticketcheck\Db\TcTimeCaptureSegmentMapper;
 use OCA\Ticketcheck\Db\TcTimeCaptureSegments;
-use OCA\Ticketcheck\Exception\CaptureNotFoundException;
-use OCA\Ticketcheck\Exception\PermissionDeniedException;
-use OCA\Ticketcheck\Exception\InvalidDurationException;
-use OCA\Ticketcheck\Exception\InvalidWorkDateException;
-use OCA\Ticketcheck\Exception\InvalidDescriptionException;
+use OCA\Ticketcheck\Db\TcTicketPcProjectMapper;
+use OCA\Ticketcheck\Db\TcTimeCaptures;
+use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Exception\CaptureIdempotencyMismatchException;
-use OCA\Ticketcheck\Exception\CaptureVersionConflictException;
+use OCA\Ticketcheck\Exception\CaptureNotFoundException;
 use OCA\Ticketcheck\Exception\CaptureTransitionBusyException;
+use OCA\Ticketcheck\Exception\CaptureVersionConflictException;
+use OCA\Ticketcheck\Exception\ValidationException;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\DB\Exception as DbException;
 use OCP\IDBConnection;
-use OCP\ILockingProvider;
-use OCP\IRequest;
-use OCP\PersonalAccessToken;
-use OCP\User;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
+use Psr\Log\LoggerInterface;
 
-/**
- * Manages the timer state machine for time captures.
- *
- * Key invariants:
- * - At most one running capture per user across TicketCheck.
- * - Multiple paused captures are allowed.
- * - State transitions are enforced via named locks and transactional re-reads.
- * - Idempotency is ensured via clientCaptureId and clientMutationId under the
- *   existing TicketCheck idempotency service.
- */
-final class TimerStateMachine
+/** Server-authoritative capture state machine. All mutating operations are owner-scoped. */
+class TimerStateMachine
 {
-	/** @var IDBConnection */
-	private $db;
+	private const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/';
+	private const MAX_SECONDS = 86400;
 
-	/** @var ILockingProvider */
-	private $lockingProvider;
-
-	/** @var \OCA\Ticketcheck\Db\TicketMapper */
-	private $ticketMapper;
-
-	/**
-	 * Constructor.
-	 *
-	 * @param IDBConnection $db Database connection
-	 * @param ILockingProvider $lockingProvider Locking provider for concurrency control
-	 * @param \OCA\Ticketcheck\Db\TicketMapper $ticketMapper Ticket mapper for permission checks
-	 */
 	public function __construct(
-		IDBConnection $db,
-		ILockingProvider $lockingProvider,
-		\OCA\Ticketcheck\Db\TicketMapper $ticketMapper,
-	)
-	{
-		$this->db = $db;
-		$this->lockingProvider = $lockingProvider;
-		$this->ticketMapper = $ticketMapper;
+		private readonly TcTimeCaptureMapper $captureMapper,
+		private readonly TcTimeCaptureSegmentMapper $segmentMapper,
+		private readonly TicketMapper $ticketMapper,
+		private readonly ProjectCheckIntegrationService $projectCheck,
+		private readonly TcTicketPcProjectMapper $billingProjectMapper,
+		private readonly IDBConnection $db,
+		private readonly ILockingProvider $locking,
+		private readonly ?LoggerInterface $logger = null,
+	) {
 	}
 
-	/**
-	 * Start a new timer capture for a ticket.
-	 *
-	 * Validates staff capture permission, auto-pauses any other running capture
-	 * owned by the actor in the same transaction, and creates a new running
-	 * capture. Idempotent via clientCaptureId — replay with same UUID and
-	 * equivalent payload returns the original row.
-	 *
-	 * @param int $ticketId Ticket ID
-	 * @param string $actorUid Actor user ID (must have staff capture permission)
-	 * @param string $clientCaptureId Client-generated UUID for idempotency
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The created or existing capture row
- * @throws \OCA\Ticketcheck\Exception\CaptureTransitionBusy If lock fails or state invalid
- * @throws \OCA\Ticketcheck\Exception\PermissionDenied If actor lacks permission
- * @throws \OCA\Ticketcheck\Exception\CaptureNotFound If ticket not found
- */
-	public function startCapture(int $ticketId, string $actorUid, string $clientCaptureId): \OCA\Ticketcheck\Db\TcTimeCaptures
+	/** @return array<string,mixed> spec §11.1a capture-list envelope */
+	public function listCaptures(int $ticketId, string $actorUid, bool $includeTeam, int $offset = 0, int $limit = 50): array
 	{
-		// Begin transaction for atomicity
-		$this->db->beginTransaction();
+		$this->assertFeatureEnabled();
+		$limit = max(1, min(50, $limit));
+		$offset = max(0, $offset);
+		$rows = $this->captureMapper->findByTicketVisible($ticketId, $actorUid, $includeTeam, $limit + 1, $offset);
+		$hasMore = count($rows) > $limit;
+		$rows = array_slice($rows, 0, $limit);
 
-		try {
-			// Validate ticket exists and actor has staff capture permission
-			$ticket = $this->ticketMapper->load($ticketId);
-			if (!$ticket) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureNotFoundException('Ticket not found');
+		foreach ($rows as $capture) {
+			if ($capture->getState() === TcTimeCaptures::STATE_RUNNING) {
+				$this->enforceCap($capture);
 			}
+			$this->assertSegmentInvariant($capture);
+		}
+		$this->reconcileVisibleLinks($actorUid, $rows);
 
-			// Check staff capture permission
-			if (! $this->ticketMapper->canViewTicket($ticket, $actorUid)) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Staff capture permission required'
-				);
+		$all = $this->captureMapper->findAllByTicket($ticketId);
+		$ownCaptured = 0;
+		$ownBooked = 0;
+		$teamCaptured = 0;
+		$teamBooked = 0;
+		$ownUnsynced = 0;
+		$teamUnsynced = 0;
+		$ownCount = 0;
+		$runningElapsed = 0;
+		foreach ($all as $capture) {
+			if ($capture->getState() === TcTimeCaptures::STATE_CANCELLED) {
+				continue;
 			}
-
-			// Idempotency check: replay with same clientCaptureId and equivalent
-			// payload (ticket id + actor) returns the original row.
-			$existing = $this->findCaptureByClientId($clientCaptureId);
-			if ($existing !== null) {
-				// Same UUID with equivalent payload → return original row
-				// For start, payload identity is ticket id plus actor
-				if ($existing['ticket_id'] == $ticketId && $existing['user_id'] == $actorUid) {
-					$this->db->commit();
-					return $existing;
+			$isOwner = hash_equals($capture->getUserId(), $actorUid);
+			if (!$isOwner && !$includeTeam) {
+				continue;
+			}
+			$seconds = $this->evidenceSeconds($capture);
+			$booked = $capture->getState() === TcTimeCaptures::STATE_BOOKED ? (int)($capture->getDurationMinutes() ?? 0) : 0;
+			$unsynced = $capture->getState() === TcTimeCaptures::STATE_BOOKED && in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_PENDING, TcTimeCaptures::SYNC_FAILED, TcTimeCaptures::SYNC_BLOCKED], true) ? 1 : 0;
+			if ($isOwner) {
+				$ownCaptured += $seconds;
+				$ownBooked += $booked;
+				$ownUnsynced += $unsynced;
+				$ownCount++;
+				if ($capture->getState() === TcTimeCaptures::STATE_RUNNING) {
+					$runningElapsed += $seconds;
 				}
-			}
-
-			// Auto-pause any other running capture owned by the actor in the same transaction
-			$this->autoPauseOtherRunningCaptures($actorUid, null, true);
-
-			// Create new running capture
-			$capture = $this->createCaptureRow($ticketId, $actorUid, $clientCaptureId, 'running');
-
-			// Commit transaction
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureTransitionBusy $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			// If locking provider fails, fail closed
-			if (str_contains($e->getMessage(), 'lock') || str_contains($e->getMessage(), 'Lock')) {
-				throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-					'Capture transition busy: ' . $e->getMessage()
-				);
-			}
-			throw $e;
-		}
-	}
-
-	/**
-	 * Pause a running capture.
-	 *
-	 * Owner-only, running-only. Closes open segment and adds elapsed seconds.
-	 * State-idempotent: replay to same state returns current representation.
-	 *
-	 * @param int $captureId Capture ID
-	 * @param string $actorUid Actor user ID (must own the capture)
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The updated capture row
- * @throws \OCA\Ticketcheck\Exception\CaptureTransitionBusy If lock fails or state invalid
- * @throws \OCA\Ticketcheck\Exception\PermissionDenied If actor is not the capture owner
- */
-	public function pauseCapture(int $captureId, string $actorUid): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$capture = $this->loadCapture($captureId);
-
-			// Owner check
-			if ($capture->getUserId() !== $actorUid) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Capture owner mismatch'
-				);
-			}
-
-			// State check - must be running
-			if ($capture->getState() !== 'running') {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-					'Capture is not in running state (current: ' . $capture->getState() . ')'
-				);
-			}
-
-			// Close open segment and add elapsed seconds
-			$elapsed = $this->closeSegment($captureId, $capture->getAccumulatedSeconds() ?? 0);
-
-			// Add elapsed seconds to accumulated total
-			$newAccumulated = ($capture->getAccumulatedSeconds() ?? 0) + $elapsed;
-			$capture->setAccumulatedSeconds($newAccumulated);
-
-			// Check cap - if over 1440 minutes (86400 seconds), move to stopped
-			$maxMinutes = 1440;
-			if ($newAccumulated >= $maxMinutes * 60) {
-				$capture->setState('stopped');
-				$capture->setStoppedAt(new \DateTime('now'));
-			}
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureTransitionBusy $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Resume a paused capture.
-	 *
-	 * Owner-only, paused-only. Auto-pauses any other running capture owned by the
-	 * actor; opens a new segment. State-idempotent.
-	 *
-	 * @param int $captureId Capture ID
-	 * @param string $actorUid Actor user ID (must own the capture)
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The updated capture row
- * @throws \OCA\Ticketcheck\Exception\CaptureTransitionBusy If lock fails or state invalid
- * @throws \OCA\Ticketcheck\Exception\PermissionDenied If actor is not the capture owner
- */
-	public function resumeCapture(int $captureId, string $actorUid): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$capture = $this->loadCapture($captureId);
-
-			// Owner check
-			if ($capture->getUserId() !== $actorUid) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Capture owner mismatch'
-				);
-			}
-
-			// State check - must be paused
-			if ($capture->getState() !== 'paused') {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-					'Capture is not in paused state (current: ' . $capture->getState() . ')'
-				);
-			}
-
-			// Auto-pause any other running capture owned by the actor (exclude this capture)
-			$this->autoPauseOtherRunningCaptures($actorUid, (string) $captureId, true);
-
-			// On resume, the capture goes back to running state with the accumulated
-			// time preserved. No new segment is closed since the paused capture's
-			// segment was already closed when it was paused.
-			$capture->setState('running');
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureTransitionBusy $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Stop a capture (running or paused).
-	 *
-	 * Owner-only, running or paused. Closes open segment if present, freezes
-	 * stopped_at, state=stopped.
-	 *
-	 * @param int $captureId Capture ID
-	 * @param string $actorUid Actor user ID (must own the capture)
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The updated capture row
- * @throws \OCA\Ticketcheck\Exception\CaptureTransitionBusy If lock fails or state invalid
- * @throws \OCA\Ticketcheck\Exception\PermissionDenied If actor is not the capture owner
- */
-	public function stopCapture(int $captureId, string $actorUid): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$capture = $this->loadCapture($captureId);
-
-			// Owner check
-			if ($capture->getUserId() !== $actorUid) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Capture owner mismatch'
-				);
-			}
-
-			// State check - must be running or paused
-			$state = $capture->getState();
-			if ($state !== 'running' && $state !== 'paused') {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-					'Capture cannot be stopped in current state: ' . $state
-				);
-			}
-
-			// Close open segment if running (if paused, segment was already closed)
-			if ($state === 'running') {
-				$elapsed = $this->closeSegment($captureId, $capture->getAccumulatedSeconds() ?? 0);
-				$newAccumulated = ($capture->getAccumulatedSeconds() ?? 0) + $elapsed;
-				$capture->setAccumulatedSeconds($newAccumulated);
-			} // if paused, segment was already closed when paused
-
-			// Freeze stopped_at and set state to stopped
-			$capture->setState('stopped');
-			$capture->setStoppedAt(new \DateTime('now'));
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureTransitionBusy $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Cancel a capture before booking.
-	 *
-	 * Owner-only before booking. Cancelled rows are excluded from totals but
-	 * retained for audit.
-	 *
-	 * @param int $captureId Capture ID
-	 * @param string $actorUid Actor user ID (must own the capture)
-	 * @param string $expectedUpdatedAt Expected update timestamp for version conflict check
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The updated capture row
- * @throws \OCA\Ticketcheck\Exception\CaptureVersionConflict If expectedUpdatedAt stale or missing
- * @throws \OCA\Ticketcheck\Exception\PermissionDenied If actor is not the capture owner
- */
-	public function cancelCapture(int $captureId, string $actorUid, string $expectedUpdatedAt): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$capture = $this->loadCapture($captureId);
-
-			// Owner check
-			if ($capture->getUserId() !== $actorUid) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Capture owner mismatch'
-				);
-			}
-
-			// Version conflict check - requires expectedUpdatedAt
-			if (empty($expectedUpdatedAt)) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureVersionConflictException(
-					'Expected updated at is required for cancel'
-				);
-			}
-
-			// Compare expectedUpdatedAt with actual capture updated_at
-			$actualUpdatedAt = $capture->getUpdatedAt() instanceof \DateTime
-				? $capture->getUpdatedAt()->format('U')
-				: (string) $capture->getUpdatedAt();
-
-			if ((string) $actualUpdatedAt !== $expectedUpdatedAt) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureVersionConflictException(
-					'Capture version conflict - stale expectedUpdatedAt'
-				);
-			}
-
-			// State check - can cancel before booking (running, paused, stopped unbooked)
-			// Cancelled rows are excluded from totals but retained for audit
-			$capture->setState('cancelled');
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureVersionConflict $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Book a stopped capture.
-	 *
-	 * Owner-only, stopped-only. Writes booking values and state=booked in TicketCheck,
-	 * then invokes FM-05 synchronization.
-	 *
-	 * @param int $captureId Capture ID
-	 * @param string $actorUid Actor user ID (must own the capture)
-	 * @param string $expectedUpdatedAt Expected update timestamp for version conflict check
-	 * @param string $workDate Work date YYYY-MM-DD, valid and not future
-	 * @param int $durationMinutes Booked duration in minutes (1-1440)
-	 * @param string $description Description (trimmed, 0-1000 bytes)
-	 * @param int|null $pcProjectId ProjectCheck project ID (nullable for local-only)
-	 * @param string|null $clientMutationId Client mutation idempotency key (for companion offline)
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The booked capture row
- * @throws \OCA\Ticketcheck\Exception\CaptureTransitionBusy If state invalid or lock fails
- * @throws \OCA\Ticketcheck\Exception\CaptureVersionConflict If expectedUpdatedAt stale
- * @throws \OCA\Ticketcheck\Exception\InvalidDurationException If duration out of range
- * @throws \OCA\Ticketcheck\Exception\InvalidWorkDateException If work date invalid
- * @throws \OCA\Ticketcheck\Exception\PermissionDenied If actor is not the capture owner
- */
-	public function bookCapture(
-		int $captureId,
-		string $actorUid,
-		string $expectedUpdatedAt,
-		string $workDate,
-		int $durationMinutes,
-		string $description,
-		?int $pcProjectId,
-		?string $clientMutationId = null
-	): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$capture = $this->loadCapture($captureId);
-
-			// Owner check
-			if ($capture->getUserId() !== $actorUid) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Capture owner mismatch'
-				);
-			}
-
-			// State check - must be stopped
-			if ($capture->getState() !== 'stopped') {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-					'Capture must be in stopped state to book (current: ' . $capture->getState() . ')'
-				);
-			}
-
-			// Version conflict check
-			$actualUpdatedAt = $capture->getUpdatedAt() instanceof \DateTime
-				? $capture->getUpdatedAt()->format('U')
-				: (string) $capture->getUpdatedAt();
-
-			if ((string) $actualUpdatedAt !== $expectedUpdatedAt) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureVersionConflictException(
-					'Capture version conflict - stale expectedUpdatedAt'
-				);
-			}
-
-			// Validate duration (1-1440 minutes)
-			if ($durationMinutes < 1 || $durationMinutes > 1440) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\InvalidDurationException(
-					'Duration must be between 1 and 1440 minutes'
-				);
-			}
-
-			// Validate work date is valid calendar date and not future
-			$workDateObj = \DateTime::createFromFormat('Y-m-d', $workDate);
-			if (!$workDateObj) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\InvalidWorkDateException(
-					'Invalid work date format: ' . $workDate
-				);
-			}
-			$today = new \DateTime('now');
-			$today->setTime(0, 0, 0);
-			if ($workDateObj > $today) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\InvalidWorkDateException(
-					'Work date must not be a future date'
-				);
-			}
-
-			// Trim description (0-1000 bytes)
-			if (mb_strlen($description) > 1000) {
-				$description = mb_substr($description, 0, 1000);
-			}
-			// Default prefill is Ticket <ticketNumber>; remain editable, user may clear
-			// Null means "not booked yet"; after booking, empty = canonical empty string
-
-			// Set booking values
-			$capture->setWorkDate($workDate);
-			$capture->setDurationMinutes($durationMinutes);
-			$capture->setDescription($description);
-			$capture->setPcProjectId($pcProjectId);
-			$capture->setState('booked');
-
-			// FM-05: Synchronization with ProjectCheck is handled by the API controller
-			// after the state machine marks the capture as booked. The controller constructs
-			// a ProjectTimeWriteRequest and calls ProjectTimeWriteFacade::upsertCapture(),
-			// which handles source-key idempotency, billing lock checks, and source payload
-			// hash computation transparently. The capture row retains pc_project_id and
-			// sync state is updated by the sync job following.
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureVersionConflict $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\OCA\Ticketcheck\Exception\InvalidDurationException $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\OCA\Ticketcheck\Exception\InvalidWorkDateException $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Create a manual capture (creates stopped-equivalent row and books it in one request).
-	 *
-	 * @param int $ticketId Ticket ID
-	 * @param string $actorUid Actor user ID
-	 * @param string $clientCaptureId Client-generated UUID for idempotency
-	 * @param string $workDate Work date YYYY-MM-DD
-	 * @param int $durationMinutes Duration in minutes (1-1440)
-	 * @param string $description Description (trimmed, 0-1000 bytes)
-	 * @param int|null $pcProjectId ProjectCheck project ID (nullable for local-only)
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The created and booked capture row
- * @throws \OCA\Ticketcheck\Exception Various validation exceptions
- */
-	public function createManualCapture(
-		int $ticketId,
-		string $actorUid,
-		string $clientCaptureId,
-		string $workDate,
-		int $durationMinutes,
-		string $description,
-		?int $pcProjectId = null
-	): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		// Validate duration
-		if ($durationMinutes < 1 || $durationMinutes > 1440) {
-			throw new \OCA\Ticketcheck\Exception\InvalidDurationException(
-				'Duration must be between 1 and 1440 minutes'
-			);
-		}
-
-		// Validate work date
-		$workDateObj = \DateTime::createFromFormat('Y-m-d', $workDate);
-		if (!$workDateObj) {
-			throw new \OCA\Ticketcheck\Exception\InvalidWorkDateException(
-				'Invalid work date format: ' . $workDate
-			);
-		}
-		$today = new \DateTime('now');
-		$today->setTime(0, 0, 0);
-		if ($workDateObj > $today) {
-			throw new \OCA\Ticketcheck\Exception\InvalidWorkDateException(
-				'Work date must not be a future date'
-			);
-		}
-
-		// Trim description
-		if (mb_strlen($description) > 1000) {
-			$description = mb_substr($description, 0, 1000);
-		}
-
-		$this->db->beginTransaction();
-
-		try {
-			// Validate ticket exists and actor has staff capture permission
-			$ticket = $this->ticketMapper->load($ticketId);
-			if (!$ticket) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureNotFoundException('Ticket not found');
-			}
-
-			if (! $this->ticketMapper->canViewTicket($ticket, $actorUid)) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Staff capture permission required'
-				);
-			}
-
-			// Idempotency check: replay with same clientCaptureId and equivalent
-			// payload (for manual create: ticket id, actor, work date, duration,
-			// normalized description, and project id). Same UUID with different
-			// payload after successful create returns 409 capture_idempotency_mismatch.
-			$existing = $this->findCaptureByClientId($clientCaptureId);
-			if ($existing !== null) {
-				// Check if it's the same payload
-				$payloadMatch = $existing['ticket_id'] == $ticketId
-					&& $existing['user_id'] == $actorUid
-					&& $existing['work_date'] == $workDate
-					&& abs($existing['duration_minutes'] ?? 0 - $durationMinutes) === 0
-					&& ($existing['pc_project_id'] ?? null) == $pcProjectId;
-
-				if ($payloadMatch) {
-					// Same UUID with same payload → return original row
-					// But note: createManual books the capture, so if original was already booked,
-					// this is effectively a no-op return of the existing booked row
-					$this->db->commit();
-					return $existing;
-				}
-
-				// Same UUID with different payload after successful create → idempotency mismatch
-				throw new \OCA\Ticketcheck\Exception\CaptureIdempotencyMismatchException(
-					'Capture already exists with same clientCaptureId but different payload'
-				);
-			}
-
-			// Create new running capture, then immediately stop and book it
-			$capture = $this->createCaptureRow($ticketId, $actorUid, $clientCaptureId, 'running');
-
-			// Immediately stop it (closes segment, freezes stopped_at)
-			$capture->setState('stopped');
-			$capture->setStoppedAt(new \DateTime('now'));
-			$capture->setWorkDate($workDate);
-			$capture->setDurationMinutes($durationMinutes);
-			$capture->setDescription($description);
-			$capture->setPcProjectId($pcProjectId);
-			$capture->setState('booked'); // createManual creates stopped-equivalent and books it
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureIdempotencyMismatch $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Void a booked capture (delete associated ProjectCheck entry and mark capture cancelled).
-	 *
-	 * @param int $captureId Capture ID
-	 * @param string $actorUid Actor user ID (must own the capture)
-	 * @param string $expectedUpdatedAt Expected update timestamp
-	 * @param string|null $clientMutationId Client mutation idempotency key
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures The cancelled capture row
- * @throws \OCA\Ticketcheck\Exception Various exceptions
- */
-	public function voidCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, ?string $clientMutationId = null): \OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$capture = $this->loadCapture($captureId);
-
-			// Owner check
-			if ($capture->getUserId() !== $actorUid) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\PermissionDeniedException(
-					'Capture owner mismatch'
-				);
-			}
-
-			// State check - must be booked
-			if ($capture->getState() !== 'booked') {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-					'Capture can only be voided when booked (current: ' . $capture->getState() . ')'
-				);
-			}
-
-			// Version conflict check
-			$actualUpdatedAt = $capture->getUpdatedAt() instanceof \DateTime
-				? $capture->getUpdatedAt()->format('U')
-				: (string) $capture->getUpdatedAt();
-
-			if ((string) $actualUpdatedAt !== $expectedUpdatedAt) {
-				$this->db->rollBack();
-				throw new \OCA\Ticketcheck\Exception\CaptureVersionConflictException(
-					'Capture version conflict - stale expectedUpdatedAt'
-				);
-			}
-
-			// Void: mark as cancelled and remove ProjectCheck entry through FM-05
-			// For now, just mark the capture as cancelled
-			// The actual ProjectCheck deletion would be handled by FM-05 upsertCapture with delete intent
-			$capture->setState('cancelled');
-
-			$this->db->commit();
-
-			return $capture;
-		} catch (\OCA\Ticketcheck\Exception\CaptureVersionConflict $e) {
-			$this->db->rollBack();
-			throw $e;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * FM-11: Analyze capture status for ticket deletion/merge.
-	 *
-	 * Returns capture counts by category:
-	 * - unsynced: not yet sent to ProjectCheck, deletable with confirmation
-	 * - booked/synced: sent to ProjectCheck, preserved per Q5/Q7
-	 * - failed: sync failed, resolvable
-	 *
-	 * @param string $actorUid Actor user ID
-	 * @return array ['unsynced' => int, 'booked' => int, 'failed' => int]
-	 */
-	public function analyzeCaptureStatus(string $actorUid): array
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$qb = $this->db->getQueryBuilder();
-
-			// Count unsynced captures (sync_state = none or '')
-			$unsynced = 0;
-			$unsyncedQb = $qb->select('id')
-				->from(TcTimeCaptures::TABLE_NAME)
-				->where('user_id = ?', $actorUid);
-			if (strpos($unsyncedQb->getQuery(), 'sync_state') !== false) {
-				$unsyncedQb->andWhere($qb->expr()->eq('sync_state', $qb->createNamedParameter('none', \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR)));
 			} else {
-				$unsyncedQb->andWhere($qb->expr()->isNull('sync_state'));
+				$teamCaptured += $seconds;
+				$teamBooked += $booked;
+				$teamUnsynced += $unsynced;
 			}
-			$unsyncedResult = $this->db->executeQuery($unsyncedQb);
-			$unsynced = $unsyncedResult->fetchColumn();
-
-			// Count booked captures
-			$bookedQb = $qb->select('id')
-				->from(TcTimeCaptures::TABLE_NAME)
-				->where('user_id = ?', $actorUid)
-				->andWhere('state = ?', 'booked');
-			$bookedResult = $this->db->executeQuery($bookedQb);
-			$booked = $bookedResult->fetchColumn();
-
-			// Count failed captures
-			$failedQb = $qb->select('id')
-				->from(TcTimeCaptures::TABLE_NAME)
-				->where('user_id = ?', $actorUid)
-				->andWhere('state = ?', 'failed');
-			$failedResult = $this->db->executeQuery($failedQb);
-			$failed = $failedResult->fetchColumn();
-
-			$this->db->commit();
-
-			return ['unsynced' => (int) $unsynced, 'booked' => (int) $booked, 'failed' => (int) $failed];
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
 		}
+
+		$serverNow = $this->now();
+		$defaultProject = $this->projectCheck->defaultProjectForActor($ticketId, $actorUid);
+		return [
+			'serverNow' => $this->rfc3339($serverNow),
+			'captures' => array_map(fn(TcTimeCaptures $capture): array => $this->serializeCapture($capture, $actorUid), $rows),
+			'offset' => $offset,
+			'limit' => $limit,
+			'hasMore' => $hasMore,
+			'actorHasCaptureHistory' => $this->captureMapper->actorHasCaptureHistory($actorUid),
+			'totals' => [
+				'ownCapturedSeconds' => $ownCaptured,
+				'ownBookedMinutes' => $ownBooked,
+				'ownRunningElapsedSeconds' => $runningElapsed,
+				'ownCaptureCount' => $ownCount,
+				'ownUnsyncedCount' => $ownUnsynced,
+				'teamCapturedSeconds' => $includeTeam ? $teamCaptured : null,
+				'teamBookedMinutes' => $includeTeam ? $teamBooked : null,
+				'teamUnsyncedCount' => $includeTeam ? $teamUnsynced : null,
+			],
+			'defaultPcProjectId' => $defaultProject['projectId'],
+			'defaultPcProjectUnavailable' => $defaultProject['unavailable'],
+			'capabilities' => $this->projectCheck->capabilities($actorUid),
+			'runningElsewhere' => $this->runningElsewhere($ticketId, $actorUid),
+		];
 	}
 
-	/**
-	 * FM-11: Discard unsynced captures with explicit user confirmation.
-	 *
-	 * Deletes all unsynced captures (sync_state = 'none' or NULL) for the actor.
-	 * Per Q5: "Discard (delete the unsynced booking) — which is destructive and
-	 * must not be silently allowed." This method performs the actual deletion;
-	 * the caller must ensure explicit user confirmation before invoking it.
-	 *
-	 * @param string $actorUid Actor user ID
-	 * @return array ['deleted' => int, 'remaining' => int] total captures remaining after deletion
-	 * @throws \OCA\Ticketcheck\Exception\CaptureTransitionBusy If DB operation fails
-	 */
-	public function discardUnsyncedCaptures(string $actorUid): array
+	/** Spec §5.2/FM-07: expose the actor's timer on another ticket for the switch banner. */
+	private function runningElsewhere(int $ticketId, string $actorUid): ?array
 	{
-		$this->db->beginTransaction();
-
-		try {
-			$qb = $this->db->getQueryBuilder();
-
-			// Identify unsynced captures (sync_state = 'none' or NULL)
-			$unsyncedIdsQb = $qb->select('id')
-				->from(TcTimeCaptures::TABLE_NAME)
-				->where('user_id = ?', $actorUid)
-				->andWhere(
-					$qb->expr()->orX()
-						->eq('sync_state', $qb->createNamedParameter('none', \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR))
-						->orIsNull('sync_state')
-				);
-			$unsyncedIdsResult = $this->db->executeQuery($unsyncedIdsQb);
-			$unsyncedIds = [];
-			while ($row = $unsyncedIdsResult->fetchAssociative()) {
-				$unsyncedIds[] = (int) $row['id'];
-			}
-
-			$deleted = 0;
-		 // Delete each unsynced capture individually
-		 foreach ($unsyncedIds as $unsyncedId) {
-			 $deleteQb = $qb->delete()
-				 ->from(TcTimeCaptures::TABLE_NAME)
-				 ->where('id = ?', $unsyncedId);
-			 $deleteQb->execute();
-			 $deleted++;
-		 }
-
-		 $this->db->commit();
-
-		 // Return count of remaining captures (booked + failed, per Q5/Q7)
-		 $remainingQb = $qb->select('id')
-			 ->from(TcTimeCaptures::TABLE_NAME)
-			 ->where('user_id = ?', $actorUid);
-		 $remainingResult = $this->db->executeQuery($remainingQb);
-		 $remaining = (int) $remainingResult->fetchColumn();
-
-		 return ['deleted' => $deleted, 'remaining' => $remaining];
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw new \OCA\Ticketcheck\Exception\CaptureTransitionBusyException(
-				'Failed to discard unsynced captures: ' . $e->getMessage()
-			);
-		}
-	}
-
-	/**
-	 * FM-11: Get capture details for merge/delete UI.
-	 *
-	 * Returns detailed capture info including state, sync status, and Q5/Q7 flags.
-	 *
-	 * @param string $actorUid Actor user ID
-	 * @return array Detailed capture information
-	 */
-	public function getCaptureDetailsForLifecycle(string $actorUid): array
-	{
-		$this->db->beginTransaction();
-
-		try {
-			$qb = $this->db->getQueryBuilder();
-			$query = $qb->select('*')
-				->from(TcTimeCaptures::TABLE_NAME)
-				->where('user_id = ?', $actorUid)
-				->orderBy('created_at', 'DESC');
-			$result = $this->db->executeQuery($query);
-			$details = [];
-			while ($row = $result->fetchAssociative()) {
-				$details[] = [
-					'id' => (int) $row['id'],
-					'state' => $row['state'],
-					'sync_state' => $row['sync_state'],
-					'duration_minutes' => (int) ($row['duration_minutes'] ?? 0),
-					'work_date' => $row['work_date'] ?? '',
-					'pc_project_id' => $row['pc_project_id'] ?? null,
-					'can_discard' => $row['sync_state'] === 'none' || $row['sync_state'] === '',
-					'can_void' => $row['state'] === 'booked',
-				];
-			}
-
-			$this->db->commit();
-
-			return $details;
-		} catch (\Exception $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
-	}
-
-	/**
-	 * Internal: find capture by clientCaptureId for idempotency checks.
-	 *
-	 * @param string $clientCaptureId
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures|null
-	 */
-	private function findCaptureByClientId(string $clientCaptureId): ?\OCA\Ticketcheck\Db\TcTimeCaptures
-	{
-		$query = $this->db->getQueryBuilder()
-			->select('*')
-			->from(TcTimeCaptures::TABLE_NAME)
-			->where('uuid = ?', $clientCaptureId);
-
-		$result = $this->db->executeQuery($query);
-		$row = $result->fetchAssociative();
-
-		if (!$row) {
+		$running = $this->captureMapper->findRunningForUser($actorUid);
+		if ($running === null || (int)$running->getTicketId() === $ticketId) {
 			return null;
 		}
-
+		$this->enforceCap($running);
+		$fresh = $this->captureMapper->findById((int)$running->getId());
+		if ($fresh === null || $fresh->getState() !== TcTimeCaptures::STATE_RUNNING) {
+			return null;
+		}
 		return [
-		'id' => (int) $row['id'],
-		'ticket_id' => (int) $row['ticket_id'],
-		'user_id' => $row['user_id'],
-		'state' => $row['state'],
-		'work_date' => $row['work_date'],
-		'duration_minutes' => (int) ($row['duration_minutes'] ?? 0),
-		'create_payload_hash' => $row['create_payload_hash'] ?? null,
+			'captureId' => (int)$fresh->getId(),
+			'ticketId' => (int)$fresh->getTicketId(),
+			'ticketNumber' => (string)$fresh->getTicketNumber(),
+			'elapsedSeconds' => $this->evidenceSeconds($fresh),
+			'updatedAt' => $this->rfc3339((string)$fresh->getUpdatedAt()),
 		];
 	}
 
-	/**
-	 * Internal: load capture by ID.
-	 *
-	 * @param int $captureId
-	 * @return \OCA\Ticketcheck\Db\TcTimeCaptures
-	 * @throws \OCA\Ticketcheck\Exception\CaptureNotFound If capture not found
-	 */
-	private function loadCapture(int $captureId): \OCA\Ticketcheck\Db\TcTimeCaptures
+	public function startCapture(int $ticketId, string $actorUid, string $clientCaptureId): TcTimeCaptures
 	{
-		$query = $this->db->getQueryBuilder()
-			->select('*')
-			->from(TcTimeCaptures::TABLE_NAME)
-			->where('id = ?', $captureId);
+		$this->assertFeatureEnabled();
+		$this->assertUuid($clientCaptureId, 'clientCaptureId');
+		$ticket = $this->loadTicket($ticketId);
+		$payloadHash = $this->creationHash('start', $ticketId, $actorUid, '', 0, null);
 
-		$result = $this->db->executeQuery($query);
-		$row = $result->fetchAssociative();
+		return $this->withUserLock($actorUid, function () use ($ticketId, $actorUid, $clientCaptureId, $payloadHash, $ticket): TcTimeCaptures {
+			$existing = $this->captureMapper->findByUuid($clientCaptureId);
+			if ($existing !== null) {
+				$this->assertCreateReplay($existing, $actorUid, $payloadHash);
+				return $existing;
+			}
+			$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+			$nowText = $now->format('Y-m-d H:i:s');
+			$capture = new TcTimeCaptures();
+			$capture->setUuid($clientCaptureId);
+			$capture->setCreatePayloadHash($payloadHash);
+			$capture->setTicketId($ticketId);
+			$capture->setTicketNumber($ticket->getTicketNumber());
+			$capture->setUserId($actorUid);
+			$capture->setState(TcTimeCaptures::STATE_RUNNING);
+			$capture->setStartedAt($nowText);
+			$capture->setAccumulatedSeconds(0);
+			$capture->setSyncState(TcTimeCaptures::SYNC_NONE);
+			$capture->setSyncAttempts(0);
+			$capture->setCreatedAt($nowText);
+			$capture->setUpdatedAt($nowText);
 
-		if (!$row) {
-			throw new \OCA\Ticketcheck\Exception\CaptureNotFoundException('Capture not found');
-		}
-
-		return [
-		'id' => (int) $row['id'],
-		'ticket_id' => (int) $row['ticket_id'],
-		'user_id' => $row['user_id'],
-		'state' => $row['state'],
-		'started_at' => $row['started_at'],
-		'accumulated_seconds' => (int) ($row['accumulated_seconds'] ?? 0),
-		'stopped_at' => $row['stopped_at'] ?? null,
-		'work_date' => $row['work_date'] ?? null,
-		'duration_minutes' => (int) ($row['duration_minutes'] ?? 0),
-		'description' => $row['description'] ?? null,
-		'pc_project_id' => $row['pc_project_id'] ?? null,
-		'create_payload_hash' => $row['create_payload_hash'] ?? null,
-		];
+			$this->db->beginTransaction();
+			try {
+				foreach ($this->captureMapper->findRunningByUser($actorUid) as $running) {
+					$this->assertSegmentInvariant($running);
+					$this->pauseCaptureInTransaction($running, $now);
+				}
+				$inserted = $this->captureMapper->insert($capture);
+				$segment = new TcTimeCaptureSegments();
+				$segment->setCaptureId((int)$inserted->getId());
+				$segment->setStartedAt($nowText);
+				$this->segmentMapper->insert($segment);
+				$this->db->commit();
+				return $inserted;
+			} catch (DbException $e) {
+				$this->db->rollBack();
+				if ($e->getReason() === DbException::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+					$winner = $this->captureMapper->findByUuid($clientCaptureId);
+					if ($winner !== null) {
+						$this->assertCreateReplay($winner, $actorUid, $payloadHash);
+						return $winner;
+					}
+				}
+				throw $e;
+			} catch (\Throwable $e) {
+				$this->db->rollBack();
+				throw $e;
+			}
+		});
 	}
 
-	/**
-	 * Internal: auto-pause other running captures owned by the actor.
-	 *
-	 * @param string $actorUid Actor user ID
-	 * @param string|null $excludeId Capture ID to exclude (for resume)
-	 * @param bool $inTransaction True if called within an active transaction
-	 * @return void
-	 */
-	private function autoPauseOtherRunningCaptures(string $actorUid, ?string $excludeId, bool $inTransaction = false): void
+	public function createManualCapture(int $ticketId, string $actorUid, string $clientCaptureId, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId): TcTimeCaptures
 	{
-		$query = $this->db->getQueryBuilder()
-			->select('id')
-			->from(TcTimeCaptures::TABLE_NAME)
-			->where('user_id = ?', $actorUid)
-			->andWhere('state = ?', 'running');
+		$this->assertFeatureEnabled();
+		$this->assertUuid($clientCaptureId, 'clientCaptureId');
+		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId);
+		$ticket = $this->loadTicket($ticketId);
+		$payloadHash = $this->creationHash('manual', $ticketId, $actorUid, $workDate, $durationMinutes, $pcProjectId, $description);
 
-		if ($excludeId !== null) {
-			$query->andWhere('id != ?', $excludeId);
-		}
-
-		$result = $this->db->executeQuery($query);
-		$rows = $result->fetchAllAssociative();
-
-		foreach ($rows as $row) {
-			// Close the open segment and transition to paused
-			// In a full implementation, would close segment and add elapsed seconds
-			// For now, just transition the capture to paused state
-			// Note: this is called within a transaction, so we update directly
-			$stmt = $this->db->getQueryBuilder()
-				->update(TcTimeCaptures::TABLE_NAME)
-				->set('state', 'paused')
-				->where('id = ?', $row['id']);
-
-			if ($inTransaction) {
-				// In transaction, just execute directly
-				$stmt->execute();
+		return $this->withUserLock($actorUid, function () use ($ticketId, $actorUid, $clientCaptureId, $workDate, $durationMinutes, $description, $pcProjectId, $payloadHash, $ticket): TcTimeCaptures {
+			$capture = null;
+			$existing = $this->captureMapper->findByUuid($clientCaptureId);
+			if ($existing !== null) {
+				$this->assertCreateReplay($existing, $actorUid, $payloadHash);
+				$capture = $existing;
 			} else {
-				// Outside transaction - would need separate handling
-				// For now, skip outside-transaction case
+				$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+				$nowText = $now->format('Y-m-d H:i:s');
+				$capture = new TcTimeCaptures();
+				$capture->setUuid($clientCaptureId);
+				$capture->setCreatePayloadHash($payloadHash);
+				$capture->setTicketId($ticketId);
+				$capture->setTicketNumber($ticket->getTicketNumber());
+				$capture->setUserId($actorUid);
+				$capture->setState(TcTimeCaptures::STATE_BOOKED);
+				$capture->setStartedAt($nowText);
+				$capture->setAccumulatedSeconds($durationMinutes * 60);
+				$capture->setStoppedAt($nowText);
+				$capture->setWorkDate($workDate);
+				$capture->setDurationMinutes($durationMinutes);
+				$capture->setDescription($description);
+				$capture->setPcProjectId($pcProjectId);
+				$capture->setSyncState($pcProjectId === null ? TcTimeCaptures::SYNC_NONE : TcTimeCaptures::SYNC_PENDING);
+				$capture->setSyncAttempts(0);
+				$capture->setCreatedAt($nowText);
+				$capture->setUpdatedAt($nowText);
+				try {
+					$capture = $this->captureMapper->insert($capture);
+				} catch (DbException $e) {
+					if ($e->getReason() === DbException::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+						$winner = $this->captureMapper->findByUuid($clientCaptureId);
+						if ($winner !== null) {
+							$this->assertCreateReplay($winner, $actorUid, $payloadHash);
+							$capture = $winner;
+						}
+					}
+					if ($capture->getId() === null) {
+						throw $e;
+					}
+				}
+			}
+
+			if ($capture->getSyncState() === TcTimeCaptures::SYNC_PENDING) {
+				$this->syncBookedCapture($capture);
+				return $this->captureMapper->findById((int)$capture->getId()) ?? $capture;
+			}
+			return $capture;
+		});
+	}
+
+
+	public function pauseCapture(int $captureId, string $actorUid, string $expectedUpdatedAt = ''): TcTimeCaptures
+	{
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt): TcTimeCaptures {
+			return $this->stateTransitionLocked($captureId, $actorUid, $expectedUpdatedAt, TcTimeCaptures::STATE_RUNNING, TcTimeCaptures::STATE_PAUSED, function (TcTimeCaptures $capture, \DateTimeImmutable $now): void {
+				$this->closeOpenSegmentEvidence($capture, $now);
+				$capture->setState(TcTimeCaptures::STATE_PAUSED);
+			});
+		});
+	}
+
+	public function resumeCapture(int $captureId, string $actorUid, string $expectedUpdatedAt = ''): TcTimeCaptures
+	{
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt): TcTimeCaptures {
+			$capture = $this->loadOwnedCapture($captureId, $actorUid);
+			if ($capture->getState() === TcTimeCaptures::STATE_RUNNING) {
+				return $capture;
+			}
+			if ($capture->getState() !== TcTimeCaptures::STATE_PAUSED) {
+				throw new ValidationException(['state' => 'invalid_capture_state'], 'invalid_capture_state');
+			}
+			if ($expectedUpdatedAt !== '') {
+				$this->assertExpectedToken($capture, $expectedUpdatedAt);
+			}
+
+			$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+			$nowText = $now->format('Y-m-d H:i:s');
+			$originalUpdatedAt = $capture->getUpdatedAt();
+			$capture->setState(TcTimeCaptures::STATE_RUNNING);
+			$capture->setUpdatedAt(TcTimeCaptures::nextUpdatedAt($originalUpdatedAt, $now));
+
+			$this->db->beginTransaction();
+			try {
+				foreach ($this->captureMapper->findRunningByUser($actorUid) as $running) {
+					if ((int)$running->getId() !== $captureId) {
+						$this->assertSegmentInvariant($running);
+						$this->pauseCaptureInTransaction($running, $now);
+					}
+				}
+				$segment = new TcTimeCaptureSegments();
+				$segment->setCaptureId($captureId);
+				$segment->setStartedAt($nowText);
+				$this->segmentMapper->insert($segment);
+				$affected = $this->captureMapper->updateGuarded($capture, TcTimeCaptures::STATE_PAUSED, $originalUpdatedAt);
+				if ($affected !== 1) {
+					throw new CaptureVersionConflictException();
+				}
+				$this->db->commit();
+				return $capture;
+			} catch (\Throwable $e) {
+				$this->db->rollBack();
+				throw $e;
+			}
+		});
+	}
+
+
+	public function stopCapture(int $captureId, string $actorUid, string $expectedUpdatedAt = ''): TcTimeCaptures
+	{
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt): TcTimeCaptures {
+			$capture = $this->loadOwnedCapture($captureId, $actorUid);
+			if ($capture->getState() === TcTimeCaptures::STATE_STOPPED) {
+				return $capture;
+			}
+			if (!in_array($capture->getState(), [TcTimeCaptures::STATE_RUNNING, TcTimeCaptures::STATE_PAUSED], true)) {
+				throw new ValidationException(['state' => 'invalid_capture_state'], 'invalid_capture_state');
+			}
+			return $this->stateTransitionLocked($captureId, $actorUid, $expectedUpdatedAt, $capture->getState(), TcTimeCaptures::STATE_STOPPED, function (TcTimeCaptures $capture, \DateTimeImmutable $now): void {
+				$this->closeOpenSegmentEvidence($capture, $now);
+				$capture->setState(TcTimeCaptures::STATE_STOPPED);
+				$capture->setStoppedAt($now->format('Y-m-d H:i:s'));
+			});
+		});
+	}
+
+	public function bookCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId): TcTimeCaptures
+	{
+		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId);
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt, $workDate, $durationMinutes, $description, $pcProjectId): TcTimeCaptures {
+			$capture = $this->loadOwnedCapture($captureId, $actorUid);
+			if ($this->rawEvidenceSeconds($capture) > self::MAX_SECONDS) {
+				throw new ValidationException(['durationMinutes' => 'duration_exceeds_entry_limit'], 'duration_exceeds_entry_limit');
+			}
+			$capture = $this->stateTransitionLocked($captureId, $actorUid, $expectedUpdatedAt, TcTimeCaptures::STATE_STOPPED, TcTimeCaptures::STATE_BOOKED, function (TcTimeCaptures $capture) use ($workDate, $durationMinutes, $description, $pcProjectId): void {
+				$capture->setState(TcTimeCaptures::STATE_BOOKED);
+				$capture->setWorkDate($workDate);
+				$capture->setDurationMinutes($durationMinutes);
+				$capture->setDescription($description);
+				$capture->setPcProjectId($pcProjectId);
+				$capture->setSyncState($pcProjectId === null ? TcTimeCaptures::SYNC_NONE : TcTimeCaptures::SYNC_PENDING);
+				$capture->setSyncError(null);
+				$capture->setSyncNextAt(null);
+			}, true);
+			if ($capture->getSyncState() === TcTimeCaptures::SYNC_PENDING) {
+				$this->syncBookedCapture($capture);
+				return $this->captureMapper->findById($captureId) ?? $capture;
+			}
+			return $capture;
+		});
+	}
+
+
+	public function correctCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId, bool $confirmRemoveAccounting = false): TcTimeCaptures
+	{
+		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId);
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt, $workDate, $durationMinutes, $description, $pcProjectId, $confirmRemoveAccounting): TcTimeCaptures {
+			$current = $this->loadOwnedCapture($captureId, $actorUid);
+			$this->assertExpectedToken($current, $expectedUpdatedAt);
+			$this->guardProjectCheckLink($current);
+
+			$removingAccounting = $current->getPcProjectId() !== null && $pcProjectId === null && $current->getPcTimeEntryId() !== null;
+			if ($removingAccounting && !$confirmRemoveAccounting) {
+				throw new ValidationException(['pcProjectId' => 'accounting_removal_not_allowed'], 'accounting_removal_not_allowed');
+			}
+			if ($removingAccounting) {
+				$result = $this->projectCheck->deleteCapture($actorUid, (int)$current->getPcTimeEntryId());
+				if (!$result['ok'] && ($result['code'] ?? '') !== 'missing') {
+					$this->markSyncFailure($current, (string)($result['code'] ?? 'unavailable'));
+					throw new ValidationException(['pcProjectId' => $this->wireCode((string)($result['code'] ?? 'projectcheck_unavailable'))], $this->wireCode((string)($result['code'] ?? 'projectcheck_unavailable')));
+				}
+			}
+
+			$capture = $this->stateTransitionLocked($captureId, $actorUid, $expectedUpdatedAt, TcTimeCaptures::STATE_BOOKED, TcTimeCaptures::STATE_BOOKED, function (TcTimeCaptures $capture) use ($workDate, $durationMinutes, $description, $pcProjectId, $removingAccounting): void {
+				$capture->setWorkDate($workDate);
+				$capture->setDurationMinutes($durationMinutes);
+				$capture->setDescription($description);
+				$capture->setPcProjectId($pcProjectId);
+				if ($removingAccounting) {
+					$capture->setPcTimeEntryId(null);
+				}
+				$capture->setSyncState($pcProjectId === null ? TcTimeCaptures::SYNC_NONE : TcTimeCaptures::SYNC_PENDING);
+				$capture->setSyncError(null);
+				$capture->setSyncNextAt(null);
+			}, true);
+			if ($capture->getSyncState() === TcTimeCaptures::SYNC_PENDING) {
+				$this->syncBookedCapture($capture);
+				return $this->captureMapper->findById($captureId) ?? $capture;
+			}
+			return $capture;
+		});
+	}
+
+
+
+	/** Counts for deletion impact analysis; categories must remain distinct for operator copy. */
+	public function deletionImpact(int $ticketId): array
+	{
+		$rows = $this->captureMapper->findAllByTicket($ticketId);
+		$out = ['unbooked' => 0, 'booked_synced' => 0, 'booked_unsynced' => 0, 'total' => count($rows)];
+		foreach ($rows as $capture) {
+			if ($capture->getState() === TcTimeCaptures::STATE_BOOKED) {
+				if (in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_PENDING, TcTimeCaptures::SYNC_FAILED, TcTimeCaptures::SYNC_BLOCKED], true)) {
+					$out['booked_unsynced']++;
+				} else {
+					$out['booked_synced']++;
+				}
+			} elseif ($capture->getState() !== TcTimeCaptures::STATE_CANCELLED) {
+				$out['unbooked']++;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Ticket deletion precondition + cleanup. Booked unsynced rows block deletion;
+	 * active/stopped unbooked evidence is cancelled and billing defaults are removed.
+	 * ProjectCheck rows are never deleted here.
+	 */
+	public function prepareTicketDeletion(int $ticketId): void
+	{
+		$impact = $this->deletionImpact($ticketId);
+		if ($impact['booked_unsynced'] > 0) {
+			throw new \InvalidArgumentException('capture_sync_unresolved');
+		}
+		$rows = $this->captureMapper->findAllByTicket($ticketId);
+		foreach ($rows as $capture) {
+			if (!in_array($capture->getState(), [TcTimeCaptures::STATE_RUNNING, TcTimeCaptures::STATE_PAUSED, TcTimeCaptures::STATE_STOPPED], true)) {
+				continue;
+			}
+			try {
+				$this->cancelCapture((int)$capture->getId(), (string)$capture->getUserId(), (string)$capture->getUpdatedAt());
+			} catch (\Throwable $e) {
+				throw new \InvalidArgumentException('capture_cancel_failed', 0, $e);
+			}
+		}
+		$this->billingProjectMapper->deleteByTicketId($ticketId);
+	}
+
+	/** Delete local capture evidence rows for a ticket. Caller must already hold the ticket-delete transaction. */
+	public function deleteRowsForTicket(int $ticketId): void
+	{
+		foreach ($this->captureMapper->findAllByTicket($ticketId) as $capture) {
+			$this->segmentMapper->deleteByCaptureId((int)$capture->getId());
+			$this->captureMapper->delete($capture);
+		}
+	}
+
+	/** Merge unbooked captures/defaults into the survivor inside the merge transaction. */
+	public function transferOnMerge(int $sourceTicketId, int $targetTicketId): void
+	{
+		$rows = $this->captureMapper->findAllByTicket($sourceTicketId);
+		foreach ($rows as $capture) {
+			if ($capture->getState() === TcTimeCaptures::STATE_BOOKED) {
+				continue;
+			}
+			$capture->setTicketId($targetTicketId);
+			$capture->setUpdatedAt(TcTimeCaptures::nextUpdatedAt($capture->getUpdatedAt(), new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+			$this->captureMapper->update($capture);
+		}
+		$sourceDefault = $this->billingProjectMapper->findByTicketId($sourceTicketId);
+		if ($sourceDefault !== null) {
+			if ($this->billingProjectMapper->findByTicketId($targetTicketId) === null) {
+				$sourceDefault->setTicketId($targetTicketId);
+				$this->billingProjectMapper->update($sourceDefault);
+			} else {
+				$this->billingProjectMapper->deleteByTicketId($sourceTicketId);
+			}
+		}
+	}
+
+	public function cancelCapture(int $captureId, string $actorUid, string $expectedUpdatedAt): TcTimeCaptures
+	{
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt): TcTimeCaptures {
+			$capture = $this->loadOwnedCapture($captureId, $actorUid);
+			if ($capture->getState() === TcTimeCaptures::STATE_CANCELLED) {
+				return $capture;
+			}
+			if (!in_array($capture->getState(), [TcTimeCaptures::STATE_RUNNING, TcTimeCaptures::STATE_PAUSED, TcTimeCaptures::STATE_STOPPED], true)) {
+				throw new ValidationException(['state' => 'invalid_capture_state'], 'invalid_capture_state');
+			}
+			return $this->stateTransitionLocked($captureId, $actorUid, $expectedUpdatedAt, $capture->getState(), TcTimeCaptures::STATE_CANCELLED, function (TcTimeCaptures $capture, \DateTimeImmutable $now): void {
+				$this->closeOpenSegmentEvidence($capture, $now);
+				$capture->setState(TcTimeCaptures::STATE_CANCELLED);
+				$capture->setStoppedAt($now->format('Y-m-d H:i:s'));
+				$capture->setSyncState(TcTimeCaptures::SYNC_NONE);
+			});
+		});
+	}
+
+
+	public function voidCapture(int $captureId, string $actorUid, string $expectedUpdatedAt): TcTimeCaptures
+	{
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt): TcTimeCaptures {
+			$capture = $this->loadOwnedCapture($captureId, $actorUid);
+			if ($capture->getState() !== TcTimeCaptures::STATE_BOOKED) {
+				throw new ValidationException(['state' => 'invalid_capture_state'], 'invalid_capture_state');
+			}
+			$missingAlready = $capture->getSyncState() === TcTimeCaptures::SYNC_BLOCKED && $capture->getSyncError() === 'projectcheck_entry_missing';
+			if (!in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_NONE, TcTimeCaptures::SYNC_SYNCED], true) && !$missingAlready) {
+				throw new ValidationException(['syncState' => 'invalid_capture_state'], 'invalid_capture_state');
+			}
+			$this->assertExpectedToken($capture, $expectedUpdatedAt);
+			if ($capture->getPcTimeEntryId() !== null && !$missingAlready) {
+				$this->guardProjectCheckLink($capture);
+			}
+			if ($capture->getPcTimeEntryId() !== null && !$missingAlready) {
+				$result = $this->projectCheck->deleteCapture($actorUid, (int)$capture->getPcTimeEntryId());
+				if (!$result['ok'] && ($result['code'] ?? '') !== 'missing') {
+					$this->markSyncFailure($capture, (string)($result['code'] ?? 'unavailable'));
+					throw new ValidationException(['projectCheck' => $this->wireCode((string)($result['code'] ?? 'projectcheck_unavailable'))], $this->wireCode((string)($result['code'] ?? 'projectcheck_unavailable')));
+				}
+			}
+			return $this->stateTransitionLocked($captureId, $actorUid, $expectedUpdatedAt, TcTimeCaptures::STATE_BOOKED, TcTimeCaptures::STATE_CANCELLED, function (TcTimeCaptures $capture, \DateTimeImmutable $now): void {
+				$capture->setState(TcTimeCaptures::STATE_CANCELLED);
+				$capture->setStoppedAt($now->format('Y-m-d H:i:s'));
+				$capture->setPcTimeEntryId(null);
+				$capture->setSyncState(TcTimeCaptures::SYNC_NONE);
+				$capture->setSyncError(null);
+				$capture->setSyncNextAt(null);
+			}, false);
+		});
+	}
+
+
+	public function retrySync(int $captureId, string $actorUid): TcTimeCaptures
+	{
+		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid): TcTimeCaptures {
+			$capture = $this->captureMapper->findById($captureId);
+			if ($capture === null || !hash_equals($capture->getUserId(), $actorUid)) {
+				throw new CaptureNotFoundException();
+			}
+			if ($capture->getState() !== TcTimeCaptures::STATE_BOOKED || !in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_PENDING, TcTimeCaptures::SYNC_FAILED], true)) {
+				throw new ValidationException(['syncState' => 'invalid_capture_state'], 'invalid_capture_state');
+			}
+			$this->withCaptureLock($captureId, function () use ($capture): void {
+				$this->syncBookedCapture($capture);
+			});
+			return $this->captureMapper->findById($captureId) ?? $capture;
+		});
+	}
+
+	/** Attempt one outbox-style ProjectCheck write; local capture state remains authoritative evidence. */
+	public function syncBookedCapture(TcTimeCaptures $capture): void
+	{
+		if ($capture->getPcProjectId() === null || $capture->getDurationMinutes() === null || $capture->getWorkDate() === null) {
+			return;
+		}
+		$description = trim((string)$capture->getDescription());
+		if ($description === '') {
+			$description = 'Ticket ' . $capture->getTicketNumber();
+		}
+		$result = $this->projectCheck->upsertCapture(
+			$capture->getUserId(),
+			$capture->getPcTimeEntryId(),
+			(int)$capture->getPcProjectId(),
+			(string)$capture->getWorkDate(),
+			(int)$capture->getDurationMinutes(),
+			$description,
+			$capture->getUuid()
+		);
+		$fresh = $this->captureMapper->findById((int)$capture->getId());
+		if ($fresh === null) {
+			return;
+		}
+		if ($result['ok']) {
+			$expectedUpdatedAt = $fresh->getUpdatedAt();
+			$pcId = (int)(($result['data']['pcTimeEntryId'] ?? 0));
+			$this->captureMapper->updateSyncFieldsGuarded((int)$fresh->getId(), $expectedUpdatedAt, [
+				'pc_time_entry_id' => $pcId > 0 ? $pcId : $fresh->getPcTimeEntryId(),
+				'sync_state' => TcTimeCaptures::SYNC_SYNCED,
+				'sync_error' => null,
+				'sync_attempts' => 0,
+				'sync_next_at' => null,
+				'updated_at' => TcTimeCaptures::nextUpdatedAt($expectedUpdatedAt, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))),
+			]);
+			return;
+		}
+		$this->markSyncFailure($fresh, (string)($result['code'] ?? 'unavailable'));
+	}
+
+	private function markSyncFailure(TcTimeCaptures $capture, string $code): void
+	{
+		$blocked = in_array($code, ['billing_locked', 'modified_externally', 'missing'], true);
+		$transient = in_array($code, ['unavailable', 'conflict'], true);
+		$attempts = $capture->getSyncAttempts() + 1;
+		$state = $blocked ? TcTimeCaptures::SYNC_BLOCKED : ($transient && $attempts < 8 ? TcTimeCaptures::SYNC_PENDING : TcTimeCaptures::SYNC_FAILED);
+		$backoffMinutes = [5, 15, 60, 240][min($attempts - 1, 3)] ?? 60;
+		if ($attempts > 4) {
+			$backoffMinutes = 60;
+		}
+		$next = $state === TcTimeCaptures::SYNC_PENDING
+			? (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('+' . $backoffMinutes . ' minutes')->format('Y-m-d H:i:s')
+			: null;
+		$this->captureMapper->updateSyncFieldsGuarded((int)$capture->getId(), $capture->getUpdatedAt(), [
+			'sync_state' => $state,
+			'sync_error' => $this->wireCode($code),
+			'sync_attempts' => $attempts,
+			'sync_next_at' => $next,
+			'updated_at' => TcTimeCaptures::nextUpdatedAt($capture->getUpdatedAt(), new \DateTimeImmutable('now', new \DateTimeZone('UTC'))),
+		]);
+	}
+
+	/** Caller must already hold the per-user capture lock. */
+	private function stateTransitionLocked(int $captureId, string $actorUid, string $expectedUpdatedAt, string $expectedState, string $targetState, callable $mutate, bool $closeOpenSegments = true): TcTimeCaptures
+	{
+		$capture = $this->loadOwnedCapture($captureId, $actorUid);
+		if ($capture->getState() === $targetState && $targetState !== TcTimeCaptures::STATE_BOOKED) {
+			return $capture;
+		}
+		if ($capture->getState() !== $expectedState) {
+			throw new ValidationException(['state' => 'invalid_capture_state'], 'invalid_capture_state');
+		}
+		return $this->transitionLocked($capture, $expectedUpdatedAt, $expectedState, $mutate, $closeOpenSegments, $capture->getState() === TcTimeCaptures::STATE_PAUSED && $targetState === TcTimeCaptures::STATE_RUNNING);
+	}
+
+	private function transitionLocked(TcTimeCaptures $capture, string $expectedUpdatedAt, string $expectedState, callable $mutate, bool $closeOpenSegments, bool $openSegment = false): TcTimeCaptures
+	{
+		if ($expectedUpdatedAt !== '') {
+			$this->assertExpectedToken($capture, $expectedUpdatedAt);
+		}
+		$originalState = $capture->getState();
+		$originalUpdatedAt = $capture->getUpdatedAt();
+		$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+		$mutate($capture, $now);
+		$capture->setUpdatedAt(TcTimeCaptures::nextUpdatedAt($originalUpdatedAt, $now));
+
+		$this->db->beginTransaction();
+		try {
+			$nowText = $now->format('Y-m-d H:i:s');
+			if ($closeOpenSegments) {
+				$this->segmentMapper->closeOpenSegments((int)$capture->getId(), $nowText);
+			}
+			if ($openSegment) {
+				$segment = new TcTimeCaptureSegments();
+				$segment->setCaptureId((int)$capture->getId());
+				$segment->setStartedAt($nowText);
+				$this->segmentMapper->insert($segment);
+			}
+			$affected = $this->captureMapper->updateGuarded($capture, $originalState, $originalUpdatedAt);
+			if ($affected !== 1) {
+				throw new CaptureVersionConflictException();
+			}
+			$this->db->commit();
+			return $capture;
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
+	private function closeOpenSegmentEvidence(TcTimeCaptures $capture, \DateTimeImmutable $now): void
+	{
+		$open = $this->segmentMapper->findOpenByCaptureId((int)$capture->getId());
+		if ($open !== null) {
+			$capture->setAccumulatedSeconds($capture->getAccumulatedSeconds() + $this->openSegmentElapsedSeconds($open, $now->getTimestamp()));
+		}
+	}
+
+	private function pauseCaptureInTransaction(TcTimeCaptures $capture, \DateTimeImmutable $now): void
+	{
+		$this->closeOpenSegmentEvidence($capture, $now);
+		$this->segmentMapper->closeOpenSegments((int)$capture->getId(), $now->format('Y-m-d H:i:s'));
+		$originalUpdatedAt = $capture->getUpdatedAt();
+		$capture->setState(TcTimeCaptures::STATE_PAUSED);
+		$capture->setUpdatedAt(TcTimeCaptures::nextUpdatedAt($originalUpdatedAt, $now));
+		$affected = $this->captureMapper->updateGuarded($capture, TcTimeCaptures::STATE_RUNNING, $originalUpdatedAt);
+		if ($affected !== 1) {
+			throw new CaptureTransitionBusyException('Concurrent running capture changed outside the user lock');
+		}
+	}
+
+	private function enforceCap(TcTimeCaptures $capture): void
+	{
+		$open = $this->segmentMapper->findOpenByCaptureId((int)$capture->getId());
+		if ($open === null) {
+			return;
+		}
+		$baseSeconds = (int)$capture->getAccumulatedSeconds();
+		if ($baseSeconds > self::MAX_SECONDS) {
+			// A legitimate running timer crosses the cap through its open segment.
+			// Closed-segment evidence already beyond the cap is corruption and must
+			// not be silently truncated into a bookable 24h row.
+			$this->logger?->warning('TicketCheck: capture closed-segment evidence exceeds duration cap', [
+				'captureId' => (int)$capture->getId(),
+				'accumulatedSeconds' => $baseSeconds,
+			]);
+			return;
+		}
+		$elapsed = $this->rawEvidenceSeconds($capture);
+		if ($elapsed < self::MAX_SECONDS) {
+			return;
+		}
+		$capOpenSeconds = self::MAX_SECONDS - $baseSeconds;
+		$startTs = strtotime((string)$open->getStartedAt() . ' UTC');
+		if ($startTs === false) {
+			$this->logger?->warning('TicketCheck: capture segment has unparseable start time', ['captureId' => (int)$capture->getId()]);
+			return;
+		}
+		$capAt = $startTs + $capOpenSeconds;
+		$capText = gmdate('Y-m-d H:i:s', $capAt);
+		$expectedState = TcTimeCaptures::STATE_RUNNING;
+		$expectedUpdatedAt = $capture->getUpdatedAt();
+
+		// Do not mutate the caller-visible entity until the guarded write wins.
+		// Cap evaluation can happen on a read path concurrently with a transition;
+		// the CAS row predicate is the anti-corruption boundary for that race.
+		$capped = clone $capture;
+		$capped->setAccumulatedSeconds(self::MAX_SECONDS);
+		$capped->setState(TcTimeCaptures::STATE_STOPPED);
+		$capped->setStoppedAt($capText);
+		$capped->setUpdatedAt(TcTimeCaptures::nextUpdatedAt($expectedUpdatedAt, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+		$this->db->beginTransaction();
+		try {
+			$this->segmentMapper->closeOpenSegments((int)$capture->getId(), $capText);
+			$affected = $this->captureMapper->updateGuarded($capped, $expectedState, $expectedUpdatedAt);
+			if ($affected !== 1) {
+				throw new CaptureVersionConflictException();
+			}
+			$this->db->commit();
+			$capture->setAccumulatedSeconds(self::MAX_SECONDS);
+			$capture->setState(TcTimeCaptures::STATE_STOPPED);
+			$capture->setStoppedAt($capText);
+			$capture->setUpdatedAt($capped->getUpdatedAt());
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			$this->logger?->info('TicketCheck: capture duration cap race lost or write failed', ['captureId' => (int)$capture->getId(), 'error' => $e::class]);
+		}
+	}
+
+	/** @param TcTimeCaptures[] $rows */
+	private function reconcileVisibleLinks(string $actorUid, array $rows): void
+	{
+		$ids = [];
+		foreach ($rows as $capture) {
+			if ($capture->getPcTimeEntryId() !== null && hash_equals($capture->getUserId(), $actorUid) && in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_SYNCED, TcTimeCaptures::SYNC_BLOCKED], true)) {
+				$ids[] = (int)$capture->getPcTimeEntryId();
+			}
+		}
+		if ($ids === []) {
+			return;
+		}
+		$links = $this->projectCheck->inspectCaptureLinks($actorUid, array_slice($ids, 0, 50));
+		foreach ($rows as $capture) {
+			$id = (int)($capture->getPcTimeEntryId() ?? 0);
+			$state = $id > 0 ? (string)($links[$id]['state'] ?? '') : '';
+			if ($state === 'modified_externally') {
+				$this->setBlockedLinkState($capture, 'projectcheck_link_broken');
+			} elseif ($state === 'missing') {
+				$this->setBlockedLinkState($capture, 'projectcheck_entry_missing');
+			}
+		}
+	}
+
+	private function guardProjectCheckLink(TcTimeCaptures $capture): void
+	{
+		if ($capture->getPcTimeEntryId() === null) {
+			return;
+		}
+		$links = $this->projectCheck->inspectCaptureLinks($capture->getUserId(), [(int)$capture->getPcTimeEntryId()]);
+		$state = (string)($links[(int)$capture->getPcTimeEntryId()]['state'] ?? '');
+		if ($state === 'modified_externally') {
+			$this->setBlockedLinkState($capture, 'projectcheck_link_broken');
+			throw new ValidationException(['projectCheck' => 'projectcheck_link_broken'], 'projectcheck_link_broken');
+		}
+		if ($state === 'missing') {
+			$this->setBlockedLinkState($capture, 'projectcheck_entry_missing');
+			throw new ValidationException(['projectCheck' => 'projectcheck_entry_missing'], 'projectcheck_entry_missing');
+		}
+	}
+
+	private function setBlockedLinkState(TcTimeCaptures $capture, string $code): void
+	{
+		if ($capture->getSyncState() === TcTimeCaptures::SYNC_BLOCKED && $capture->getSyncError() === $code) {
+			return;
+		}
+		$this->captureMapper->updateSyncFieldsGuarded((int)$capture->getId(), $capture->getUpdatedAt(), [
+			'sync_state' => TcTimeCaptures::SYNC_BLOCKED,
+			'sync_error' => $code,
+			'sync_next_at' => null,
+			'updated_at' => TcTimeCaptures::nextUpdatedAt($capture->getUpdatedAt(), new \DateTimeImmutable('now', new \DateTimeZone('UTC'))),
+		]);
+		$capture->setSyncState(TcTimeCaptures::SYNC_BLOCKED);
+		$capture->setSyncError($code);
+	}
+
+	/** Reconcile one owner-visible ProjectCheck link through the read facade; direct delete/edit stays authoritative. */
+	public function reconcileCaptureLink(TcTimeCaptures $capture): void
+	{
+		if ($capture->getPcTimeEntryId() === null || !in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_SYNCED, TcTimeCaptures::SYNC_BLOCKED], true)) {
+			return;
+		}
+		$links = $this->projectCheck->inspectCaptureLinks($capture->getUserId(), [(int)$capture->getPcTimeEntryId()]);
+		$state = (string)($links[(int)$capture->getPcTimeEntryId()]['state'] ?? '');
+		if ($state === 'modified_externally') {
+			$this->setBlockedLinkState($capture, 'projectcheck_link_broken');
+		} elseif ($state === 'missing') {
+			$this->setBlockedLinkState($capture, 'projectcheck_entry_missing');
+		}
+	}
+
+	public function serializeCapture(TcTimeCaptures $capture, string $actorUid): array
+	{
+		$segments = array_map(static fn(TcTimeCaptureSegments $segment): array => $segment->toApiArray(), $this->segmentMapper->findByCaptureId((int)$capture->getId()));
+		$elapsed = $segments === [] ? null : $this->evidenceSeconds($capture);
+		$isOwner = hash_equals($capture->getUserId(), $actorUid);
+		$state = $capture->getState();
+		$retryable = in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_PENDING, TcTimeCaptures::SYNC_FAILED], true);
+		return [
+			'id' => (int)$capture->getId(),
+			'uuid' => $capture->getUuid(),
+			'ticketId' => (int)$capture->getTicketId(),
+			'ticketNumber' => $capture->getTicketNumber(),
+			'userId' => $capture->getUserId(),
+			'state' => $state,
+			'startedAt' => $this->rfc3339((string)$capture->getStartedAt()),
+			'elapsedSeconds' => $elapsed,
+			'isRunning' => $state === TcTimeCaptures::STATE_RUNNING,
+			'canPause' => $isOwner && $state === TcTimeCaptures::STATE_RUNNING,
+			'canResume' => $isOwner && $state === TcTimeCaptures::STATE_PAUSED,
+			'canStop' => $isOwner && in_array($state, [TcTimeCaptures::STATE_RUNNING, TcTimeCaptures::STATE_PAUSED], true),
+			'canBook' => $isOwner && $state === TcTimeCaptures::STATE_STOPPED,
+			'canCorrect' => $isOwner && $state === TcTimeCaptures::STATE_BOOKED,
+			'canCancel' => $isOwner && in_array($state, [TcTimeCaptures::STATE_RUNNING, TcTimeCaptures::STATE_PAUSED, TcTimeCaptures::STATE_STOPPED], true),
+			'canVoid' => $isOwner && $state === TcTimeCaptures::STATE_BOOKED,
+			'canRetrySync' => $isOwner && $state === TcTimeCaptures::STATE_BOOKED && $retryable,
+			'workDate' => $capture->getWorkDate(),
+			'durationMinutes' => $capture->getDurationMinutes(),
+			'description' => $capture->getDescription(),
+			'project' => $capture->getPcProjectId() === null ? null : ['projectId' => (int)$capture->getPcProjectId()],
+			'sync' => [
+				'state' => $capture->getSyncState(),
+				'error' => $capture->getSyncError(),
+				'attempts' => (int)$capture->getSyncAttempts(),
+				'nextRetryAt' => $capture->getSyncNextAt() === null ? null : $this->rfc3339((string)$capture->getSyncNextAt()),
+			],
+			'updatedAt' => $this->rfc3339((string)$capture->getUpdatedAt()),
+		];
+	}
+
+	public function mutationPayloadHash(string $action, int $captureId, array $payload): string
+	{
+		ksort($payload);
+		return hash('sha256', json_encode(['v1', $action, $captureId, $payload], JSON_THROW_ON_ERROR));
+	}
+
+	private function evidenceSeconds(TcTimeCaptures $capture): int
+	{
+		return min($this->rawEvidenceSeconds($capture), self::MAX_SECONDS);
+	}
+
+	private function rawEvidenceSeconds(TcTimeCaptures $capture): int
+	{
+		$seconds = (int)$capture->getAccumulatedSeconds();
+		foreach ($this->segmentMapper->findByCaptureId((int)$capture->getId()) as $segment) {
+			if ($segment->getEndedAt() === null) {
+				$seconds += $this->openSegmentElapsedSeconds($segment);
+			}
+		}
+		return $seconds;
+	}
+
+	private function openSegmentElapsedSeconds(TcTimeCaptureSegments $segment, ?int $nowTs = null): int
+	{
+		$startTs = strtotime((string)$segment->getStartedAt() . ' UTC');
+		if ($startTs === false) {
+			$this->logger?->warning('TicketCheck: capture segment has unparseable start time', ['captureId' => (int)$segment->getCaptureId()]);
+			return 0;
+		}
+		$elapsed = ($nowTs ?? time()) - $startTs;
+		if ($elapsed < 0) {
+			$this->logger?->warning('TicketCheck: server clock moved backwards; clamping open capture segment elapsed at zero', [
+				'captureId' => (int)$segment->getCaptureId(),
+				'negativeElapsedSeconds' => $elapsed,
+			]);
+			return 0;
+		}
+		return $elapsed;
+	}
+
+	/** @return array{string,int,string,?int} */
+	private function validatedBookingInput(string $workDate, int $durationMinutes, string $description, ?int $pcProjectId): array
+	{
+		$date = \DateTimeImmutable::createFromFormat('!Y-m-d', $workDate, new \DateTimeZone('UTC'));
+		if (!$date || $date->format('Y-m-d') !== $workDate || $date > new \DateTimeImmutable('today', new \DateTimeZone('UTC'))) {
+			throw new ValidationException(['workDate' => 'invalid_work_date'], 'invalid_work_date');
+		}
+		if ($durationMinutes < 1 || $durationMinutes > 1440) {
+			throw new ValidationException(['durationMinutes' => 'invalid_duration_minutes'], 'invalid_duration_minutes');
+		}
+		$description = trim($description);
+		if (strlen($description) > 1000) {
+			throw new ValidationException(['description' => 'invalid_description'], 'invalid_description');
+		}
+		if ($pcProjectId !== null && $pcProjectId <= 0) {
+			throw new ValidationException(['pcProjectId' => 'invalid_project'], 'invalid_project');
+		}
+		if ($pcProjectId === null && $this->projectCheck->isProjectRequired()) {
+			throw new ValidationException(['pcProjectId' => 'invalid_project'], 'invalid_project');
+		}
+		return [$workDate, $durationMinutes, $description, $pcProjectId];
+	}
+
+	private function loadTicket(int $ticketId): \OCA\Ticketcheck\Db\Ticket
+	{
+		try {
+			return $this->ticketMapper->find($ticketId);
+		} catch (DoesNotExistException|\OCP\AppFramework\Db\MultipleObjectsReturnedException) {
+			throw new CaptureNotFoundException();
+		}
+	}
+
+	private function loadOwnedCapture(int $captureId, string $actorUid): TcTimeCaptures
+	{
+		$capture = $this->captureMapper->findById($captureId);
+		if ($capture === null || !hash_equals($capture->getUserId(), $actorUid)) {
+			throw new CaptureNotFoundException();
+		}
+		if ($capture->getState() === TcTimeCaptures::STATE_RUNNING) {
+			$this->enforceCap($capture);
+			$capture = $this->captureMapper->findById($captureId) ?? $capture;
+		}
+		$this->assertSegmentInvariant($capture);
+		return $capture;
+	}
+
+	private function assertSegmentInvariant(TcTimeCaptures $capture): void
+	{
+		$openCount = $this->segmentMapper->countOpenByCaptureId((int)$capture->getId());
+		$expected = $capture->getState() === TcTimeCaptures::STATE_RUNNING ? 1 : 0;
+		if ($openCount !== $expected) {
+			$this->logger?->warning('TicketCheck: inconsistent capture segment state', [
+				'captureId' => (int)$capture->getId(),
+				'state' => $capture->getState(),
+				'openSegments' => $openCount,
+				'expectedOpenSegments' => $expected,
+			]);
+			throw new ValidationException(['state' => 'capture_inconsistent'], 'capture_inconsistent');
+		}
+	}
+
+	private function assertExpectedToken(TcTimeCaptures $capture, string $expectedUpdatedAt): void
+	{
+		if ($expectedUpdatedAt === '' || !hash_equals($this->rfc3339((string)$capture->getUpdatedAt()), $expectedUpdatedAt) && !hash_equals((string)$capture->getUpdatedAt(), $expectedUpdatedAt)) {
+			throw new CaptureVersionConflictException();
+		}
+	}
+
+	private function assertUuid(string $uuid, string $field): void
+	{
+		if ($uuid === '') {
+			throw new ValidationException([$field => 'missing_capture_uuid'], 'missing_capture_uuid');
+		}
+		if (!preg_match(self::UUID_PATTERN, $uuid)) {
+			throw new ValidationException([$field => 'invalid_capture_uuid'], 'invalid_capture_uuid');
+		}
+	}
+
+	private function creationHash(string $kind, int $ticketId, string $actorUid, string $workDate, int $minutes, ?int $pcProjectId, string $description = ''): string
+	{
+		return hash('sha256', implode("\n", ['v1', $kind, (string)$ticketId, $actorUid, $workDate, (string)$minutes, (string)($pcProjectId ?? ''), trim($description)]));
+	}
+
+	private function assertCreateReplay(TcTimeCaptures $capture, string $actorUid, string $payloadHash): void
+	{
+		if (!hash_equals($capture->getUserId(), $actorUid) || !hash_equals((string)$capture->getCreatePayloadHash(), $payloadHash)) {
+			throw new CaptureIdempotencyMismatchException();
+		}
+	}
+
+	private function wireCode(string $facadeCode): string
+	{
+		return match ($facadeCode) {
+			'permission_denied' => 'projectcheck_permission_denied',
+			'validation_failed' => 'projectcheck_validation_failed',
+			'billing_locked' => 'projectcheck_entry_locked',
+			'missing' => 'projectcheck_entry_missing',
+			'modified_externally' => 'projectcheck_link_broken',
+			default => 'projectcheck_unavailable',
+		};
+	}
+
+	private function assertFeatureEnabled(): void
+	{
+		if (!$this->projectCheck->isTimeCaptureEnabled()) {
+			throw new ValidationException(['timeCapture' => 'capture_not_editable'], 'capture_not_editable');
+		}
+	}
+
+	private function now(): string
+	{
+		return gmdate('Y-m-d H:i:s');
+	}
+
+	private function rfc3339(string $mysql): string
+	{
+		$ts = strtotime($mysql . ' UTC');
+		return $ts === false ? $mysql : gmdate('c', $ts);
+	}
+
+	/** @template T @param callable():T $callback @return T */
+	private function withCaptureLock(int $captureId, callable $callback): mixed
+	{
+		$key = 'tc/timecap-capture/' . $captureId;
+		try {
+			$this->locking->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE, 'TicketCheck time capture sync');
+		} catch (LockedException $e) {
+			throw new CaptureTransitionBusyException('Capture sync busy', 0, $e);
+		}
+		try {
+			return $callback();
+		} finally {
+			try {
+				$this->locking->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+			} catch (\Throwable) {
+				// Lock release failures must not mask the domain result.
+			}
+		}
+	}
+
+	/** @template T @param callable():T $callback @return T */
+	private function withUserLock(string $actorUid, callable $callback): mixed
+	{
+		$key = 'tc/timecap/' . substr(hash('sha256', $actorUid), 0, 32);
+		try {
+			$this->locking->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE, 'TicketCheck time capture');
+		} catch (LockedException $e) {
+			throw new CaptureTransitionBusyException('Capture transition busy', 0, $e);
+		}
+		try {
+			return $callback();
+		} finally {
+			try {
+				$this->locking->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+			} catch (\Throwable) {
+				// Lock release failures must not mask the domain result.
 			}
 		}
 	}

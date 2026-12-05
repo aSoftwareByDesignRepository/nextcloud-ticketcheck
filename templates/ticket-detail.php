@@ -36,10 +36,23 @@ $localeFormat = $_['localeFormat'] ?? null;
                 <div class="ticket-detail-header__row">
                     <div class="ticket-detail-header__main">
                         <div class="ticket-detail-header__meta" role="group" aria-label="<?php p($l->t('status_and_priority')); ?>">
-                            <span class="helpdesk-badge helpdesk-badge--<?php p(str_replace('_', '-', $_['ticket']->getStatus())); ?>" 
-                                  title="<?php p($l->t('status_' . $_['ticket']->getStatus())); ?>" 
-                                  aria-label="<?php p($l->t('status') . ': ' . $l->t('status_' . $_['ticket']->getStatus())); ?>">
-                                <?php p($l->t('status_' . $_['ticket']->getStatus())); ?>
+                            <?php
+                                $stKey = (string)$_['ticket']->getStatus();
+                                $stLabel = (string)(($_['statusLabelMap'] ?? [])[$stKey] ?? $stKey);
+                                $stState = 'open';
+                                foreach ((array)($_['statusCatalog'] ?? []) as $_sm) { if ((string)($_sm['key'] ?? '') === $stKey) { $stState = (string)($_sm['stateClass'] ?? $stState); break; } }
+                                if (!isset($_['statusLabelMap'][$stKey])) {
+                                    $norm = str_replace(['waiting_customer','resolved','closed','working','inprogress','open'], ['waiting','done','done','in_progress','in_progress','new'], $stKey);
+                                    if (isset(($_['statusLabelMap'] ?? [])[$norm])) { $stLabel = (string)$_['statusLabelMap'][$norm]; }
+                                    $stState = in_array($norm, ['done'], true) ? 'closed' : (in_array($norm,['waiting'],true)?'waiting':'open');
+                                }
+                            ?>
+                            <span class="helpdesk-badge helpdesk-badge--<?php p(str_replace('_', '-', $stKey)); ?> helpdesk-badge--state-<?php p($stState); ?>"
+                                  title="<?php p($stLabel); ?>"
+                                  aria-label="<?php p($l->t('status') . ': ' . $stLabel); ?>"
+                                  data-status-key="<?php p($stKey); ?>"
+                                  data-status-state="<?php p($stState); ?>">
+                                <?php p($stLabel); ?>
                             </span>
                             <span class="helpdesk-badge helpdesk-badge--priority-<?php p($_['ticket']->getPriority()); ?>"
                                   aria-label="<?php p($l->t('priority') . ': ' . $l->t('priority_' . $_['ticket']->getPriority())); ?>">
@@ -98,6 +111,8 @@ $localeFormat = $_['localeFormat'] ?? null;
             </div>
 
             <?php include __DIR__ . '/common/ticket-detail-quick-actions.php'; ?>
+
+            <?php include __DIR__ . '/common/time-capture-panel.php'; ?>
 
             <div class="ticket-detail-layout">
             <div class="ticket-detail-layout__main">
@@ -562,6 +577,10 @@ $localeFormat = $_['localeFormat'] ?? null;
                                 <label class="helpdesk-form-label" id="comment-attachments-heading" for="comment-attachments">
                                     <?php p($l->t('Attach Files (Optional)')); ?>
                                 </label>
+                                <div class="tc-files-attach" data-tc-files-attach>
+                                    <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                    <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                                </div>
                                 <div class="ticket-detail-upload-dropzone"
                                     data-attachment-dropzone="ticket-detail-reply"
                                     role="button"

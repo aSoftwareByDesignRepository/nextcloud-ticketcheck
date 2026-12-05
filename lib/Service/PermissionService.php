@@ -205,6 +205,29 @@ class PermissionService
     }
 
     /**
+     * Central gate for the authenticated customer-portal Files picker.
+     * Only a real Nextcloud account with requester scope may use portal Files
+     * attach; passwordless portal identities and contained guest accounts are
+     * strictly excluded. Staff authorization is checked separately on staff
+     * surfaces and must not depend on requester membership.
+     */
+    public function canUsePortalFilesPicker(): bool
+    {
+        if ($this->isGuest()) {
+            return false;
+        }
+        $uid = (string)($this->getCurrentUserId() ?? '');
+        if ($uid === '' || PortalActorResolver::isIdentityActor($uid)) {
+            return false;
+        }
+        try {
+            return $this->isRequesterGroupMember($uid);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * Whether the uid holds requester-scope group membership under the
      * requester master toggle. Low-level predicate — used by isRequester(),
      * hasEnabledHelpdeskScope(), the directory door, and the dual-role

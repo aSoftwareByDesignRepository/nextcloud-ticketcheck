@@ -31,6 +31,7 @@ class MergeService
 		private readonly IDBConnection $db,
 		private readonly TicketWorkflowLock $workflowLock,
 		private ?\OCA\Ticketcheck\Service\TicketResourceService $ticketResources = null,
+		private readonly ?TimerStateMachine $timeCaptures = null,
 	) {
 	}
 
@@ -136,6 +137,9 @@ class MergeService
 			$attachmentsMoved = $this->attachmentMapper->moveToTicket($sourceId, $targetId);
 			$commentsMoved = $this->commentMapper->moveToTicket($sourceId, $targetId);
 			$relationStats = $this->ticketRelationService->transferOnMerge($sourceId, $targetId);
+			if ($this->timeCaptures !== null) {
+				$this->timeCaptures->transferOnMerge($sourceId, $targetId);
+			}
 
 			if (!$this->ticketMapper->markMergedIfUnmerged($sourceId, $targetId)) {
 				throw new \InvalidArgumentException('Source ticket is already merged');

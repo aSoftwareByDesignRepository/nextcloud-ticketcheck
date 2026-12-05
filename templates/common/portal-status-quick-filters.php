@@ -15,13 +15,22 @@ $filterMode = (string)($filterMode ?? 'link');
 $currentStatusFilter = (string)($currentStatusFilter ?? '');
 $filterBaseUrl = (string)($filterBaseUrl ?? '');
 
-$statusDefs = [
-	'' => 'all_statuses',
-	'new' => 'new_status',
-	'in_progress' => 'in_progress_status',
-	'waiting' => 'waiting_status',
-	'done' => 'done_status',
-];
+$statusDefs = ['' => $l->t('all_statuses')];
+$__statusOpts = is_array($_['statusOptions'] ?? null) ? $_['statusOptions'] : [];
+if ($__statusOpts !== []) {
+	foreach ($__statusOpts as $__so) {
+		$__k = (string)($__so['key'] ?? '');
+		if ($__k === '' || empty($__so['enabled'])) { continue; }
+		$statusDefs[$__k] = (string)($__so['label'] ?? ($__so['key'] ?? ''));
+	}
+} else {
+	$statusDefs += [
+		'new' => $l->t('new_status'),
+		'in_progress' => $l->t('in_progress_status'),
+		'waiting' => $l->t('waiting_status'),
+		'done' => $l->t('done_status'),
+	];
+}
 
 $buildFilterUrl = static function (string $base, string $status): string {
 	if ($status === '') {
@@ -49,13 +58,13 @@ $buildFilterUrl = static function (string $base, string $status): string {
 						class="<?php p($toggleClass); ?> portal-status-chip"
 						data-filter-status="<?php p($statusKey); ?>"
 						<?php if ($isActive): ?>aria-pressed="true"<?php else: ?>aria-pressed="false"<?php endif; ?>>
-						<?php p($l->t($labelKey)); ?>
+						<?php p((string)$labelKey); ?>
 					</button>
 				<?php else: ?>
 					<a href="<?php p($buildFilterUrl($filterBaseUrl, $statusKey)); ?>"
 						class="<?php p($toggleClass); ?>"
 						<?php if ($isActive): ?>aria-current="page"<?php endif; ?>>
-						<?php p($l->t($labelKey)); ?>
+						<?php p((string)$labelKey); ?>
 					</a>
 				<?php endif; ?>
 			<?php endforeach; ?>

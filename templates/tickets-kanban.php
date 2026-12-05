@@ -22,24 +22,49 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
 	return $categoryLabelMap[$key] ?? $key;
 };
 $tickets = $_['tickets'] ?? [];
-$columns = [
-    'new' => [],
-    'in_progress' => [],
-    'waiting' => [],
-    'done' => [],
-];
-
+$statusCatalog = is_array($_['statusCatalog'] ?? null) ? $_['statusCatalog'] : [];
+$statusOptions = is_array($_['statusOptions'] ?? null) ? $_['statusOptions'] : [];
+$statusLabelMap = is_array($_['statusLabelMap'] ?? null) ? $_['statusLabelMap'] : [];
+if ($statusOptions === []) {
+    $statusOptions = [
+        ['key' => 'new', 'label' => $l->t('status_new'), 'stateClass' => 'open', 'enabled' => true],
+        ['key' => 'in_progress', 'label' => $l->t('status_in_progress'), 'stateClass' => 'open', 'enabled' => true],
+        ['key' => 'waiting', 'label' => $l->t('status_waiting'), 'stateClass' => 'waiting', 'enabled' => true],
+        ['key' => 'done', 'label' => $l->t('status_done'), 'stateClass' => 'closed', 'enabled' => true],
+    ];
+}
+foreach ($statusOptions as $opt) {
+    $k = (string)($opt['key'] ?? '');
+    if ($k !== '' && !isset($statusLabelMap[$k])) { $statusLabelMap[$k] = (string)($opt['label'] ?? $k); }
+}
+$legacyAlias = static fn(string $s): string => match(strtolower(trim($s))) {
+    'open' => 'new', 'working', 'inprogress' => 'in_progress', 'waiting_customer' => 'waiting', 'resolved', 'closed' => 'done', default => strtolower(trim($s)),
+};
+$columns = [];
+$columnMeta = [];
+foreach ($statusOptions as $opt) {
+    $k = (string)($opt['key'] ?? '');
+    if ($k === '') continue;
+    $columns[$k] = [];
+    $columnMeta[$k] = $opt;
+}
+// Keep unknown/disabled statuses with tickets as archival columns.
 foreach ($tickets as $ticket) {
-    $status = $ticket->getStatus();
-    if ($status === 'working' || $status === 'open') {
-        $status = 'in_progress';
-    } elseif ($status === 'resolved' || $status === 'closed') {
-        $status = 'done';
-    }
+    $status = $legacyAlias((string)$ticket->getStatus());
     if (!isset($columns[$status])) {
-        $status = 'new';
+        $columns[$status] = [];
+        $columnMeta[$status] = ['key' => $status, 'label' => $statusLabelMap[$status] ?? $status, 'stateClass' => 'open', 'enabled' => false, 'archived' => true];
     }
     $columns[$status][] = $ticket;
+}
+// Hide empty disabled/archived columns
+foreach ($columns as $k => $items) {
+    $meta = $columnMeta[$k] ?? [];
+    $enabled = !empty($meta['enabled']);
+    $archived = !empty($meta['archived']);
+    if (!$enabled && $items === [] && $k !== '') {
+        unset($columns[$k], $columnMeta[$k]);
+    }
 }
 
 $priorityBadgeClass = static function (string $priority): string {
@@ -65,8 +90,16 @@ $statusBadgeClass = static function (string $status): string {
     return 'helpdesk-badge helpdesk-badge--new';
 };
 
-$kanbanColumnClass = static function (string $columnStatus): string {
-    return 'tc-kanban__column tc-kanban__column--' . str_replace('_', '-', $columnStatus);
+$kanbanColumnClass = static function (string $columnStatus, array $meta = []): string {
+    $state = (string)($meta['stateClass'] ?? 'open');
+    $class = 'tc-kanban__column tc-kanban__column--state-' . preg_replace('/[^a-z-]/', '', $state);
+    if (in_array($columnStatus, ['new','in_progress','waiting','done'], true)) {
+        $class .= ' tc-kanban__column--' . str_replace('_', '-', $columnStatus);
+    }
+    if (empty($meta['enabled']) || !empty($meta['archived'])) {
+        $class .= ' tc-kanban__column--archived';
+    }
+    return $class;
 };
 ?>
 
@@ -82,14 +115,15 @@ $kanbanColumnClass = static function (string $columnStatus): string {
             <div class="tc-kanban-scroll">
             <div class="tc-kanban" role="region" aria-label="<?php p($l->t('kanban_board')); ?>" aria-describedby="tc-kanban-dnd-hint">
                 <p id="tc-kanban-dnd-hint" class="tc-sr-only"><?php p($l->t('kanban_dnd_hint')); ?></p>
-                <?php foreach ($columns as $status => $items): ?>
-                    <section class="<?php p($kanbanColumnClass($status)); ?>"
+                <?php foreach ($columns as $status => $items): $meta = $columnMeta[$status] ?? ['key'=>$status,'label'=>$statusLabelMap[$status] ?? $status,'stateClass'=>'open','enabled'=>false]; ?>
+                    <section class="<?php p($kanbanColumnClass($status, $meta)); ?>"
                         aria-labelledby="tc-kanban-col-<?php p($status); ?>"
-                        data-kanban-status="<?php p($status); ?>">
+                        data-kanban-status="<?php p($status); ?>"
+                        data-status-state="<?php p((string)($meta['stateClass'] ?? 'open')); ?>">
                         <header class="tc-kanban__column-header">
                             <h2 id="tc-kanban-col-<?php p($status); ?>" class="tc-kanban__column-title">
                                 <span class="tc-kanban__column-marker" aria-hidden="true"></span>
-                                <span class="tc-kanban__column-label"><?php p($l->t('status_' . $status)); ?></span>
+                                <span class="tc-kanban__column-label"><?php p((string)($meta['label'] ?? ($statusLabelMap[$status] ?? $status))); ?></span>
                                 <span class="tc-kanban__count" data-kanban-count>(<?php p((string) count($items)); ?>)</span>
                             </h2>
                         </header>
@@ -135,11 +169,19 @@ $kanbanColumnClass = static function (string $columnStatus): string {
                                                         '{title}' => $item->getTitle(),
                                                     ])); ?>">
                                                     <?php
-                                                        // Legal targets only — mirrors Ticket::TRANSITIONS enforced server-side.
-                                                        $cardStatusOptions = array_merge([$status], \OCA\Ticketcheck\Db\Ticket::allowedTransitionTargets($status));
+                                                        // Prefer server transition targets; fall back to all board statuses.
+                                                        $cardStatusOptions = [$status];
+                                                        $known = array_values(array_filter(array_map(static fn($o) => (string)($o['key'] ?? ''), (array)($_['statusOptions'] ?? []))));
+                                                        if (class_exists('\\OCA\\Ticketcheck\\Db\\Ticket')) {
+                                                            $legacyTargets = \OCA\Ticketcheck\Db\Ticket::allowedTransitionTargets($status);
+                                                            $cardStatusOptions = array_merge([$status], $legacyTargets);
+                                                        }
+                                                        // Add any enabled board statuses not already present (custom statuses / dynamic registry).
+                                                        foreach ($known as $k) { if ($k !== '' && !in_array($k, $cardStatusOptions, true)) { $cardStatusOptions[] = $k; } }
                                                         foreach ($cardStatusOptions as $columnStatus):
+                                                            $colLabel = (string)(($_['statusLabelMap'] ?? [])[$columnStatus] ?? $l->t('status_' . $columnStatus));
                                                     ?>
-                                                        <option value="<?php p($columnStatus); ?>" <?php if ($columnStatus === $status): ?>selected<?php endif; ?>><?php p($l->t('status_' . $columnStatus)); ?></option>
+                                                        <option value="<?php p($columnStatus); ?>" <?php if ($columnStatus === $status): ?>selected<?php endif; ?>><?php p($colLabel); ?></option>
                                                     <?php endforeach; ?>
                                                 </select>
                                                 <span class="tc-kanban__status-chevron" aria-hidden="true"><?php print_unescaped(IconCatalog::render('chevron-right')); ?></span>
@@ -170,11 +212,12 @@ $kanbanColumnClass = static function (string $columnStatus): string {
                                                     · <?php p($createdLabel); ?>
                                                 </p>
                                                 <div class="tc-kanban__card-footer">
-                                                    <span class="<?php p($statusBadgeClass($rawStatus)); ?> tc-kanban__status-badge"
+                                                    <?php $rawStatusLabel = (string)(($_['statusLabelMap'] ?? [])[$rawStatus] ?? ($_['statusLabelMap'][$status] ?? $l->t('status_' . $rawStatus))); $rawState = (string)(($columnMeta[$status]['stateClass'] ?? ($status==='done'?'closed':($status==='waiting'?'waiting':'open')))); ?>
+                                                    <span class="<?php p($statusBadgeClass($rawStatus)); ?> tc-kanban__status-badge helpdesk-badge--state-<?php p($rawState); ?>"
                                                         data-kanban-card-status
-                                                        title="<?php p($l->t('status_' . $rawStatus)); ?>"
+                                                        title="<?php p($rawStatusLabel); ?>"
                                                         aria-hidden="true">
-                                                        <?php p($l->t('status_' . $rawStatus)); ?>
+                                                        <?php p($rawStatusLabel); ?>
                                                     </span>
                                                     <span class="tc-badge <?php p($priorityBadgeClass($priority)); ?>" aria-hidden="true">
                                                         <?php p($l->t('priority_' . $priority)); ?>

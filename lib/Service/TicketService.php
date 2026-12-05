@@ -72,6 +72,8 @@ class TicketService
         private readonly ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null,
         private readonly ?\OCP\IUserManager $userManager = null,
         private readonly ?\OCP\EventDispatcher\IEventDispatcher $eventDispatcher = null,
+        private readonly ?TimerStateMachine $timeCaptures = null,
+        private readonly ?TicketStatusService $ticketStatuses = null,
     ) {
         $this->actorResolver = $actorResolver;
         $this->ticketMapper = $ticketMapper;
@@ -639,13 +641,7 @@ class TicketService
             $ticket->setCustomerName((string) $data['customer_name']);
         }
         if (array_key_exists('status', $data) && $data['status'] !== null && $data['status'] !== '') {
-            $status = (string) $data['status'];
-            if (!in_array($status, Ticket::getStatuses(), true)) {
-                throw new \Exception('Invalid status');
-            }
-            if (!Ticket::canTransition($ticket->getStatus(), $status)) {
-                throw new IllegalStatusTransitionException((string) $ticket->getStatus(), $status);
-            }
+            $status = $this->resolveStatusForWrite((string) $data['status'], (string) $ticket->getStatus());
             $ticket->setStatus($status);
             $this->syncClosedAtForStatus($ticket, $status);
         }
@@ -798,13 +794,7 @@ class TicketService
             $assertAuthorized($ticket);
         }
 
-        if (!in_array($status, Ticket::getStatuses(), true)) {
-            throw new \Exception('Invalid status');
-        }
-        if (!Ticket::canTransition($ticket->getStatus(), $status)) {
-            throw new IllegalStatusTransitionException((string) $ticket->getStatus(), $status);
-        }
-
+        $status = $this->resolveStatusForWrite((string) $status, (string) $ticket->getStatus());
         $ticket->setStatus($status);
         $ticket->setUpdatedAt(Ticket::nextUpdatedAt($ticket->getUpdatedAt()));
         $this->syncClosedAtForStatus($ticket, $status);
@@ -989,6 +979,12 @@ class TicketService
                             $assertAuthorized($ticket);
                         }
 
+                        if ($this->timeCaptures !== null) {
+                            foreach ($shellIdsNow as $shellId) {
+                                $this->timeCaptures->prepareTicketDeletion($shellId);
+                            }
+                            $this->timeCaptures->prepareTicketDeletion($id);
+                        }
                         foreach ($shellIdsNow as $shellId) {
                             $this->purgeTicketRowAndDependencies($shellId);
                         }
@@ -1052,6 +1048,7 @@ class TicketService
             $this->commentMoveMapper?->deleteByTicketId($id);
             $this->attachmentMapper->deleteByTicketId($id);
             $this->ticketRelationService->purgeForTicket($id);
+            $this->timeCaptures?->deleteRowsForTicket($id);
             $this->ticketMapper->delete($ticket);
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -1151,7 +1148,7 @@ class TicketService
         if ($assertAuthorized !== null) {
             $assertAuthorized($ticket);
         }
-        if ($requireOpen && !$ticket->isOpen()) {
+        if ($requireOpen && !$this->isTicketOpenForWorkflow($ticket)) {
             throw new \Exception('portal_ticket_closed_no_reply');
         }
 
@@ -1549,7 +1546,7 @@ class TicketService
                     if ($assertAuthorized !== null) {
                         $assertAuthorized($ticket);
                     }
-                    if ($requireOpen && !$ticket->isOpen()) {
+                    if ($requireOpen && !$this->isTicketOpenForWorkflow($ticket)) {
                         throw new \Exception('portal_ticket_closed_no_reply');
                     }
                     $boundCommentId = $this->assertCommentBelongsToTicket(
@@ -1583,6 +1580,97 @@ class TicketService
                     }
                 },
                 'TicketCheck attachment upload'
+            );
+        } catch (\InvalidArgumentException $e) {
+            throw new \Exception($e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * Persist a server-side staged attachment for an authenticated interactive
+     * actor (for example a copy staged from the actor's Nextcloud Files). This
+     * is the attachment authority path for non-multipart sources: the ticket
+     * lock is taken before bytes are persisted, authorization is re-evaluated
+     * against the locked row, merge tombstones are rejected, and orphaned bytes
+     * are removed when the DB insert fails.
+     *
+     * @param null|callable(Ticket):void $assertAuthorized
+     */
+    public function addAttachmentFromStoredFile(
+        int $ticketId,
+        string $tmpPath,
+        string $originalName,
+        int $fileSize,
+        string $mimeType,
+        ?int $commentId = null,
+        bool $requireOpen = false,
+        ?callable $assertAuthorized = null,
+        bool $rejectInternalComments = false
+    ): Attachment {
+        $actor = $this->actorTriple();
+        if ($actor === null) {
+            throw new \Exception('User not authenticated');
+        }
+        $actorUid = $actor[0];
+
+        try {
+            return $this->workflowLock->withTicketLocks(
+                [$ticketId],
+                function () use (
+                    $ticketId,
+                    $tmpPath,
+                    $originalName,
+                    $fileSize,
+                    $mimeType,
+                    $commentId,
+                    $actorUid,
+                    $requireOpen,
+                    $assertAuthorized,
+                    $rejectInternalComments
+                ): Attachment {
+                    try {
+                        $ticket = $this->ticketMapper->find($ticketId);
+                    } catch (\Exception $e) {
+                        throw new \Exception('Ticket not found');
+                    }
+                    $this->assertTicketNotMerged($ticket);
+                    if ($assertAuthorized !== null) {
+                        $assertAuthorized($ticket);
+                    }
+                    if ($requireOpen && !$this->isTicketOpenForWorkflow($ticket)) {
+                        throw new \Exception('portal_ticket_closed_no_reply');
+                    }
+                    $boundCommentId = $this->assertCommentBelongsToTicket(
+                        $ticketId,
+                        $commentId,
+                        $rejectInternalComments
+                    );
+
+                    $storedName = $this->attachmentUploadService->persistStoredFile(
+                        $ticketId,
+                        $tmpPath,
+                        $originalName
+                    );
+                    if ($storedName === null) {
+                        throw new \Exception('Failed to save file');
+                    }
+
+                    try {
+                        return $this->insertAttachmentRow(
+                            $ticketId,
+                            $storedName,
+                            $originalName,
+                            $fileSize,
+                            $mimeType,
+                            $boundCommentId,
+                            $actorUid
+                        );
+                    } catch (\Throwable $e) {
+                        $this->attachmentUploadService->deletePersistedFile($ticketId, $storedName);
+                        throw $e;
+                    }
+                },
+                'TicketCheck staged attachment'
             );
         } catch (\InvalidArgumentException $e) {
             throw new \Exception($e->getMessage(), 0, $e);
@@ -1675,7 +1763,7 @@ class TicketService
         if ($assertAuthorized !== null) {
             $assertAuthorized($ticket);
         }
-        if ($requireOpen && !$ticket->isOpen()) {
+        if ($requireOpen && !$this->isTicketOpenForWorkflow($ticket)) {
             throw new \Exception('portal_ticket_closed_no_reply');
         }
         $boundCommentId = $this->assertCommentBelongsToTicket(
@@ -2025,10 +2113,22 @@ class TicketService
             + $this->attachmentMapper->countRecentByUserId($userId, $since);
     }
 
+    public function isTicketOpenForWorkflow(Ticket $ticket): bool
+    {
+        $status = (string)$ticket->getStatus();
+        if ($this->ticketStatuses !== null) {
+            return $this->ticketStatuses->isOpenKey($status);
+        }
+        return $ticket->isOpen();
+    }
+
     private function syncClosedAtForStatus(Ticket $ticket, string $status): void
     {
-        if ($status === Ticket::STATUS_DONE) {
-            // Preserve the original close time when re-saving an already-done ticket.
+        $isClosed = $this->ticketStatuses !== null
+            ? $this->ticketStatuses->isClosedKey($status)
+            : in_array(strtolower(trim($status)), ['done', 'closed', 'resolved'], true);
+        if ($isClosed) {
+            // Preserve the original close time when re-saving an already-closed ticket.
             if ($ticket->getClosedAt() === null) {
                 $ticket->setClosedAt(new \DateTime());
             }
@@ -2036,6 +2136,25 @@ class TicketService
         }
 
         $ticket->setClosedAt(null);
+    }
+
+    private function resolveStatusForWrite(string $requested, string $currentStatus): string
+    {
+        if ($this->ticketStatuses !== null) {
+            $status = $this->ticketStatuses->resolveWriteKey($requested, false);
+            if (!$this->ticketStatuses->canTransition($currentStatus, $status)) {
+                throw new IllegalStatusTransitionException((string) $currentStatus, $status);
+            }
+            return $status;
+        }
+        $status = $requested;
+        if (!in_array($status, Ticket::getStatuses(), true)) {
+            throw new \Exception('Invalid status');
+        }
+        if (!Ticket::canTransition($currentStatus, $status)) {
+            throw new IllegalStatusTransitionException((string) $currentStatus, $status);
+        }
+        return $status;
     }
 
     /**

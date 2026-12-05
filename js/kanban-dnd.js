@@ -17,9 +17,8 @@
 		done: 'helpdesk-badge helpdesk-badge--done',
 	};
 
-	// Mirrors Ticket::TRANSITIONS (PHP single source of truth). The server
-	// still enforces — this only keeps each card's select offering legal
-	// moves after a successful drag, without a page reload.
+	// Mirrors legacy Ticket::TRANSITIONS. For custom statuses the server remains
+	// the source of truth; the UI offers all other board columns as targets.
 	const STATUS_TRANSITIONS = {
 		new: ['in_progress', 'waiting', 'done'],
 		in_progress: ['new', 'waiting', 'done'],
@@ -86,28 +85,40 @@
 			}
 		}
 
+		function knownStatuses() {
+			return columns.map(function (c) { return c.getAttribute('data-kanban-status'); }).filter(Boolean);
+		}
+		function statusLabelFor(status) {
+			const col = columnByStatus(status);
+			const labelEl = col ? col.querySelector('.tc-kanban__column-label') : null;
+			if (labelEl && labelEl.textContent) { return labelEl.textContent.trim(); }
+			return tSafe('status_' + status, status.replace(/_/g, ' '));
+		}
 		function updateCardBadge(card, status) {
 			const badge = card.querySelector('[data-kanban-card-status]');
 			if (!badge) {
 				return;
 			}
-			const label = tSafe('status_' + status, status.replace(/_/g, ' '));
-			badge.className = (STATUS_BADGE_CLASSES[status] || STATUS_BADGE_CLASSES.new) + ' tc-kanban__status-badge';
+			const label = statusLabelFor(status);
+			const col = columnByStatus(status);
+			const state = col ? (col.getAttribute('data-status-state') || 'open') : 'open';
+			badge.className = (STATUS_BADGE_CLASSES[status] || ('helpdesk-badge helpdesk-badge--status-' + status.replace(/_/g, '-') + ' helpdesk-badge--state-' + state)) + ' tc-kanban__status-badge';
 			badge.textContent = label;
 			badge.title = label;
+			badge.setAttribute('data-status-state', state);
 		}
 
 		function rebuildStatusOptions(card, status) {
 			const select = card.querySelector('[data-kanban-status-select]');
-			const targets = STATUS_TRANSITIONS[status] || Object.keys(STATUS_BADGE_CLASSES);
+			const targets = STATUS_TRANSITIONS[status] || knownStatuses().filter(function (s) { return s !== status; });
 			if (!select) {
 				return;
 			}
-			const options = [status].concat(targets);
+			const options = [status].concat(targets.filter(function (s) { return s !== status; }));
 			select.replaceChildren(options.map(function (s) {
 				const opt = document.createElement('option');
 				opt.value = s;
-				opt.textContent = tSafe('status_' + s, s.replace(/_/g, ' '));
+				opt.textContent = statusLabelFor(s);
 				opt.selected = s === status;
 				return opt;
 			}));

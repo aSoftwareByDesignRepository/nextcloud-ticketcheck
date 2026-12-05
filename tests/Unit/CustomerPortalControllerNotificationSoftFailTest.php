@@ -62,6 +62,7 @@ final class CustomerPortalControllerNotificationSoftFailTest extends TestCase
 	{
 		parent::setUp();
 		$this->ticketService = $this->createMock(TicketService::class);
+		$this->ticketService->method('isTicketOpenForWorkflow')->willReturn(true);
 		$this->permissionService = $this->createMock(PermissionService::class);
 		$this->notificationDispatcher = $this->createMock(TicketNotificationDispatcher::class);
 		$this->attachmentUploadService = $this->createMock(AttachmentUploadService::class);

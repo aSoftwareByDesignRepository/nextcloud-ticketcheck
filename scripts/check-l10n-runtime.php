@@ -113,6 +113,9 @@ foreach ($scanDirs as $dir) {
 			continue;
 		}
 		$path = $file->getPathname();
+		if (str_contains($path, '/vendor/')) {
+			continue;
+		}
 		if (!preg_match('/\.(php|js)$/', $path)) {
 			continue;
 		}

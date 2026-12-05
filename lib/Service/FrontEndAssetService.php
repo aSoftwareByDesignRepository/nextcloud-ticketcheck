@@ -150,6 +150,8 @@ class FrontEndAssetService
 		} else {
 			if ($pageScript === 'ticket-detail') {
 				Util::addScript(Application::APP_ID, 'common/ticket-search-picker');
+				Util::addScript(Application::APP_ID, 'common/files-picker');
+				Util::addScript(Application::APP_ID, 'files-attach');
 				// Geo block (spec geo-maps 2026-12): vendored Leaflet lazy-loads
 				// itself; the viewer + frame CSS only ship when coords exist.
 				if (!empty($templateParams['ticketHasGeo'])) {
@@ -157,6 +159,13 @@ class FrontEndAssetService
 					Util::addScript(Application::APP_ID, 'common/geo-map');
 				}
 			}
+			if (in_array($pageScript, ['ticket-form', 'portal-create', 'portal-ticket-detail'], true)) {
+				// Files attach controls are server-rendered only on eligible surfaces;
+				// loading the picker glue there is required for the control to work.
+				Util::addScript(Application::APP_ID, 'common/files-picker');
+				Util::addScript(Application::APP_ID, 'files-attach');
+			}
+
 			$resolved = null;
 			if ($pageScript !== null) {
 				// Use array_key_exists: map values may be null (no page script), and `??`
@@ -189,6 +198,9 @@ class FrontEndAssetService
 			}
 			if ($settingsSection === 'categories') {
 				Util::addScript(Application::APP_ID, 'settings-categories');
+			}
+			if ($settingsSection === 'statuses') {
+				Util::addScript(Application::APP_ID, 'settings-statuses');
 			}
 			if ($settingsSection === 'resources') {
 				Util::addScript(Application::APP_ID, 'settings-resources');

@@ -334,6 +334,54 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // TimeCapture feature + ProjectCheck sync controls
+    const timeCaptureForm = document.getElementById('time-capture-settings-form');
+    if (timeCaptureForm) {
+        const captureEnabled = document.getElementById('tc-setting-capture-enabled');
+        const pcEnabled = document.getElementById('tc-setting-pc-enabled');
+        const requireProject = document.getElementById('tc-setting-require-project');
+        function syncTimeCaptureToggles() {
+            const enabled = !!(captureEnabled && captureEnabled.checked);
+            const syncEnabled = enabled && !!(pcEnabled && pcEnabled.checked);
+            if (pcEnabled) {
+                pcEnabled.disabled = !enabled;
+                if (!enabled) pcEnabled.checked = false;
+            }
+            if (requireProject) {
+                requireProject.disabled = !syncEnabled;
+                if (!syncEnabled) requireProject.checked = false;
+            }
+        }
+        [captureEnabled, pcEnabled].forEach((el) => {
+            if (el) el.addEventListener('change', syncTimeCaptureToggles);
+        });
+        syncTimeCaptureToggles();
+        timeCaptureForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            syncTimeCaptureToggles();
+            const submitBtn = this.querySelector('button[type="submit"]');
+            setButtonBusy(submitBtn, true, 'Saving…');
+            requestJson('POST', '/apps/ticketcheck/settings/time-capture', {
+                timecapture_enabled: captureEnabled && captureEnabled.checked ? '1' : '0',
+                timecapture_projectcheck_enabled: pcEnabled && pcEnabled.checked ? '1' : '0',
+                timecapture_require_project: requireProject && requireProject.checked ? '1' : '0'
+            })
+                .then((resp) => {
+                    if (!resp.success) {
+                        throw new Error(resp.error || t('ticketcheck', 'error_saving_settings'));
+                    }
+                    announceSettings(t('ticketcheck', 'settings_saved'), 'success');
+                    syncTimeCaptureToggles();
+                })
+                .catch((err) => {
+                    announceSettings(t('ticketcheck', 'error_with_recovery', { message: err.message || t('ticketcheck', 'error_saving_settings') }), 'error');
+                })
+                .finally(() => {
+                    setButtonBusy(submitBtn, false, 'Saving…', 'save_settings');
+                });
+        });
+    }
+
     // SLA targets per priority and the business-hours calendar
     const slaForm = document.getElementById('sla-settings-form');
     if (slaForm) {

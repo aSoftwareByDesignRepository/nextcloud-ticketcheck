@@ -528,6 +528,62 @@
 
     }
 
+    function handleStandaloneAttachmentUpload() {
+        const form = document.getElementById('portal-standalone-upload-form');
+        if (!form) {
+            return;
+        }
+        const fileInput = form.querySelector('input[type="file"][name="file"]');
+        const status = document.getElementById('portal-standalone-upload-status');
+        let submitting = false;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            if (submitting) {
+                return;
+            }
+            const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+            if (!file) {
+                if (status) status.textContent = t('ticketcheck', 'please_select_file_to_upload');
+                return;
+            }
+            if (file.size > maxPerFileSize) {
+                if (status) status.textContent = t('ticketcheck', 'file_too_large', { filename: file.name });
+                return;
+            }
+            const submitUrl = form.getAttribute('data-submit-url');
+            const api = window.TicketCheckApi;
+            if (!submitUrl || !api || typeof api.postFormUrl !== 'function') {
+                if (status) status.textContent = t('ticketcheck', 'an_error_occurred');
+                return;
+            }
+            submitting = true;
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.setAttribute('aria-busy', 'true');
+            }
+            if (status) status.textContent = t('ticketcheck', 'uploading');
+            const data = new FormData();
+            data.append('file', file);
+            api.postFormUrl(submitUrl, data)
+                .then(function (result) {
+                    if (!result || result.success !== true) {
+                        throw new Error((result && (result.message || result.error)) || t('ticketcheck', 'failed_to_upload_file'));
+                    }
+                    if (status) status.textContent = result.message || t('ticketcheck', 'file_uploaded');
+                    window.setTimeout(function () { window.location.reload(); }, 500);
+                })
+                .catch(function (error) {
+                    if (status) status.textContent = error && error.message ? error.message : t('ticketcheck', 'failed_to_upload_file');
+                    submitting = false;
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.removeAttribute('aria-busy');
+                    }
+                });
+        });
+    }
+
     function handleSurveyForm() {
         const form = document.getElementById('survey-form');
         const starButtons = Array.from(document.querySelectorAll('.helpdesk-survey-star[data-rating]'));
@@ -662,6 +718,7 @@
 
     function initAll() {
         handleGuestReplyForm();
+        handleStandaloneAttachmentUpload();
         handleSurveyForm();
     }
 

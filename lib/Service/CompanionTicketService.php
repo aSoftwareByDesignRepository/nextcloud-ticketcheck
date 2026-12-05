@@ -53,7 +53,28 @@ class CompanionTicketService
 		private readonly ?TicketCategoryService $ticketCategories = null,
 		private readonly ?TicketResourceService $ticketResources = null,
 		private readonly ?TicketAssigneeService $assigneeService = null,
+		private readonly ?TicketStatusService $ticketStatuses = null,
+		private readonly ?TicketFilesAttachmentService $filesAttachments = null,
 	) {
+	}
+
+	private function openStatusKeys(): array {
+		if ($this->ticketStatuses !== null) {
+			return $this->ticketStatuses->openKeys();
+		}
+		return [Ticket::STATUS_NEW, Ticket::STATUS_IN_PROGRESS, Ticket::STATUS_WAITING];
+	}
+	private function waitingStatusKeys(): array {
+		if ($this->ticketStatuses !== null) {
+			return $this->ticketStatuses->keysForStateClass('waiting');
+		}
+		return [Ticket::STATUS_WAITING];
+	}
+	private function statusLabel(string $status): string {
+		return $this->ticketStatuses !== null ? $this->ticketStatuses->labelFor($status) : $status;
+	}
+	private function statusStateClass(string $status): string {
+		return $this->ticketStatuses !== null ? $this->ticketStatuses->stateClassFor($status) : (in_array($status, ['done','closed','resolved'], true) ? 'closed' : ($status === 'waiting' ? 'waiting' : 'open'));
 	}
 
 	/**
@@ -79,8 +100,8 @@ class CompanionTicketService
 		}
 
 		$statuses = match ($queue) {
-			'waiting' => [Ticket::STATUS_WAITING],
-			default => self::OPEN_STATUSES,
+			'waiting' => $this->waitingStatusKeys(),
+			default => $this->openStatusKeys(),
 		};
 		$assignedTo = $queue === 'mine' ? $uid : null;
 		$watchedBy = $queue === 'watching' ? $uid : null;
@@ -141,8 +162,9 @@ class CompanionTicketService
 	 */
 	public function queueCounts(string $uid): array
 	{
+		$open = $this->openStatusKeys();
 		$now = new \DateTimeImmutable();
-		$oldestBreachDue = $this->ticketMapper->oldestSlaBreach(self::OPEN_STATUSES, $now);
+		$oldestBreachDue = $this->ticketMapper->oldestSlaBreach($open, $now);
 
 		// C-05 edge "agent with no queues → CTA": an agent who has never been
 		// assigned or watched a ticket (any status) gets the widget's CTA
@@ -153,16 +175,16 @@ class CompanionTicketService
 
 		return [
 			'hasTickets' => $hasTickets,
-			'open' => $this->ticketMapper->countCompanionQueue(self::OPEN_STATUSES, null, null),
-			'mine' => $this->ticketMapper->countCompanionQueue(self::OPEN_STATUSES, $uid, null),
-			'waiting' => $this->ticketMapper->countCompanionQueue([Ticket::STATUS_WAITING], null, null),
-			'watching' => $this->ticketMapper->countCompanionQueue(self::OPEN_STATUSES, null, $uid),
-						// IGroupManager::getUserGroupIds takes IUser, not a uid string.
+			'open' => $this->ticketMapper->countCompanionQueue($open, null, null),
+			'mine' => $this->ticketMapper->countCompanionQueue($open, $uid, null),
+			'waiting' => $this->ticketMapper->countCompanionQueue($this->waitingStatusKeys(), null, null),
+			'watching' => $this->ticketMapper->countCompanionQueue($open, null, $uid),
+			// IGroupManager::getUserGroupIds takes IUser, not a uid string.
 			'team' => $this->ticketMapper->countCompanionQueue(
-				self::OPEN_STATUSES, null, null, $this->userGroupIds($uid)
+				$open, null, null, $this->userGroupIds($uid)
 			),
-			'unassigned' => $this->ticketMapper->countUnassignedOpen(self::OPEN_STATUSES),
-			'slaBreachCount' => $this->ticketMapper->countSlaBreachedOpen(self::OPEN_STATUSES, $now),
+			'unassigned' => $this->ticketMapper->countUnassignedOpen($open),
+			'slaBreachCount' => $this->ticketMapper->countSlaBreachedOpen($open, $now),
 			'slaOldestBreachMinutes' => $oldestBreachDue === null
 				? null
 				: max(0, intdiv($now->getTimestamp() - (new \DateTimeImmutable($oldestBreachDue))->getTimestamp(), 60)),
@@ -219,10 +241,22 @@ class CompanionTicketService
 			}
 		}
 
+		$statuses = Ticket::getStatuses();
+		$statusCatalog = [];
+		if ($this->ticketStatuses !== null) {
+			try {
+				$statusCatalog = $this->ticketStatuses->options(null, false);
+				$statuses = array_values(array_map(static fn(array $row): string => (string)$row['key'], $statusCatalog));
+			} catch (\Throwable $e) {
+				$this->logger->warning('Companion filter options: status registry failed', ['exception' => $e]);
+			}
+		}
+
 		return [
 			'projects' => $projects,
 			'priorities' => Ticket::getPriorities(),
-			'statuses' => Ticket::getStatuses(),
+			'statuses' => $statuses,
+			'statusCatalog' => $statusCatalog,
 			'categories' => $categories,
 			'resources' => $this->ticketResources !== null ? $this->ticketResources->options() : [],
 			'defaultCategory' => $this->ticketCategories !== null
@@ -356,8 +390,9 @@ class CompanionTicketService
 		if (count($ids) > self::BULK_MAX) {
 			throw new CompanionValidationException('too_many_tickets', 'At most 25 tickets per bulk request');
 		}
-		$normalizedStatus = Ticket::normalizeStatus($status);
-		if ($normalizedStatus === null || !in_array($normalizedStatus, Ticket::getStatuses(), true)) {
+		try {
+			$normalizedStatus = $this->normalizeTransitionStatus($status);
+		} catch (CompanionValidationException $e) {
 			throw new CompanionValidationException('invalid_status', 'Unknown status');
 		}
 
@@ -714,6 +749,62 @@ class CompanionTicketService
 	}
 
 	/**
+	 * Attach an actor-copied Files temp file through the same CAS/workflow-locked
+	 * authority and wire shape as a companion device upload.
+	 *
+	 * @return array{attachment:array<string,mixed>,ticket:array{id:int,version:int}}
+	 */
+	public function addFilesAttachment(
+		int $id,
+		string $actorUid,
+		int $fileId,
+		int $version,
+	): array {
+		$this->requireEditableTicket($id);
+		if ($this->filesAttachments === null) {
+			throw new CompanionValidationException('files_attach_unavailable', 'Files attachments are unavailable');
+		}
+
+		try {
+			$attachment = $this->filesAttachments->attachFileToTicket(
+				$id,
+				$actorUid,
+				$fileId,
+				null,
+				function (Ticket $t) use ($version): void {
+					$this->assertCanEdit($t);
+					$this->assertVersion($t, $version);
+				},
+				false,
+				false,
+			);
+		} catch (CompanionConflictException $e) {
+			throw $e;
+		} catch (CompanionNotFoundException $e) {
+			throw $e;
+		} catch (\InvalidArgumentException $e) {
+			// Files validation/not-found keys are part of the companion wire
+			// contract and must reach CompanionController's stable error mapper.
+			throw $e;
+		} catch (\Exception $e) {
+			$this->logger->error('Companion Files attachment failed', [
+				'ticket_id' => $id,
+				'exception' => $e,
+			]);
+			throw new CompanionValidationException('attachment_upload_failed', 'Attachment could not be stored');
+		}
+
+		$fresh = $this->ticketService->getActiveTicket($id);
+		return [
+			'attachment' => $this->serializeAttachment($attachment, []),
+			'ticket' => [
+				'id' => (int)$fresh->getId(),
+				'version' => $this->ticketVersion($fresh),
+			],
+		];
+	}
+
+	/**
 	 * Resolve an attachment for download with the uniform not-found oracle.
 	 */
 	public function attachmentForDownload(int $ticketId, int $attachmentId): Attachment
@@ -737,6 +828,22 @@ class CompanionTicketService
 		return $attachment;
 	}
 
+	private function normalizeTransitionStatus(string $status): string
+	{
+		if ($this->ticketStatuses !== null) {
+			try {
+				return $this->ticketStatuses->resolveWriteKey($status, false);
+			} catch (\InvalidArgumentException $e) {
+				throw new CompanionValidationException('VALIDATION_FAILED', 'Invalid status');
+			}
+		}
+		$normalizedStatus = Ticket::normalizeStatus($status);
+		if ($normalizedStatus === null || !in_array($normalizedStatus, Ticket::getStatuses(), true)) {
+			throw new CompanionValidationException('VALIDATION_FAILED', 'Invalid status');
+		}
+		return $normalizedStatus;
+	}
+
 	private function applyStatusTransition(Ticket $ticket, string $uid, string $status, ?int $version = null): Ticket
 	{
 		// CAS before transition: a stale client must always get CONFLICT (409), never a
@@ -745,7 +852,7 @@ class CompanionTicketService
 			$this->assertVersion($ticket, $version);
 		}
 
-		$status = Ticket::normalizeStatus($status) ?? $status;
+		$status = $this->normalizeTransitionStatus($status);
 		$allowed = $this->allowedTransitions($ticket->getStatus());
 		if (!in_array($status, $allowed, true)) {
 			throw new CompanionValidationException('STATUS_TRANSITION_DENIED', 'Status transition not allowed');
@@ -779,7 +886,55 @@ class CompanionTicketService
 		return new CompanionValidationException('watch_denied', $e->getMessage());
 	}
 
-	private function requireVisibleTicket(int $id): Ticket
+
+	/**
+	 * Attach a server-side staged copy through the same workflow-locked
+	 * TicketService authority used by web uploads. Visibility/comment permission
+	 * is checked before staging is persisted and re-checked inside the lock.
+	 */
+	public function attachStagedFile(
+		int $ticketId,
+		string $tmpPath,
+		string $originalName,
+		int $fileSize,
+		string $mimeType,
+		?int $commentId = null
+	): Attachment {
+		$ticket = $this->requireVisibleTicket($ticketId);
+		if (!$this->canUploadAttachment($ticket)) {
+			throw new CompanionNotFoundException();
+		}
+		try {
+			return $this->guardTicketWorkflow(fn (): Attachment => $this->ticketService->addAttachmentFromStoredFile(
+				(int)$ticket->getId(),
+				$tmpPath,
+				$originalName,
+				$fileSize,
+				$mimeType,
+				$commentId,
+				false,
+				function (Ticket $locked): void {
+					if (!$this->canUploadAttachment($locked)) {
+						throw new CompanionNotFoundException();
+					}
+				},
+				false
+			));
+		} catch (CompanionNotFoundException $e) {
+			throw $e;
+		} catch (\Exception $e) {
+			if ($e->getMessage() === 'Ticket not found') {
+				throw new CompanionNotFoundException();
+			}
+			throw $e;
+		}
+	}
+
+	public function canUploadAttachment(Ticket $ticket): bool
+	{
+		return $this->permissions->canCommentOnTicket($ticket);
+	}
+	public function requireVisibleTicket(int $id): Ticket
 	{
 		try {
 			$ticket = $this->ticketService->getActiveTicket($id);
@@ -910,6 +1065,9 @@ class CompanionTicketService
 	 */
 	public function allowedTransitions(string $current): array
 	{
+		if ($this->ticketStatuses !== null) {
+			return $this->ticketStatuses->allowedTransitionTargets($current);
+		}
 		return Ticket::allowedTransitionTargets($current);
 	}
 
@@ -920,10 +1078,13 @@ class CompanionTicketService
 	 */
 	public function isOverdue(Ticket $ticket): bool
 	{
-		if (!$ticket->isOpen()) {
+		$status = (string)$ticket->getStatus();
+		$isOpen = $this->ticketStatuses !== null ? $this->ticketStatuses->isOpenKey($status) : $ticket->isOpen();
+		if (!$isOpen) {
 			return false;
 		}
-		if ($ticket->getStatus() === Ticket::STATUS_NEW && $ticket->isResponseOverdue()) {
+		$normalized = $this->ticketStatuses !== null ? $this->ticketStatuses->normalizeKey($status) : (Ticket::normalizeStatus($status) ?? $status);
+		if ($normalized === Ticket::STATUS_NEW && $ticket->isResponseOverdue()) {
 			return true;
 		}
 		return $ticket->isResolutionOverdue();
@@ -935,11 +1096,14 @@ class CompanionTicketService
 	private function serializeInboxItem(Ticket $ticket): array
 	{
 		$updated = $ticket->getUpdatedAt();
+		$status = (string)$ticket->getStatus();
 		return [
 			'id' => $ticket->getId(),
 			'number' => $ticket->getTicketNumber(),
 			'title' => $ticket->getTitle(),
-			'status' => $ticket->getStatus(),
+			'status' => $status,
+			'statusLabel' => $this->statusLabel($status),
+			'stateClass' => $this->statusStateClass($status),
 			'priority' => $ticket->getPriority(),
 			'category' => (string)$ticket->getCategory(),
 			'categoryLabel' => $this->categoryLabel($ticket->getCategory()),
@@ -963,12 +1127,15 @@ class CompanionTicketService
 	 */
 	private function serializeTicket(Ticket $ticket): array
 	{
+		$status = (string)$ticket->getStatus();
 		return [
 			'id' => $ticket->getId(),
 			'number' => $ticket->getTicketNumber(),
 			'title' => $ticket->getTitle(),
 			'description' => $ticket->getDescription(),
-			'status' => $ticket->getStatus(),
+			'status' => $status,
+			'statusLabel' => $this->statusLabel($status),
+			'stateClass' => $this->statusStateClass($status),
 			'priority' => $ticket->getPriority(),
 			'category' => (string)$ticket->getCategory(),
 			'categoryLabel' => $this->categoryLabel($ticket->getCategory()),
