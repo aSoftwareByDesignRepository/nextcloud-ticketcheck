@@ -788,4 +788,84 @@ final class ClientLicenseMiddlewareTest extends TestCase
 		self::assertSame(Http::STATUS_TOO_MANY_REQUESTS, $out->getStatus());
 		self::assertSame('RATE_LIMITED', $out->getData()['error']['code']);
 	}
+
+	/**
+	 * @return array{0: ClientLicenseMiddleware, 1: \PHPUnit\Framework\MockObject\MockObject}
+	 */
+	private function makeLicensedMw(string $path, string $method): array
+	{
+		$request = $this->createMock(IRequest::class);
+		$request->method('getHeader')->willReturnMap([
+			['Authorization', $this->basicAuth()],
+			['X-TicketCheck-Agent', ''],
+		]);
+		$request->method('getPathInfo')->willReturn($path);
+		$request->method('getMethod')->willReturn($method);
+
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('alice');
+		$userSession = $this->createMock(IUserSession::class);
+		$userSession->method('getUser')->willReturn($user);
+
+		$companionGate = $this->createMock(CompanionGateService::class);
+		$companionGate->method('canAccessCompanion')->with('alice')->willReturn(true);
+
+		$license = $this->createMock(LicenseService::class);
+		$license->method('isMobilePlanActive')->willReturn(true);
+
+		$rateLimit = $this->createMock(CompanionRateLimitService::class);
+		$mw = $this->makeMw($request, $userSession, $license, $companionGate, null, null, null, null, $rateLimit);
+
+		return [$mw, $rateLimit];
+	}
+
+	public function testFilesAttachMutationConsumesMutationBudget(): void
+	{
+		// attachments/from-files is disk-write amplification (up to the
+		// attachment cap per call) — it must never be an unlimited write path.
+		[$mw, $rateLimit] = $this->makeLicensedMw(
+			'/apps/ticketcheck/companion/api/v1/tickets/5/attachments/from-files',
+			'POST',
+		);
+		$rateLimit->expects($this->once())
+			->method('assertMutationAllowed')
+			->with('alice', self::anything());
+		$mw->beforeController(new \stdClass(), 'attachFromFiles');
+	}
+
+	public function testCompanionCommentMutationConsumesMutationBudget(): void
+	{
+		[$mw, $rateLimit] = $this->makeLicensedMw(
+			'/apps/ticketcheck/companion/api/v1/tickets/5/comments',
+			'POST',
+		);
+		$rateLimit->expects($this->once())
+			->method('assertMutationAllowed')
+			->with('alice', self::anything());
+		$mw->beforeController(new \stdClass(), 'addComment');
+	}
+
+	public function testFilesBrowseConsumesSeparateBrowseBudget(): void
+	{
+		[$mw, $rateLimit] = $this->makeLicensedMw(
+			'/apps/ticketcheck/companion/api/v1/files/attachable',
+			'GET',
+		);
+		$rateLimit->expects($this->once())
+			->method('assertMutationAllowed')
+			->with('alice:files-browse', self::anything());
+		$mw->beforeController(new \stdClass(), 'listFiles');
+	}
+
+	public function testOrdinaryReadsConsumeNoBudget(): void
+	{
+		// Inbox/detail reads are the mobile client's foreground polling
+		// surface — budgeting those would break normal use for no abuse win.
+		[$mw, $rateLimit] = $this->makeLicensedMw(
+			'/apps/ticketcheck/companion/api/v1/inbox',
+			'GET',
+		);
+		$rateLimit->expects($this->never())->method('assertMutationAllowed');
+		$mw->beforeController(new \stdClass(), 'inbox');
+	}
 }

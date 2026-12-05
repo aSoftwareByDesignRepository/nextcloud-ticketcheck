@@ -125,8 +125,19 @@ class ClientLicenseMiddleware extends Middleware
 			throw new PaymentRequiredException($code);
 		}
 
-		if ($this->isTimeCaptureMutation($path, (string)$this->request->getMethod())) {
+		$method = strtoupper((string)$this->request->getMethod());
+		if ($this->isCompanionMutation($method)) {
+			// Every companion write — comments, status/assign transitions,
+			// device uploads, Files copies, time captures — burns the same
+			// per-account mutation budget. attachments/from-files in particular
+			// is disk-write amplification (up to the attachment cap per call)
+			// and must never be unlimited.
 			$this->companionRateLimit->assertMutationAllowed($userId, time());
+		} elseif ($this->isFilesBrowseRead($path, $method)) {
+			// Directory scraping/enumeration is the most expensive companion
+			// read: it walks the actor's Files tree. Budget it separately so
+			// browsing cannot starve the mutation budget (and vice versa).
+			$this->companionRateLimit->assertMutationAllowed($userId . ':files-browse', time());
 		}
 	}
 
@@ -218,13 +229,15 @@ class ClientLicenseMiddleware extends Middleware
 		], Http::STATUS_TOO_MANY_REQUESTS);
 	}
 
-	private function isTimeCaptureMutation(string $path, string $method): bool
+	private function isCompanionMutation(string $method): bool
 	{
-		if (!in_array(strtoupper($method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
-			return false;
-		}
-		return str_contains($path, '/time-captures')
-			|| preg_match('#^/companion/api/v1/tickets/\d+/billing-project$#', $path) === 1;
+		return in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true);
+	}
+
+	private function isFilesBrowseRead(string $path, string $method): bool
+	{
+		return $method === 'GET'
+			&& preg_match('#^/companion/api/v1/files/attachable$#', $path) === 1;
 	}
 
 	private function isCompanionPath(string $path): bool
