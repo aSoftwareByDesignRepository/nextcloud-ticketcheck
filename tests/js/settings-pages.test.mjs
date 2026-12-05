@@ -25,7 +25,9 @@ function loadModule() {
 const SECTION_URLS = Object.freeze({
 	access: '/apps/ticketcheck/settings/access',
 	categories: '/apps/ticketcheck/settings/categories',
+	statuses: '/apps/ticketcheck/settings/statuses',
 	resources: '/apps/ticketcheck/settings/resources',
+	'time-capture': '/apps/ticketcheck/settings/time-capture',
 	comments: '/apps/ticketcheck/settings/comments',
 	email: '/apps/ticketcheck/settings/email',
 	'inbound-mail': '/apps/ticketcheck/settings/inbound-mail',
