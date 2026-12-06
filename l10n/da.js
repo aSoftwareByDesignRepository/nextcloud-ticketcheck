@@ -2899,7 +2899,7 @@ OC.L10N.register(
 	"timecapture_accounted" : "Bogført",
 	"timecapture_accounting_blocked" : "Regnskab spærret",
 	"timecapture_accounting_failed" : "Regnskab mislykkedes",
-	"timecapture_admin_diagnostics" : "Synkroniser diagnostik",
+	"timecapture_admin_diagnostics" : "Synkroniseringsdiagnostik",
 	"timecapture_admin_diagnostics_help" : "Viser, hvor mange tidsregistreringer der venter, er synkroniserede, blokerede eller mislykkede.",
 	"timecapture_admin_enable" : "Aktiver tidsregistrering",
 	"timecapture_admin_enable_help" : "Giver agenter mulighed for at registrere tid på sager.",

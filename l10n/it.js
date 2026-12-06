@@ -2899,7 +2899,7 @@ OC.L10N.register(
 	"timecapture_accounted" : "Contabilizzato",
 	"timecapture_accounting_blocked" : "Contabilità bloccata",
 	"timecapture_accounting_failed" : "La contabilità è fallita",
-	"timecapture_admin_diagnostics" : "Sincronizza la diagnostica",
+	"timecapture_admin_diagnostics" : "Diagnostica di sincronizzazione",
 	"timecapture_admin_diagnostics_help" : "Mostra quante registrazioni del tempo sono in attesa, sincronizzate, bloccate o non riuscite.",
 	"timecapture_admin_enable" : "Abilita la registrazione del tempo",
 	"timecapture_admin_enable_help" : "Consente agli agenti di registrare il tempo sui ticket.",

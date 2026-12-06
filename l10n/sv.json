@@ -2970,7 +2970,7 @@
                 "timecapture_accounted": "Bokförd",
                 "timecapture_accounting_blocked": "Bokföring blockerad",
                 "timecapture_accounting_failed": "Bokföringen misslyckades",
-                "timecapture_admin_diagnostics": "Synkronisera diagnostik",
+                "timecapture_admin_diagnostics": "Synkroniseringsdiagnostik",
                 "timecapture_admin_diagnostics_help": "Visar hur många tidsregistreringar som väntar, är synkroniserade, blockerade eller misslyckade.",
                 "timecapture_admin_enable": "Aktivera tidsregistrering",
                 "timecapture_admin_enable_help": "Tillåter agenter att registrera tid på ärenden.",

@@ -3006,7 +3006,7 @@
                 "timecapture_manual_entry": "Saisie manuelle",
                 "timecapture_minutes": "%n minute",
                 "timecapture_minutes_plural": "%n minutes",
-                "timecapture_no_active_timer": "Aucune minuterie ne fonctionne.",
+                "timecapture_no_active_timer": "Aucune minuterie n’est en cours.",
                 "timecapture_no_projects": "Aucun projet ProjectCheck comptabilisable trouvé.",
                 "timecapture_not_yet_accounted": "Pas encore comptabilisé",
                 "timecapture_pause": "Pause",
