@@ -580,6 +580,7 @@ class CompanionController extends Controller
 				$this->requiredPositiveInt('durationMinutes'),
 				$this->optionalString('description'),
 				$this->optionalPositiveInt('pcProjectId'),
+				$this->optionalString('workDateTimezone'),
 			);
 			return $this->timeCapturePayload($capture, $uid, Http::STATUS_CREATED);
 		} catch (\Throwable $e) {
@@ -602,7 +603,7 @@ class CompanionController extends Controller
 				$payloadHash = $machine->mutationPayloadHash($captureAction, $captureId, $payload);
 				$result = $this->idempotency->run($uid, 'timecapture.' . $captureAction . '.' . $captureId, $key, function () use ($machine, $captureId, $uid, $captureAction): array {
 					$capture = $captureAction === 'book'
-						? $machine->bookCapture($captureId, $uid, $this->requiredCasParam(), $this->requiredString('workDate'), $this->requiredPositiveInt('durationMinutes'), $this->optionalString('description'), $this->optionalPositiveInt('pcProjectId'))
+						? $machine->bookCapture($captureId, $uid, $this->requiredCasParam(), $this->requiredString('workDate'), $this->requiredPositiveInt('durationMinutes'), $this->optionalString('description'), $this->optionalPositiveInt('pcProjectId'), $this->optionalString('workDateTimezone'))
 						: $machine->voidCapture($captureId, $uid, $this->requiredCasParam());
 					return ['serverNow' => gmdate('c'), 'capture' => $machine->serializeCapture($capture, $uid)];
 				}, $payloadHash);
@@ -644,6 +645,7 @@ class CompanionController extends Controller
 					$this->optionalString('description'),
 					$this->optionalPositiveInt('pcProjectId'),
 					$this->boolParam('confirmRemoveAccounting', false),
+					$this->optionalString('workDateTimezone'),
 				);
 				return ['serverNow' => gmdate('c'), 'capture' => $machine->serializeCapture($capture, $uid)];
 			}, $payloadHash);

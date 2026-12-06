@@ -91,6 +91,7 @@ class TimeCaptureController extends Controller
                 $this->intParam('durationMinutes'),
                 $this->stringParam('description', false),
                 $this->nullableIntParam('pcProjectId'),
+                $this->optionalStringParam('workDateTimezone'),
             );
             return $this->mutationOk($capture, $actor, Http::STATUS_CREATED);
         } catch (\Throwable $e) {
@@ -126,6 +127,7 @@ class TimeCaptureController extends Controller
                 'durationMinutes' => $this->intParam('durationMinutes'),
                 'description' => $this->stringParam('description', false),
                 'pcProjectId' => $this->nullableIntParam('pcProjectId'),
+                'workDateTimezone' => $this->optionalStringParam('workDateTimezone'),
             ];
             return [$payload, fn() => $this->stateMachine->bookCapture($id, $actor, ...array_values($payload))];
         });
@@ -142,6 +144,7 @@ class TimeCaptureController extends Controller
                 'description' => $this->stringParam('description', false),
                 'pcProjectId' => $this->nullableIntParam('pcProjectId'),
                 'confirmRemoveAccounting' => $this->boolParam('confirmRemoveAccounting', false),
+                'workDateTimezone' => $this->optionalStringParam('workDateTimezone'),
             ];
             return [$payload, fn() => $this->stateMachine->correctCapture(
                 $id,
@@ -152,6 +155,7 @@ class TimeCaptureController extends Controller
                 $payload['description'],
                 $payload['pcProjectId'],
                 $payload['confirmRemoveAccounting'],
+                $payload['workDateTimezone'],
             )];
         });
     }

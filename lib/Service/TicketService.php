@@ -764,8 +764,13 @@ class TicketService
         if ($this->eventDispatcher === null) {
             return;
         }
-        if (Ticket::normalizeStatus($oldStatus) === Ticket::STATUS_DONE
-            || Ticket::normalizeStatus($ticket->getStatus()) !== Ticket::STATUS_DONE) {
+        $wasClosed = $this->ticketStatuses !== null
+            ? $this->ticketStatuses->isClosedKey($oldStatus)
+            : Ticket::normalizeStatus($oldStatus) === Ticket::STATUS_DONE;
+        $isClosed = $this->ticketStatuses !== null
+            ? $this->ticketStatuses->isClosedKey($ticket->getStatus())
+            : Ticket::normalizeStatus($ticket->getStatus()) === Ticket::STATUS_DONE;
+        if ($wasClosed || !$isClosed) {
             return;
         }
         try {

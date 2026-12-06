@@ -56,7 +56,7 @@ class TimerStateMachine
 			}
 			$this->assertSegmentInvariant($capture);
 		}
-		$this->reconcileVisibleLinks($actorUid, $rows);
+		$visibleLinks = $this->reconcileVisibleLinks($actorUid, $rows);
 
 		$all = $this->captureMapper->findAllByTicket($ticketId);
 		$ownCaptured = 0;
@@ -97,7 +97,7 @@ class TimerStateMachine
 		$defaultProject = $this->projectCheck->defaultProjectForActor($ticketId, $actorUid);
 		return [
 			'serverNow' => $this->rfc3339($serverNow),
-			'captures' => array_map(fn(TcTimeCaptures $capture): array => $this->serializeCapture($capture, $actorUid), $rows),
+			'captures' => array_map(fn(TcTimeCaptures $capture): array => $this->serializeCapture($capture, $actorUid, $this->visibleLinkForCapture($capture, $visibleLinks)), $rows),
 			'offset' => $offset,
 			'limit' => $limit,
 			'hasMore' => $hasMore,
@@ -199,11 +199,11 @@ class TimerStateMachine
 		});
 	}
 
-	public function createManualCapture(int $ticketId, string $actorUid, string $clientCaptureId, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId): TcTimeCaptures
+	public function createManualCapture(int $ticketId, string $actorUid, string $clientCaptureId, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId, string $workDateTimezone = 'UTC'): TcTimeCaptures
 	{
 		$this->assertFeatureEnabled();
 		$this->assertUuid($clientCaptureId, 'clientCaptureId');
-		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId);
+		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId, $workDateTimezone);
 		$ticket = $this->loadTicket($ticketId);
 		$payloadHash = $this->creationHash('manual', $ticketId, $actorUid, $workDate, $durationMinutes, $pcProjectId, $description);
 
@@ -333,9 +333,9 @@ class TimerStateMachine
 		});
 	}
 
-	public function bookCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId): TcTimeCaptures
+	public function bookCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId, string $workDateTimezone = 'UTC'): TcTimeCaptures
 	{
-		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId);
+		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId, $workDateTimezone);
 		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt, $workDate, $durationMinutes, $description, $pcProjectId): TcTimeCaptures {
 			$capture = $this->loadOwnedCapture($captureId, $actorUid);
 			if ($this->rawEvidenceSeconds($capture) > self::MAX_SECONDS) {
@@ -360,9 +360,9 @@ class TimerStateMachine
 	}
 
 
-	public function correctCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId, bool $confirmRemoveAccounting = false): TcTimeCaptures
+	public function correctCapture(int $captureId, string $actorUid, string $expectedUpdatedAt, string $workDate, int $durationMinutes, string $description, ?int $pcProjectId, bool $confirmRemoveAccounting = false, string $workDateTimezone = 'UTC'): TcTimeCaptures
 	{
-		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId);
+		[$workDate, $durationMinutes, $description, $pcProjectId] = $this->validatedBookingInput($workDate, $durationMinutes, $description, $pcProjectId, $workDateTimezone);
 		return $this->withUserLock($actorUid, function () use ($captureId, $actorUid, $expectedUpdatedAt, $workDate, $durationMinutes, $description, $pcProjectId, $confirmRemoveAccounting): TcTimeCaptures {
 			$current = $this->loadOwnedCapture($captureId, $actorUid);
 			$this->assertExpectedToken($current, $expectedUpdatedAt);
@@ -737,8 +737,11 @@ class TimerStateMachine
 		}
 	}
 
-	/** @param TcTimeCaptures[] $rows */
-	private function reconcileVisibleLinks(string $actorUid, array $rows): void
+	/**
+	 * @param TcTimeCaptures[] $rows
+	 * @return array<int,array<string,mixed>> inspected ProjectCheck rows keyed by pcTimeEntryId
+	 */
+	private function reconcileVisibleLinks(string $actorUid, array $rows): array
 	{
 		$ids = [];
 		foreach ($rows as $capture) {
@@ -747,7 +750,7 @@ class TimerStateMachine
 			}
 		}
 		if ($ids === []) {
-			return;
+			return [];
 		}
 		$links = $this->projectCheck->inspectCaptureLinks($actorUid, array_slice($ids, 0, 50));
 		foreach ($rows as $capture) {
@@ -759,6 +762,15 @@ class TimerStateMachine
 				$this->setBlockedLinkState($capture, 'projectcheck_entry_missing');
 			}
 		}
+		return $links;
+	}
+
+	/** @param array<int,array<string,mixed>> $links */
+	private function visibleLinkForCapture(TcTimeCaptures $capture, array $links): ?array
+	{
+		$id = (int)($capture->getPcTimeEntryId() ?? 0);
+		$row = $id > 0 ? ($links[$id] ?? null) : null;
+		return is_array($row) ? $row : null;
 	}
 
 	private function guardProjectCheckLink(TcTimeCaptures $capture): void
@@ -808,14 +820,19 @@ class TimerStateMachine
 		}
 	}
 
-	public function serializeCapture(TcTimeCaptures $capture, string $actorUid): array
+	public function serializeCapture(TcTimeCaptures $capture, string $actorUid, ?array $linkInfo = null): array
 	{
 		$segments = array_map(static fn(TcTimeCaptureSegments $segment): array => $segment->toApiArray(), $this->segmentMapper->findByCaptureId((int)$capture->getId()));
 		$elapsed = $segments === [] ? null : $this->evidenceSeconds($capture);
 		$isOwner = hash_equals($capture->getUserId(), $actorUid);
 		$state = $capture->getState();
 		$retryable = in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_PENDING, TcTimeCaptures::SYNC_FAILED], true);
+		$link = $this->captureLinkInfo($capture, $actorUid, $linkInfo);
+		$billingStatus = $this->captureBillingStatus($link);
+		$conflictReason = $this->captureConflictReason($capture, $link);
+		$syncError = $capture->getSyncError();
 		return [
+			'timeCaptureWireVersion' => 1,
 			'id' => (int)$capture->getId(),
 			'uuid' => $capture->getUuid(),
 			'ticketId' => (int)$capture->getTicketId(),
@@ -836,15 +853,67 @@ class TimerStateMachine
 			'workDate' => $capture->getWorkDate(),
 			'durationMinutes' => $capture->getDurationMinutes(),
 			'description' => $capture->getDescription(),
-			'project' => $capture->getPcProjectId() === null ? null : ['projectId' => (int)$capture->getPcProjectId()],
+			'pcProjectId' => $capture->getPcProjectId() === null ? null : (int)$capture->getPcProjectId(),
+			'pcTimeEntryId' => $capture->getPcTimeEntryId() === null ? null : (int)$capture->getPcTimeEntryId(),
+			'billingStatus' => $billingStatus,
+			'conflictReason' => $conflictReason,
+			'syncState' => $capture->getSyncState(),
+			'syncErrorCode' => $syncError,
+			'segments' => $segments,
+			'project' => $capture->getPcProjectId() === null ? null : [
+				'projectId' => (int)$capture->getPcProjectId(),
+				'pcTimeEntryId' => $capture->getPcTimeEntryId() === null ? null : (int)$capture->getPcTimeEntryId(),
+				'billingStatus' => $billingStatus,
+				'conflictReason' => $conflictReason,
+			],
 			'sync' => [
 				'state' => $capture->getSyncState(),
-				'error' => $capture->getSyncError(),
+				'error' => $syncError,
 				'attempts' => (int)$capture->getSyncAttempts(),
 				'nextRetryAt' => $capture->getSyncNextAt() === null ? null : $this->rfc3339((string)$capture->getSyncNextAt()),
 			],
 			'updatedAt' => $this->rfc3339((string)$capture->getUpdatedAt()),
 		];
+	}
+
+	/** @param array<string,mixed>|null $linkInfo Batch-inspected facade row supplied by listCaptures. */
+	private function captureLinkInfo(TcTimeCaptures $capture, string $actorUid, ?array $linkInfo): ?array
+	{
+		if (!hash_equals($capture->getUserId(), $actorUid)) {
+			return null;
+		}
+		if ($linkInfo !== null) {
+			return $linkInfo;
+		}
+		$pcTimeEntryId = $capture->getPcTimeEntryId();
+		if ($pcTimeEntryId === null || !in_array($capture->getSyncState(), [TcTimeCaptures::SYNC_SYNCED, TcTimeCaptures::SYNC_BLOCKED], true)) {
+			return null;
+		}
+		$links = $this->projectCheck->inspectCaptureLinks($capture->getUserId(), [(int)$pcTimeEntryId]);
+		$row = $links[(int)$pcTimeEntryId] ?? null;
+		return is_array($row) ? $row : null;
+	}
+
+	private function captureBillingStatus(?array $linkInfo): ?string
+	{
+		$status = strtolower(trim((string)($linkInfo['billingStatus'] ?? '')));
+		return in_array($status, ['open', 'invoiced', 'paid', 'excluded'], true) ? $status : null;
+	}
+
+	private function captureConflictReason(TcTimeCaptures $capture, ?array $linkInfo): ?string
+	{
+		$state = (string)($linkInfo['state'] ?? '');
+		if ($state === 'modified_externally') {
+			return 'modified_externally';
+		}
+		if ($state === 'missing') {
+			return 'missing_in_projectcheck';
+		}
+		return match ((string)$capture->getSyncError()) {
+			'projectcheck_link_broken' => 'modified_externally',
+			'projectcheck_entry_missing' => 'missing_in_projectcheck',
+			default => null,
+		};
 	}
 
 	public function mutationPayloadHash(string $action, int $captureId, array $payload): string
@@ -888,10 +957,11 @@ class TimerStateMachine
 	}
 
 	/** @return array{string,int,string,?int} */
-	private function validatedBookingInput(string $workDate, int $durationMinutes, string $description, ?int $pcProjectId): array
+	private function validatedBookingInput(string $workDate, int $durationMinutes, string $description, ?int $pcProjectId, string $workDateTimezone = 'UTC'): array
 	{
+		$zone = $this->workDateZone($workDateTimezone);
 		$date = \DateTimeImmutable::createFromFormat('!Y-m-d', $workDate, new \DateTimeZone('UTC'));
-		if (!$date || $date->format('Y-m-d') !== $workDate || $date > new \DateTimeImmutable('today', new \DateTimeZone('UTC'))) {
+		if (!$date || $date->format('Y-m-d') !== $workDate || self::workDateIsFutureInZone($workDate, $zone, new \DateTimeImmutable('now', new \DateTimeZone('UTC')))) {
 			throw new ValidationException(['workDate' => 'invalid_work_date'], 'invalid_work_date');
 		}
 		if ($durationMinutes < 1 || $durationMinutes > 1440) {
@@ -908,6 +978,29 @@ class TimerStateMachine
 			throw new ValidationException(['pcProjectId' => 'invalid_project'], 'invalid_project');
 		}
 		return [$workDate, $durationMinutes, $description, $pcProjectId];
+	}
+
+	/** Calendar-day future predicate exposed for the server/client wire-contract tests. */
+	public static function workDateIsFutureInZone(string $workDate, \DateTimeZone $zone, \DateTimeImmutable $now): bool
+	{
+		$actorToday = $now->setTimezone($zone)->format('Y-m-d');
+		return strcmp($workDate, $actorToday) > 0;
+	}
+
+	/**
+	 * workDate is a zoneless calendar day in the actor's declared timezone.
+	 * Clients send the IANA zone that produced their date input; absent legacy
+	 * clients keep the historical UTC authority. The server never guesses from
+	 * a maximum worldwide offset, so a future actor-local date stays invalid.
+	 */
+	private function workDateZone(string $timezone): \DateTimeZone
+	{
+		$timezone = trim($timezone) === '' ? 'UTC' : trim($timezone);
+		try {
+			return new \DateTimeZone($timezone);
+		} catch (\Throwable) {
+			throw new ValidationException(['workDateTimezone' => 'invalid_work_date_timezone'], 'invalid_work_date_timezone');
+		}
 	}
 
 	private function loadTicket(int $ticketId): \OCA\Ticketcheck\Db\Ticket

@@ -99,6 +99,8 @@
 	window.TicketCheckDates = {
 		normalizeLang: D.normalizeLang,
 		isoDate: D.isoDate,
+		todayIsoDate: D.todayIsoDate,
+		currentTimezone: D.currentTimezone,
 		currentYearMonth: D.currentYearMonth,
 		clampYearMonth: D.clampYearMonth,
 		formatYearMonth: D.formatYearMonth,

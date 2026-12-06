@@ -14,6 +14,7 @@ use OCA\Ticketcheck\Service\AttachmentUploadService;
 use OCA\Ticketcheck\Service\CompanionNotificationService;
 use OCA\Ticketcheck\Service\TicketRelationService;
 use OCA\Ticketcheck\Service\TicketService;
+use OCA\Ticketcheck\Service\TicketStatusService;
 use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Service\UserValidationService;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -41,7 +42,7 @@ class TicketServiceResolvedEventTest extends TestCase
         $this->events = $this->createMock(IEventDispatcher::class);
     }
 
-    private function service(): TicketService
+    private function service(?TicketStatusService $statuses = null): TicketService
     {
         $workflowLock = $this->createMock(TicketWorkflowLock::class);
         $workflowLock->method('withTicketLocks')->willReturnCallback(
@@ -70,6 +71,8 @@ class TicketServiceResolvedEventTest extends TestCase
             null,
             null,
             $this->events,
+            null,
+            $statuses,
         );
     }
 
@@ -159,4 +162,41 @@ class TicketServiceResolvedEventTest extends TestCase
         $second = TicketResolvedEvent::fromTicket($ticket);
         self::assertSame($first->getEventId(), $second->getEventId());
     }
+
+    private function dynamicStatuses(array $closedKeys): TicketStatusService&MockObject
+    {
+        $statuses = $this->createMock(TicketStatusService::class);
+        $statuses->method('isClosedKey')->willReturnCallback(
+            static fn (?string $key): bool => in_array((string)$key, $closedKeys, true)
+        );
+        $statuses->method('resolveWriteKey')->willReturnCallback(
+            static fn (string $requested): string => $requested
+        );
+        $statuses->method('canTransition')->willReturn(true);
+        return $statuses;
+    }
+
+    public function testCustomClosedStatusDispatchesExactlyOnce(): void
+    {
+        $this->arrangePersist($this->makeTicket('custom_open'));
+        $this->events->expects(self::once())->method('dispatchTyped');
+        $this->service($this->dynamicStatuses(['custom_done']))->changeStatus(5, 'custom_done');
+    }
+
+    public function testCustomOpenOrWaitingStatusDoesNotDispatch(): void
+    {
+        $this->arrangePersist($this->makeTicket('custom_done'));
+        // Re-saving an already closed custom status is not a fresh resolution.
+        $this->events->expects(self::never())->method('dispatchTyped');
+        $service = $this->service($this->dynamicStatuses(['custom_done']));
+        $service->changeStatus(5, 'custom_done');
+    }
+
+    public function testCustomWaitingTransitionDoesNotDispatch(): void
+    {
+        $this->arrangePersist($this->makeTicket('custom_open'));
+        $this->events->expects(self::never())->method('dispatchTyped');
+        $this->service($this->dynamicStatuses(['custom_done']))->changeStatus(5, 'custom_waiting');
+    }
+
 }

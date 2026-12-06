@@ -2357,6 +2357,22 @@ document.addEventListener('DOMContentLoaded', function () {
             const pad = function (n) { return String(n).padStart(2, '0'); };
             return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
         }
+        function todayWorkDate() {
+            if (window.TicketCheckDates && typeof window.TicketCheckDates.todayIsoDate === 'function') {
+                return window.TicketCheckDates.todayIsoDate();
+            }
+            return isoDate(new Date());
+        }
+        function workDateTimezone() {
+            if (window.TicketCheckDates && typeof window.TicketCheckDates.currentTimezone === 'function') {
+                return window.TicketCheckDates.currentTimezone();
+            }
+            try {
+                return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+            } catch (e) {
+                return 'UTC';
+            }
+        }
         function minutesLabel(minutes) {
             const n = Number(minutes || 0);
             return nText('timecapture_minutes', 'timecapture_minutes_plural', n).replace('%n', String(n));
@@ -2546,7 +2562,7 @@ document.addEventListener('DOMContentLoaded', function () {
             pendingBook = { capture: capture };
             bookForm.reset();
             bookForm.querySelector('[data-tc-book-capture-id]').value = capture.id;
-            document.getElementById('tc-capture-work-date').value = isoDate(new Date());
+            document.getElementById('tc-capture-work-date').value = todayWorkDate();
             document.getElementById('tc-capture-duration').value = capture.durationMinutes || Math.max(1, Math.round((capture.elapsedSeconds || 60) / 60));
             document.getElementById('tc-capture-description').value = capture.description || defaultDescription();
             const captureProject = capture.project && capture.project.projectId ? capture.project.projectId : null;
@@ -2573,6 +2589,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 description: document.getElementById('tc-capture-description').value.trim(),
                 pcProjectId: projectRaw ? parseInt(projectRaw, 10) : null,
                 clientMutationId: mutationKey(),
+                workDateTimezone: workDateTimezone(),
             };
         }
         function submitPending() {
