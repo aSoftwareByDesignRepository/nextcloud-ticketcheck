@@ -33,4 +33,19 @@ final class StatusAuthorityGuardTest extends TestCase
         $this->assertStringContainsString('statusLabel', $companion);
         $this->assertStringContainsString('stateClass', $companion);
     }
+
+    public function testStatusKeySelectorsUseShippedRegistryApi(): void
+    {
+        $this->assertTrue(method_exists(\OCA\Ticketcheck\Service\TicketStatusService::class, 'openKeys'));
+        $this->assertTrue(method_exists(\OCA\Ticketcheck\Service\TicketStatusService::class, 'waitingKeys'));
+        $this->assertTrue(method_exists(\OCA\Ticketcheck\Service\TicketStatusService::class, 'closedKeys'));
+        $this->assertFalse(method_exists(\OCA\Ticketcheck\Service\TicketStatusService::class, 'keysForStateClass'));
+
+        $root = dirname(__DIR__, 3);
+        foreach (['lib/Service/CompanionTicketService.php', 'lib/Facade/CrmHelpdeskReadFacade.php'] as $file) {
+            $src = file_get_contents($root . '/' . $file);
+            $this->assertIsString($src);
+            $this->assertStringNotContainsString('keysForStateClass', $src, $file . ' must call the shipped waitingKeys() registry API');
+        }
+    }
 }

@@ -17,6 +17,7 @@ use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\TicketService;
 use OCA\Ticketcheck\Service\TicketWatcherService;
 use OCA\Ticketcheck\Service\TicketWorkflowLock;
+use OCA\Ticketcheck\Service\TicketStatusService;
 use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -280,6 +281,49 @@ final class CompanionTicketServiceInboxTest extends TestCase
 		self::assertSame([[Ticket::STATUS_WAITING], null, null], $captured[4]);
 		// watching: watcher scope
 		self::assertSame('alice', $captured[5][2]);
+	}
+
+	public function testQueueCountsUsesRegistryWaitingKeysWhenStatusServiceInjected(): void
+	{
+		$statuses = $this->createMock(TicketStatusService::class);
+		$statuses->method('openKeys')->willReturn(['new', 'in_progress']);
+		$statuses->method('waitingKeys')->willReturn(['review_waiting']);
+
+		$workflowLock = $this->createMock(TicketWorkflowLock::class);
+		$service = new CompanionTicketService(
+			$this->ticketMapper,
+			$this->createStub(TicketService::class),
+			$this->permissions,
+			$this->createStub(AttachmentMapper::class),
+			$this->createStub(ProjectService::class),
+			$this->createStub(IUserManager::class),
+			$this->createStub(IGroupManager::class),
+			$this->createStub(CompanionNotificationService::class),
+			$this->createStub(TicketWatcherService::class),
+			$this->createStub(TicketWatcherMapper::class),
+			$this->createStub(LoggerInterface::class),
+			$workflowLock,
+			null,
+			null,
+			null,
+			$statuses,
+		);
+
+		$captured = [];
+		$this->ticketMapper->method('countCompanionQueue')
+			->willReturnCallback(static function (?array $keys, ?string $assignedTo, ?string $watchedBy) use (&$captured): int {
+				$captured[] = [$keys, $assignedTo, $watchedBy];
+				return 0;
+			});
+		$this->ticketMapper->method('countUnassignedOpen')->willReturn(0);
+		$this->ticketMapper->method('countSlaBreachedOpen')->willReturn(0);
+		$this->ticketMapper->method('oldestSlaBreach')->willReturn(null);
+
+		$counts = $service->queueCounts('alice');
+
+		self::assertSame(0, $counts['waiting']);
+		self::assertSame([['review_waiting'], null, null], $captured[4]);
+		self::assertSame([['new', 'in_progress'], null, null], $captured[2]);
 	}
 
 	public function testQueueCountsReportsNullOldestBreachWithoutSlaBreach(): void

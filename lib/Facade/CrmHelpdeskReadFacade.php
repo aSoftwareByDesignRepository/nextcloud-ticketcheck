@@ -66,7 +66,7 @@ class CrmHelpdeskReadFacade
 	public function countTickets(int $customerId): array
 	{
 		$openKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->openKeys() : ['new', 'in_progress', 'waiting'];
-		$waitingKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->keysForStateClass('waiting') : [Ticket::STATUS_WAITING];
+		$waitingKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->waitingKeys() : [Ticket::STATUS_WAITING];
 		$open = $this->ticketMapper->search('', [
 			'customer_id' => $customerId,
 			'status_in' => $openKeys,
@@ -102,7 +102,7 @@ class CrmHelpdeskReadFacade
 	 */
 	public function listWaitingTickets(int $limit = 50): array
 	{
-		$waitingKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->keysForStateClass('waiting') : [Ticket::STATUS_WAITING];
+		$waitingKeys = $this->ticketStatuses !== null ? $this->ticketStatuses->waitingKeys() : [Ticket::STATUS_WAITING];
 		$tickets = $this->ticketMapper->search('', [
 			'status_in' => $waitingKeys,
 		]);

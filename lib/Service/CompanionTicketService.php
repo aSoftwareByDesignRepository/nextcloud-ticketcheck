@@ -66,7 +66,7 @@ class CompanionTicketService
 	}
 	private function waitingStatusKeys(): array {
 		if ($this->ticketStatuses !== null) {
-			return $this->ticketStatuses->keysForStateClass('waiting');
+			return $this->ticketStatuses->waitingKeys();
 		}
 		return [Ticket::STATUS_WAITING];
 	}
