@@ -79,3 +79,5 @@ request # loanword — HTTP 'request body' term
 requesters # proper — literal group id helpdesk_requesters
 php # proper — PHP runtime name
 idempotensomfånget # shared — idempotens+omfång+et compound definite (idempotency scope)
+projectcheck # proper — sibling product name
+mib # abbrev — IEC mebibyte unit

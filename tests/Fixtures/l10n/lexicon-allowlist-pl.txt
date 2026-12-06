@@ -51,3 +51,5 @@ skolejkować # shared — s+kolejkować perfective (enqueue)
 odn # abbrev — odn. = odniesień (references)
 requesters # proper — literal group id helpdesk_requesters
 php # proper — PHP runtime name
+projectcheck # proper — sibling product name
+mib # abbrev — IEC mebibyte unit

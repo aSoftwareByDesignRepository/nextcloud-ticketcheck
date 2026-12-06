@@ -762,7 +762,7 @@ class CompanionTicketService
 	): array {
 		$this->requireEditableTicket($id);
 		if ($this->filesAttachments === null) {
-			throw new CompanionValidationException('files_attach_unavailable', 'Files attachments are unavailable');
+			throw new CompanionValidationException('files_attach_unavailable', 'files_attach_unavailable');
 		}
 
 		try {
@@ -834,12 +834,12 @@ class CompanionTicketService
 			try {
 				return $this->ticketStatuses->resolveWriteKey($status, false);
 			} catch (\InvalidArgumentException $e) {
-				throw new CompanionValidationException('VALIDATION_FAILED', 'Invalid status');
+				throw new CompanionValidationException('VALIDATION_FAILED', 'invalid_status');
 			}
 		}
 		$normalizedStatus = Ticket::normalizeStatus($status);
 		if ($normalizedStatus === null || !in_array($normalizedStatus, Ticket::getStatuses(), true)) {
-			throw new CompanionValidationException('VALIDATION_FAILED', 'Invalid status');
+			throw new CompanionValidationException('VALIDATION_FAILED', 'invalid_status');
 		}
 		return $normalizedStatus;
 	}

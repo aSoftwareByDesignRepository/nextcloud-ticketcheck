@@ -675,7 +675,7 @@ class TimerStateMachine
 		$capture->setUpdatedAt(TcTimeCaptures::nextUpdatedAt($originalUpdatedAt, $now));
 		$affected = $this->captureMapper->updateGuarded($capture, TcTimeCaptures::STATE_RUNNING, $originalUpdatedAt);
 		if ($affected !== 1) {
-			throw new CaptureTransitionBusyException('Concurrent running capture changed outside the user lock');
+			throw new CaptureTransitionBusyException('capture_transition_busy');
 		}
 	}
 
@@ -1107,7 +1107,7 @@ class TimerStateMachine
 		try {
 			$this->locking->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE, 'TicketCheck time capture sync');
 		} catch (LockedException $e) {
-			throw new CaptureTransitionBusyException('Capture sync busy', 0, $e);
+			throw new CaptureTransitionBusyException('capture_transition_busy', 0, $e);
 		}
 		try {
 			return $callback();
@@ -1127,7 +1127,7 @@ class TimerStateMachine
 		try {
 			$this->locking->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE, 'TicketCheck time capture');
 		} catch (LockedException $e) {
-			throw new CaptureTransitionBusyException('Capture transition busy', 0, $e);
+			throw new CaptureTransitionBusyException('capture_transition_busy', 0, $e);
 		}
 		try {
 			return $callback();

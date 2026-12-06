@@ -8,6 +8,9 @@ use OCP\AppFramework\Db\QBMapper;
 use OCP\IDBConnection;
 
 /** @template-extends QBMapper<TcRateBucket> */
+// unique-conflict:ok — insertBucket is only called inside incrementAndGet's transaction,
+// whose REASON_UNIQUE_CONSTRAINT_VIOLATION catch rolls back and retries once so the
+// losing first-insert converges on the winner row.
 class TcRateBucketMapper extends QBMapper
 {
 	public function __construct(IDBConnection $db)
@@ -69,16 +72,6 @@ class TcRateBucketMapper extends QBMapper
 			}
 		}
 		throw new \RuntimeException('rate bucket increment did not converge');
-	}
-
-	public function increment(string $bucket, int $windowStart): void
-	{
-		$qb = $this->db->getQueryBuilder();
-		$qb->update($this->getTableName())
-			->set('cnt', $qb->createFunction('cnt + 1'))
-			->where($qb->expr()->eq('bucket', $qb->createNamedParameter($bucket)))
-			->andWhere($qb->expr()->eq('window_start', $qb->createNamedParameter($windowStart, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
-		$qb->executeStatement();
 	}
 
 	public function count(string $bucket, int $windowStart): int

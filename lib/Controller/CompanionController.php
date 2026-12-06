@@ -615,7 +615,7 @@ class CompanionController extends Controller
 				'stop' => $machine->stopCapture($captureId, $uid, $this->optionalString('expectedUpdatedAt')),
 				'cancel' => $machine->cancelCapture($captureId, $uid, $this->optionalString('expectedUpdatedAt')),
 				'retry-sync' => $machine->retrySync($captureId, $uid),
-				default => throw new CompanionValidationException('invalid_capture_action', 'invalid capture action'),
+				default => throw new CompanionValidationException('invalid_capture_action', 'invalid_capture_action'),
 			};
 			return $this->timeCapturePayload($capture, $uid);
 		} catch (\Throwable $e) {
@@ -721,7 +721,7 @@ class CompanionController extends Controller
 	private function timeCaptureMachine(): TimerStateMachine
 	{
 		if ($this->timeCaptures === null) {
-			throw new CompanionValidationException('timecapture_unavailable', 'time capture unavailable');
+			throw new CompanionValidationException('timecapture_unavailable', 'timecapture_unavailable');
 		}
 		return $this->timeCaptures;
 	}
@@ -729,7 +729,7 @@ class CompanionController extends Controller
 	private function timeCaptureProjectService(): ProjectCheckIntegrationService
 	{
 		if ($this->timeCaptureProjects === null) {
-			throw new CompanionValidationException('projectcheck_unavailable', 'ProjectCheck unavailable');
+			throw new CompanionValidationException('projectcheck_unavailable', 'projectcheck_unavailable');
 		}
 		return $this->timeCaptureProjects;
 	}

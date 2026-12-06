@@ -20315,3 +20315,53 @@ textarea {
 	margin-top: var(--tc-space-2);
 	font-size: var(--tc-fs-sm);
 }
+
+.tc-files-attach {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tc-space-2);
+	max-width: 100%;
+}
+.tc-files-attach__status {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--tc-fs-sm);
+}
+.tc-time-capture {
+	scroll-margin-top: calc(var(--tc-overlay-top, 50px) + var(--tc-space-3));
+}
+.tc-time-capture-elsewhere:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tc-space-2);
+}
+.tc-time-capture-controls {
+	margin-bottom: var(--tc-space-3);
+}
+.tc-time-capture-table-wrap {
+	margin-top: var(--tc-space-3);
+}
+.tc-time-capture-table {
+	margin-bottom: 0;
+}
+#app-content.tc-app--settings .tc-status-item {
+	width: 100%;
+}
+#app-content.tc-app--settings .tc-status-item__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--tc-space-2);
+	margin-inline-start: auto;
+}
+#app-content.tc-app--settings .tc-status-reassign {
+	flex-basis: 100%;
+	padding-top: var(--tc-space-2);
+}
+#app-content.tc-app--settings .tc-status-reassign .helpdesk-form-control {
+	width: 100%;
+	max-width: 24rem;
+}
