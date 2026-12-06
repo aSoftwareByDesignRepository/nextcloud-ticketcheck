@@ -2905,7 +2905,7 @@ OC.L10N.register(
 	"timecapture_admin_enable_help" : "Consente agli agenti di registrare il tempo sui ticket.",
 	"timecapture_admin_features" : "Funzionalità di registrazione del tempo",
 	"timecapture_admin_invalid_flag" : "Scegli se la registrazione del tempo è abilitata.",
-	"timecapture_admin_lead" : "Controlla la registrazione del tempo dei ticket e la contabilità ProjectCheck opzionale.",
+	"timecapture_admin_lead" : "Controlla la registrazione del tempo dei biglietti e la contabilità ProjectCheck opzionale.",
 	"timecapture_admin_pc_enable" : "Abilita la contabilità ProjectCheck",
 	"timecapture_admin_pc_enable_help" : "Il tempo registrato può essere scritto in ProjectCheck quando l’app è disponibile.",
 	"timecapture_admin_require_project" : "Richiedi un progetto ProjectCheck",
