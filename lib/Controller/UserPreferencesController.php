@@ -14,6 +14,7 @@ namespace OCA\Ticketcheck\Controller;
 
 use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\GuestLayoutParamsProvider;
+use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -37,6 +38,7 @@ class UserPreferencesController extends Controller
         private IConfig $config,
         private ?\OCA\Ticketcheck\Service\PermissionService $permissionService = null,
         private ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentities = null,
+        private ?PortalActorResolver $portalActors = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -117,17 +119,23 @@ class UserPreferencesController extends Controller
     public function dismissPortalPrivacyNotice(): JSONResponse
     {
         $l = $this->l10nFactory->get('ticketcheck');
-        $user = $this->userSession->getUser();
-        if (!$user) {
-            return new JSONResponse(['error' => $l->t('not_authenticated')], 401);
-        }
-
         // Identity sessions persist the ack per identity, not per browser.
+        // Resolve them before requiring an NC user: passwordless portal
+        // sessions intentionally have no Nextcloud session account.
         $actorId = (string)($this->permissionService?->getCurrentUserId() ?? '');
-        $identityId = \OCA\Ticketcheck\Service\PortalActorResolver::identityIdForActor($actorId);
+        $identityId = PortalActorResolver::identityIdForActor($actorId);
+        if ($identityId === null) {
+            $identity = $this->portalActors?->currentIdentity();
+            $identityId = $identity !== null ? (int)$identity->getId() : null;
+        }
         if ($identityId !== null && $this->guestIdentities !== null) {
             $this->guestIdentities->setPref($identityId, 'gdpr_portal_ack', true);
             return new JSONResponse(['success' => true]);
+        }
+
+        $user = $this->userSession->getUser();
+        if (!$user) {
+            return new JSONResponse(['error' => $l->t('not_authenticated')], 401);
         }
 
         $this->config->setUserValue(

@@ -401,8 +401,17 @@ class TicketAssigneeService
 				$sawAssignable = false;
 				foreach (is_iterable($members) ? $members : [] as $member) {
 					$uid = $member->getUID();
-					if ($uid === '' || $uid === $primary
-						|| $this->assigneeMapper->isAssignee($ticketId, $uid)) {
+					if ($uid === '' || $uid === $primary) {
+						continue;
+					}
+					if ($this->assigneeMapper->isAssignee($ticketId, $uid)) {
+						// A co-assignee fan-out row must not make re-queueing the
+						// same team impossible: the team row itself is the claim
+						// queue, even when every member is already a co-assignee.
+						if ($this->userValidationService
+							->validateUserForAssignment($uid, (int)$ticket->getProjectId())['valid']) {
+							$sawAssignable = true;
+						}
 						continue;
 					}
 					if ($this->assigneeMapper->countByTicketId($ticketId) >= self::MAX_CO_ASSIGNEES) {

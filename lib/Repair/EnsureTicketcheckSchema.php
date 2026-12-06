@@ -152,6 +152,7 @@ final class EnsureTicketcheckSchema implements IRepairStep
 					->executeStatement();
 				$missingKeys++;
 			} catch (\Throwable $e) {
+				// best-effort: concurrent installers may seed the same builtin first; the existence precheck above makes this idempotent.
 				$output->info('Ticketcheck: builtin status "' . $builtin['status_key'] . '" seed skipped: ' . $e->getMessage());
 			}
 		}

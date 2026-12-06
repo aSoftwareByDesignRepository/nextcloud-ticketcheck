@@ -13,6 +13,7 @@ use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\TicketService;
+use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -93,6 +94,7 @@ class KnowledgeBaseControllerPortalEndpointsTest extends TestCase
             $navigationContext,
             $frontEndAssets,
             $ticketService,
+            $this->createMock(PortalActorResolver::class),
         );
     }
 

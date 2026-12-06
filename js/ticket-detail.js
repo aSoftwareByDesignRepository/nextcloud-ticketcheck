@@ -2351,7 +2351,11 @@ document.addEventListener('DOMContentLoaded', function () {
             return uuid() + '-' + Date.now().toString(36);
         }
         function isoDate(d) {
-            return d.toISOString().slice(0, 10);
+            if (window.TicketCheckDates && typeof window.TicketCheckDates.isoDate === 'function') {
+                return window.TicketCheckDates.isoDate(d);
+            }
+            const pad = function (n) { return String(n).padStart(2, '0'); };
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
         }
         function minutesLabel(minutes) {
             const n = Number(minutes || 0);

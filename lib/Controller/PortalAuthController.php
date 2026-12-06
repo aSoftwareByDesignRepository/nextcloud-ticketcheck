@@ -291,7 +291,7 @@ class PortalAuthController extends Controller
             'code' => $code,
             'magic_url' => $this->urlGenerator->linkToRouteAbsolute('ticketcheck.portalAuth.magic', ['token' => $magic]),
             'locale' => (string)($identity->getLocale() ?? ''),
-        ], capped: true);
+        ], capped: false);
         register_shutdown_function(function (): void {
             try {
                 $this->outbox->drainDue(10);

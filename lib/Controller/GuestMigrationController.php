@@ -16,6 +16,7 @@ use OCA\Ticketcheck\Db\GuestIdentityMapper;
 use OCA\Ticketcheck\Db\GuestMiglogMapper;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Service\GuestAuthConfig;
+use OCA\Ticketcheck\Service\GuestInviteService;
 use OCA\Ticketcheck\Service\GuestMailOutboxService;
 use OCA\Ticketcheck\Service\GuestMigrationService;
 use OCA\Ticketcheck\Service\PermissionService;
@@ -49,6 +50,7 @@ class GuestMigrationController extends Controller
         private readonly IUserManager $userManager,
         private readonly IURLGenerator $urlGenerator,
         private readonly IFactory $l10nFactory,
+        private readonly ?GuestInviteService $guestInvite = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -293,6 +295,7 @@ class GuestMigrationController extends Controller
         if ($identity === null) {
             return new JSONResponse(['success' => false, 'error' => 'not_found'], 404);
         }
-        return new JSONResponse(['success' => true]);
+        $sent = $this->guestInvite !== null && $this->guestInvite->sendInvite($id);
+        return new JSONResponse(['success' => $sent, 'invite_sent' => $sent], $sent ? 200 : 500);
     }
 }

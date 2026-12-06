@@ -140,9 +140,11 @@ class CustomerPortalController extends Controller
         ?\OCA\Ticketcheck\Db\GuestIdentityMapper $guestIdentities = null,
         ?\OCA\Ticketcheck\Service\TicketNotificationDispatcher $notificationDispatcher = null,
         ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
+        ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentityService = null,
     ) {
         $this->notificationDispatcher = $notificationDispatcher;
         $this->filesAttachments = $filesAttachments;
+        $this->guestIdentityService = $guestIdentityService;
         $this->portalSessions = $portalSessions;
         $this->guestIdentities = $guestIdentities;
         parent::__construct($appName, $request);
@@ -2599,6 +2601,15 @@ class CustomerPortalController extends Controller
         public function dismissPortalPrivacyNotice(): JSONResponse
     {
         $l = $this->l10nFactory->get('ticketcheck');
+        $portalToken = $this->request->getCookie(\OCA\Ticketcheck\Service\PortalSessionService::COOKIE);
+        if (is_string($portalToken) && $portalToken !== '' && $this->portalSessions !== null && $this->guestIdentityService !== null) {
+            $portalSession = $this->portalSessions->resolve($portalToken);
+            if ($portalSession !== null) {
+                $this->guestIdentityService->setPref((int)$portalSession->getIdentityId(), 'gdpr_portal_ack', true);
+                return new JSONResponse(['success' => true]);
+            }
+        }
+
         $user = $this->userSession->getUser();
         if ($user === null) {
             return new JSONResponse(['success' => false, 'error' => $l->t('not_authenticated')], 401);

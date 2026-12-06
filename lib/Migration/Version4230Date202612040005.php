@@ -87,7 +87,7 @@ class Version4230Date202612040005 extends SimpleMigrationStep
 				$insert->executeStatement();
 				$output->info('ticketcheck: seeded builtin status ' . $builtin['status_key']);
 			} catch (\Throwable $e) {
-				// Unique race or concurrent seeder: safe to ignore when row exists.
+				// best-effort: unique race or concurrent seeder; the row-level existence precheck makes seeding idempotent.
 				$output->info('ticketcheck: builtin status seed skipped for ' . $builtin['status_key'] . ' (' . $e::class . ')');
 			}
 		}

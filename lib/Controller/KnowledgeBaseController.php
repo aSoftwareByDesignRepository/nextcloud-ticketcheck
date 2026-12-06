@@ -20,6 +20,7 @@ use OCA\Ticketcheck\Service\KnowledgeBaseService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
+use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCA\Ticketcheck\Service\TicketService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -57,6 +58,7 @@ class KnowledgeBaseController extends Controller
         private readonly NavigationContextService $navigationContext,
         private readonly FrontEndAssetService $frontEndAssets,
         private readonly TicketService $ticketService,
+        private readonly PortalActorResolver $portalActors,
     ) {
         parent::__construct($appName, $request);
     }
@@ -372,8 +374,8 @@ class KnowledgeBaseController extends Controller
         if (!$this->isKnowledgeBaseAvailableForCurrentUser() || !$this->permissionService->isKnowledgeBaseFeedbackEnabled()) {
             return new JSONResponse(['error' => $l->t('knowledge_base_feedback_disabled')], Http::STATUS_FORBIDDEN);
         }
-        $user = $this->userSession->getUser();
-        if ($user === null) {
+        $actor = $this->kbActorContext();
+        if ($actor === null) {
             return new JSONResponse(['error' => $l->t('authentication_required')], Http::STATUS_UNAUTHORIZED);
         }
 
@@ -383,7 +385,7 @@ class KnowledgeBaseController extends Controller
         }
 
         try {
-            $alreadyVoted = !$this->knowledgeBaseService->markHelpful($id, $user->getUID(), $publishedOnly);
+            $alreadyVoted = !$this->knowledgeBaseService->markHelpful($id, $actor['uid'], $publishedOnly);
             return new JSONResponse([
                 'success' => true,
                 'already_voted' => $alreadyVoted,
@@ -492,8 +494,8 @@ class KnowledgeBaseController extends Controller
                 'message' => $l->t('knowledge_base_comments_disabled'),
             ], Http::STATUS_FORBIDDEN);
         }
-        $user = $this->userSession->getUser();
-        if ($user === null) {
+        $actor = $this->kbActorContext();
+        if ($actor === null) {
             return new JSONResponse([
                 'success' => false,
                 'message' => $l->t('authentication_required'),
@@ -512,9 +514,9 @@ class KnowledgeBaseController extends Controller
             $comment = $this->knowledgeBaseService->addComment(
                 $id,
                 trim((string)$content),
-                $user->getUID(),
-                $user->getDisplayName() ?? $user->getUID(),
-                $user->getEMailAddress() ?? '',
+                $actor['uid'],
+                $actor['displayName'],
+                $actor['email'],
                 $publishedOnly
             );
             return new JSONResponse([
@@ -603,6 +605,34 @@ class KnowledgeBaseController extends Controller
         return $this->permissionService->isKnowledgeBaseIndexAvailable();
     }
 
+
+    /**
+     * NC users and passwordless portal identities both write KB votes/comments
+     * under their canonical actor id. Identity actors never have an NC user.
+     *
+     * @return array{uid:string,displayName:string,email:string}|null
+     */
+    private function kbActorContext(): ?array
+    {
+        $user = $this->userSession->getUser();
+        if ($user !== null) {
+            return [
+                'uid' => $user->getUID(),
+                'displayName' => $user->getDisplayName() ?? $user->getUID(),
+                'email' => $user->getEMailAddress() ?? '',
+            ];
+        }
+        $identity = $this->portalActors->currentIdentity();
+        if ($identity === null) {
+            return null;
+        }
+        return [
+            'uid' => PortalActorResolver::actorForIdentity((int)$identity->getId()),
+            'displayName' => (string)$identity->getDisplayName(),
+            'email' => (string)$identity->getEmail(),
+        ];
+    }
+
     /**
      * Guests share the portal daily activity ceiling for KB comments/votes.
      * Rate check + mutation run under the same exclusive per-user gate.
@@ -612,12 +642,12 @@ class KnowledgeBaseController extends Controller
     private function runGuestKbAction(callable $action): JSONResponse
     {
         $l = $this->l10nFactory->get('ticketcheck');
-        $user = $this->userSession->getUser();
-        if ($user === null) {
+        $actor = $this->kbActorContext();
+        if ($actor === null) {
             return $action();
         }
 
-        $userId = $user->getUID();
+        $userId = $actor['uid'];
         $rateLimited = false;
         try {
             $result = $this->ticketService->withGuestActivityGate($userId, function () use ($userId, &$rateLimited, $action) {

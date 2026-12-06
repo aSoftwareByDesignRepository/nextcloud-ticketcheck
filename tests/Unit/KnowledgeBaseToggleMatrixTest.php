@@ -14,6 +14,7 @@ use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\TicketService;
+use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IL10N;
@@ -251,6 +252,7 @@ class KnowledgeBaseToggleMatrixTest extends TestCase
             $navigationContext,
             $frontEndAssets,
             $ticketService,
+            $this->createMock(PortalActorResolver::class),
         );
     }
 }

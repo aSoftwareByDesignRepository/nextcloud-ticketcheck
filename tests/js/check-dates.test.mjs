@@ -69,3 +69,25 @@ describe('ticketcheck adapter contract', () => {
 		assert.ok(iShared < iDates, 'check-dates must load before dates');
 	});
 });
+
+describe('time-capture work-date default contract', () => {
+	it('isoDate derives the input default from local calendar fields, never the UTC day', () => {
+		const d = makeInstance('UTC');
+		const instant = new Date('2026-10-20T02:30:00.000Z');
+		const pad = (n) => String(n).padStart(2, '0');
+		const localExpected = `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}`;
+		assert.equal(d.isoDate(instant), localExpected);
+		if (process.env.TZ === 'America/New_York') {
+			assert.equal(localExpected, '2026-10-19');
+		}
+		if (process.env.TZ === 'Pacific/Kiritimati') {
+			assert.equal(localExpected, '2026-10-20');
+		}
+	});
+
+	it('ticket-detail wires its work-date default through the shared adapter', () => {
+		const src = read('js/ticket-detail.js');
+		assert.match(src, /window\.TicketCheckDates\.isoDate/);
+		assert.doesNotMatch(src, /function isoDate[\s\S]{0,220}toISOString\(\)\.slice/);
+	});
+});

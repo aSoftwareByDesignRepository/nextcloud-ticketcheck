@@ -6,6 +6,12 @@
         return fallback || key;
     }
     function esc(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+    function notifyError(message) {
+        const text = String(message || t('an_error_occurred', 'An error occurred'));
+        if (window.TicketCheckMessaging && typeof window.TicketCheckMessaging.announce === 'function') {
+            window.TicketCheckMessaging.announce(text, 'error');
+        }
+    }
     async function api(url, options) {
         const res = await fetch(url, Object.assign({
             headers: Object.assign({ 'requesttoken': OC.requestToken, 'OCS-APIREQUEST': 'true', 'Content-Type': 'application/json', 'Accept': 'application/json' }, (options && options.headers) || {}),
@@ -133,7 +139,7 @@
                 await api(url('/api/settings/ticket-statuses'), { method: 'POST', body: JSON.stringify({ labels: labels, stateClass: stateInput.value || 'open' }) });
                 labelInput.value = '';
                 await refresh();
-            } catch (e) { window.alert((e && e.message) || t('an_error_occurred','An error occurred')); }
+            } catch (e) { notifyError((e && e.message) || t('an_error_occurred','An error occurred')); }
             finally { addBtn.disabled = false; }
         });
 
@@ -162,7 +168,7 @@
                     await api(url('/api/settings/ticket-statuses/' + encodeURIComponent(key) + q), { method: 'DELETE' });
                     await refresh();
                 }
-            } catch (err) { window.alert((err && err.message) || t('an_error_occurred','An error occurred')); }
+            } catch (err) { notifyError((err && err.message) || t('an_error_occurred','An error occurred')); }
         });
 
         if (exportBtn) exportBtn.addEventListener('click', async function () {
@@ -183,7 +189,7 @@
                     const payload = JSON.parse(await file.text());
                     await api(url('/api/settings/ticket-statuses/import'), { method: 'POST', body: JSON.stringify({ payload: payload }) });
                     await refresh();
-                } catch (err) { window.alert((err && err.message) || t('an_error_occurred','An error occurred')); }
+                } catch (err) { notifyError((err && err.message) || t('an_error_occurred','An error occurred')); }
                 importFile.value = '';
             });
         }

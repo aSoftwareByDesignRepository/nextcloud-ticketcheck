@@ -13,7 +13,6 @@ class MailerHeaderProbeTest extends TestCase
         $evil = "Evil\r\nBcc: attacker@evil.example";
         $msg->setTo(['victim@example.invalid' => $evil]);
         $ref = new \ReflectionProperty(\OC\Mail\Message::class, 'symfonyEmail');
-        $ref->setAccessible(true);
         $email = $ref->getValue($msg);
         foreach ($email->getTo() as $addr) {
             $name = $addr->getName();

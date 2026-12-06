@@ -43,7 +43,7 @@ use OCA\Ticketcheck\Service\IconCatalog;
 <dialog id="tc-time-capture-book-dialog" class="helpdesk-dialog ticket-detail-dialog" aria-labelledby="tc-time-capture-book-title">
     <h2 id="tc-time-capture-book-title" class="helpdesk-dialog__title ticket-detail-dialog-title"><?php p($l->t('timecapture_book_title')); ?></h2>
     <p class="helpdesk-text-muted ticket-detail-dialog-desc"><?php p($l->t('timecapture_book_desc')); ?></p>
-    <form method="dialog" data-tc-capture-book-form novalidate>
+    <form method="dialog" class="tc-form" data-tc-capture-book-form novalidate>
         <input type="hidden" name="captureId" data-tc-book-capture-id>
         <div class="helpdesk-form-group tc-field">
             <label class="helpdesk-form-label helpdesk-form-label--required" for="tc-capture-work-date"><?php p($l->t('timecapture_work_date')); ?></label>

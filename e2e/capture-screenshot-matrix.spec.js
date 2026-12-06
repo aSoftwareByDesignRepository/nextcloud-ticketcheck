@@ -301,15 +301,17 @@ test.describe('TicketCheck screenshot matrix (ATLAS §VISUAL)', () => {
 
 		if (staffPage) {
 			detailUrl = await staffPage.evaluate(() => {
-				const a = document.querySelector(
+				const links = Array.from(document.querySelectorAll(
 					'a[href*="/apps/ticketcheck/tickets/"]:not([href*="/create"]):not([href*="/kanban"]):not([href*="/edit"])',
-				);
-				return a ? a.getAttribute('href') : null;
+				));
+				const hit = links.map((a) => a.getAttribute('href')).find((h) => h && /\/tickets\/\d+/.test(h));
+				return hit || (links.length ? links[0].getAttribute('href') : null);
 			});
+			await staffPage.goto(`${BASE}${APP}/projects`, { waitUntil: 'domcontentloaded' });
 			projectUrl = await staffPage.evaluate(() => {
-				const a = document.querySelector('a[href*="/apps/ticketcheck/projects/"]');
-				const h = a ? a.getAttribute('href') : null;
-				return h && /\/projects\/\d+/.test(h) ? h : null;
+				const links = Array.from(document.querySelectorAll('a[href*="/apps/ticketcheck/projects/"]'));
+				const hit = links.map((a) => a.getAttribute('href')).find((h) => h && /\/projects\/\d+/.test(h));
+				return hit || null;
 			});
 		}
 	});

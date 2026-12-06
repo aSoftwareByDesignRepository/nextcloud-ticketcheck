@@ -266,6 +266,26 @@ final class TicketAssigneeServiceTest extends TestCase
 		$this->service->assignTeam(5, 'team-a', 'actor');
 	}
 
+	public function testAssignTeamRequeueAllowsExistingCoAssigneeMembers(): void
+	{
+		$this->ticket('alice');
+		$member = $this->createMock(IUser::class);
+		$member->method('getUID')->willReturn('bob');
+		$group = $this->createMock(IGroup::class);
+		$group->method('getUsers')->willReturn([$member]);
+		$this->groupManager->method('get')->willReturn($group);
+		$this->groupManager->method('isAdmin')->willReturn(true);
+		$this->teamMapper->method('hasTeam')->willReturn(false);
+		$this->assigneeMapper->method('isAssignee')->willReturn(true);
+		$this->assignable('bob');
+		$this->assigneeMapper->expects($this->never())->method('insert');
+		$this->teamMapper->expects($this->once())->method('insert')
+			->with($this->callback(static fn (TicketTeam $t): bool =>
+				$t->getTicketId() === 5 && $t->getGroupId() === 'team-a'));
+		$result = $this->service->assignTeam(5, 'team-a', 'actor');
+		$this->assertSame(0, $result['added']);
+	}
+
 	public function testAssignTeamHappyPath(): void
 	{
 		$this->ticket('alice');

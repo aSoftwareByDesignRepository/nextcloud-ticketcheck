@@ -6,7 +6,7 @@ $sync = is_array($tc['syncCounts'] ?? null) ? $tc['syncCounts'] : [];
 <section class="tc-section" id="settings-time-capture-heading" aria-label="<?php p($l->t('timecapture_title')); ?>">
     <div class="helpdesk-card">
         <div class="helpdesk-card__body">
-            <form id="time-capture-settings-form" method="post" action="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.settings.updateTimeCapture')); ?>" data-helpdesk-submit-feedback="1">
+            <form id="time-capture-settings-form" class="tc-form" method="post" action="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.settings.updateTimeCapture')); ?>" data-helpdesk-submit-feedback="1">
                 <fieldset class="helpdesk-form-group tc-field tc-field--full-width">
                     <legend class="helpdesk-form-label"><?php p($l->t('timecapture_admin_features')); ?></legend>
                     <input type="hidden" name="timecapture_enabled" value="0">
