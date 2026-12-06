@@ -2905,7 +2905,7 @@ OC.L10N.register(
 	"timecapture_admin_enable_help" : "Tillåter agenter att registrera tid på ärenden.",
 	"timecapture_admin_features" : "Funktioner för tidsregistrering",
 	"timecapture_admin_invalid_flag" : "Välj om tidsregistrering är aktiverat.",
-	"timecapture_admin_lead" : "Styr ärendetidfångst och valfri ProjectCheck-redovisning.",
+	"timecapture_admin_lead" : "Styr tidregistrering på ärenden och valfri ProjectCheck-redovisning.",
 	"timecapture_admin_pc_enable" : "Aktivera ProjectCheck-redovisning",
 	"timecapture_admin_pc_enable_help" : "Bokförd tid kan skrivas till ProjectCheck när appen är tillgänglig.",
 	"timecapture_admin_require_project" : "Kräv ett ProjectCheck-projekt",

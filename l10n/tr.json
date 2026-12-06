@@ -2952,7 +2952,7 @@
                 "timecapture_admin_enable_help": "Temsilcilerin taleplere süre kaydetmesine olanak tanır.",
                 "timecapture_admin_features": "Zaman kaydı özellikleri",
                 "timecapture_admin_invalid_flag": "Zaman kaydının etkin olup olmadığını seçin.",
-                "timecapture_admin_lead": "Talep süresi yakalamayı ve isteğe bağlı ProjectCheck muhasebesini kontrol edin.",
+                "timecapture_admin_lead": "Taleplerde zaman kaydını ve isteğe bağlı ProjectCheck muhasebesini kontrol edin.",
                 "timecapture_admin_pc_enable": "ProjectCheck muhasebesini etkinleştir",
                 "timecapture_admin_pc_enable_help": "Kaydedilen zaman, uygulama kullanılabilir olduğunda ProjectCheck’e yazılabilir.",
                 "timecapture_admin_require_project": "ProjectCheck projesi gerektir",
