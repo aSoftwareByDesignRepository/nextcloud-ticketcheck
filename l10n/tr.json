@@ -1625,7 +1625,7 @@
                 "files_attach_read_failed": "Seçilen dosya okunamadı.",
                 "files_attach_remaining_count": "{count} attachment slots remaining",
                 "files_attach_requires_account": "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-                "files_attach_selected_and_remaining": "{selected} dosya seçildi. {remaining} ek dosyası alanı kaldı.",
+                "files_attach_selected_and_remaining": "Seçilen dosyalar: {selected}. Kalan ek alanı: {remaining}.",
                 "files_picker_unavailable": "Dosya seçici kullanılamıyor.",
                 "files_selected": "dosya seçildi",
                 "files_selected_count": "{count} dosya seçildi",
@@ -3179,7 +3179,7 @@
                 "{count} attachment slots remaining": "{count} attachment slots remaining",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} kayıt bu tarih aralığına denk geliyor. Tek bir aya odaklanmak için bir takvim ayı seçin.",
                 "{count} bookings in the ledger for {monthLabel}.": "{count} kayıt {monthLabel} için defterde.",
-                "{selected} file(s) selected. {remaining} attachment slots remaining.": "{selected} dosya seçildi. {remaining} ek dosyası alanı kaldı.",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "Seçilen dosyalar: {selected}. Kalan ek alanı: {remaining}.",
                 "{used} of {total} seats used": "{used}/{total} kullanıcı lisansı kullanılıyor"
         }
 }

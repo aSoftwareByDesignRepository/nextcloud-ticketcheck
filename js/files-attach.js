@@ -39,7 +39,10 @@
         if (explicit && explicit.trim() !== '') {
             return explicit.replace('__TICKET_ID__', encodeURIComponent(String(ticketId)));
         }
-        return '/apps/ticketcheck/tickets/' + encodeURIComponent(String(ticketId)) + '/attachments/from-files';
+        if (window.OC && typeof window.OC.generateUrl === 'function') {
+            return window.OC.generateUrl('/apps/ticketcheck/tickets/' + encodeURIComponent(String(ticketId)) + '/attachments/from-files');
+        }
+        throw new Error(tSafe('files_picker_unavailable', 'The Files picker is not available.'));
     }
 
     async function attachOne(root, ticketId, fileId) {
@@ -264,7 +267,7 @@
                 }
                 setPickedRows(root, merged);
                 if (!rejectedType && !rejectedLimit) {
-                    status.textContent = tSafe('files_attach_selected_and_remaining', '{selected} file(s) selected. {remaining} attachment slots remaining.', {
+                    status.textContent = tSafe('files_attach_selected_and_remaining', 'Selected files: {selected}. Attachment slots remaining: {remaining}.', {
                         selected: String(pickedRows(root).length),
                         remaining: String(remainingSlots(root)),
                     });

@@ -1649,7 +1649,7 @@
                 "files_attach_read_failed": "Den valgte fil kunne ikke læses.",
                 "files_attach_remaining_count": "{count} attachment slots remaining",
                 "files_attach_requires_account": "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-                "files_attach_selected_and_remaining": "{selected} fil(er) valgt. {remaining} pladser til vedhæftede filer tilbage.",
+                "files_attach_selected_and_remaining": "Valgte filer: {selected}. Ledige pladser til vedhæftede filer: {remaining}.",
                 "files_picker_unavailable": "Filsøgeren er ikke tilgængelig.",
                 "files_selected": "fil (r) valgt",
                 "files_selected_count": "{count}- filer markeret",
@@ -3203,7 +3203,7 @@
                 "{count} attachment slots remaining": "{count} attachment slots remaining",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} posteringer falder i dette datointerval. Vælg en kalendermåned for at fokusere på én måned.",
                 "{count} bookings in the ledger for {monthLabel}.": "{count} posteringer i hovedbogen for {monthLabel}.",
-                "{selected} file(s) selected. {remaining} attachment slots remaining.": "{selected} fil(er) valgt. {remaining} pladser til vedhæftede filer tilbage.",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "Valgte filer: {selected}. Ledige pladser til vedhæftede filer: {remaining}.",
                 "{used} of {total} seats used": "{used} af {total} brugte sæder"
         }
 }

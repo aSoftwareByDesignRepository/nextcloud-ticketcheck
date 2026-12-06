@@ -1649,7 +1649,7 @@
                 "files_attach_read_failed": "Kon het geselecteerde bestand niet lezen.",
                 "files_attach_remaining_count": "{count} attachment slots remaining",
                 "files_attach_requires_account": "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-                "files_attach_selected_and_remaining": "{selected} bestand(en) geselecteerd. {remaining} bijlageplaatsen over.",
+                "files_attach_selected_and_remaining": "Geselecteerde bestanden: {selected}. Resterende bijlageplaatsen: {remaining}.",
                 "files_picker_unavailable": "De bestandskiezer is niet beschikbaar.",
                 "files_selected": "Bestanden geselecteerd",
                 "files_selected_count": "Geselecteerde bestanden: {count}",
@@ -3203,7 +3203,7 @@
                 "{count} attachment slots remaining": "{count} attachment slots remaining",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} boekingen vallen in dit datumbereik. Kies een kalendermaand waar u zich op één maand wilt concentreren.",
                 "{count} bookings in the ledger for {monthLabel}.": "{count} boekingen in het grootboek voor {monthLabel}.",
-                "{selected} file(s) selected. {remaining} attachment slots remaining.": "{selected} bestand(en) geselecteerd. {remaining} bijlageplaatsen over.",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "Geselecteerde bestanden: {selected}. Resterende bijlageplaatsen: {remaining}.",
                 "{used} of {total} seats used": "{used} van {total} stoelen gebruikt"
         }
 }

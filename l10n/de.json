@@ -1649,7 +1649,7 @@
                 "files_attach_read_failed": "Die ausgewählte Datei konnte nicht gelesen werden.",
                 "files_attach_remaining_count": "{count} Anhangsplätze verbleibend",
                 "files_attach_requires_account": "Das Anhängen von Dateien aus Nextcloud-Dateien erfordert ein angemeldetes Nextcloud-Konto.",
-                "files_attach_selected_and_remaining": "{selected} Datei(en) ausgewählt. {remaining} Anhangsplätze verbleibend.",
+                "files_attach_selected_and_remaining": "Ausgewählte Dateien: {selected}. Verbleibende Anhangsplätze: {remaining}.",
                 "files_picker_unavailable": "Die Dateien-Auswahl ist nicht verfügbar.",
                 "files_selected": "Datei(en) ausgewählt",
                 "files_selected_count": "{count} Datei(en) ausgewählt",
@@ -3203,7 +3203,7 @@
                 "{count} attachment slots remaining": "{count} Anhangsplätze verbleibend",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} Buchungen in diesem Zeitraum. Wählen Sie einen Kalendermonat, um einen einzelnen Monat zu fokussieren.",
                 "{count} bookings in the ledger for {monthLabel}.": "{count} Buchungen im Hauptbuch für {monthLabel}.",
-                "{selected} file(s) selected. {remaining} attachment slots remaining.": "{selected} Datei(en) ausgewählt. {remaining} Anhangsplätze verbleibend.",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "Ausgewählte Dateien: {selected}. Verbleibende Anhangsplätze: {remaining}.",
                 "{used} of {total} seats used": "{used} von {total} Sitzen belegt"
         }
 }

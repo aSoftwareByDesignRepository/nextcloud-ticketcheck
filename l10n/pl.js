@@ -1578,7 +1578,7 @@ OC.L10N.register(
 	"files_attach_read_failed" : "Nie można odczytać wybranego pliku.",
 	"files_attach_remaining_count" : "{count} attachment slots remaining",
 	"files_attach_requires_account" : "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-	"files_attach_selected_and_remaining" : "Wybrano {selected} plik(i). Pozostało {remaining} miejsc(a) na załączniki.",
+	"files_attach_selected_and_remaining" : "Wybrane pliki: {selected}. Pozostałe miejsca na załączniki: {remaining}.",
 	"files_picker_unavailable" : "Selektor plików jest niedostępny.",
 	"files_selected" : "zaznaczone pliki",
 	"files_selected_count" : "Wybrane pliki {count}",
@@ -3132,7 +3132,7 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} attachment slots remaining",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} księgowań w tym zakresie dat. Wybierz miesiąc kalendarzowy, aby skupić się na jednym miesiącu.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} księgowań w księdze dla {monthLabel}.",
-	"{selected} file(s) selected. {remaining} attachment slots remaining." : "Wybrano {selected} plik(i). Pozostało {remaining} miejsc(a) na załączniki.",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Wybrane pliki: {selected}. Pozostałe miejsca na załączniki: {remaining}.",
 	"{used} of {total} seats used" : "Zastosowano gniazda {used} z {total}"
 	}
 );

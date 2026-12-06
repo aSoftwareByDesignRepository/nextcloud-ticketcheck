@@ -1578,7 +1578,7 @@ OC.L10N.register(
 	"files_attach_read_failed" : "Det gick inte att läsa den valda filen.",
 	"files_attach_remaining_count" : "{count} attachment slots remaining",
 	"files_attach_requires_account" : "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-	"files_attach_selected_and_remaining" : "{selected} fil(er) vald(a). {remaining} platser för bilagor kvar.",
+	"files_attach_selected_and_remaining" : "Valda filer: {selected}. Återstående platser för bilagor: {remaining}.",
 	"files_picker_unavailable" : "Filväljaren är inte tillgänglig.",
 	"files_selected" : "Filer valda",
 	"files_selected_count" : "{count} fil(er) valda",
@@ -3132,7 +3132,7 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} attachment slots remaining",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} transaktioner faller inom det här datumintervallet. Välj en kalendermånad för att fokusera på en månad.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} poster i huvudboken för {monthLabel}.",
-	"{selected} file(s) selected. {remaining} attachment slots remaining." : "{selected} fil(er) vald(a). {remaining} platser för bilagor kvar.",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Valda filer: {selected}. Återstående platser för bilagor: {remaining}.",
 	"{used} of {total} seats used" : "{used} av {total} säten används"
 	}
 );

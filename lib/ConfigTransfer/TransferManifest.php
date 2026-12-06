@@ -78,6 +78,13 @@ final class TransferManifest extends AbstractTransferManifest
 			// ── misc ──
 			'default_locale' => ['class' => 'plain', 'section' => 'about'],
 			'companion_push_enabled' => ['class' => 'plain', 'section' => 'about'],
+			// ── time capture behavioural policy (Settings → Time capture).
+			// These flags are product configuration, not credentials; the
+			// instance-bound ProjectCheck row ids they influence are dropped
+			// from transferable rows below.
+			'timecapture_enabled' => ['class' => 'plain', 'section' => 'time-capture'],
+			'timecapture_projectcheck_enabled' => ['class' => 'plain', 'section' => 'time-capture'],
+			'timecapture_require_project' => ['class' => 'plain', 'section' => 'time-capture'],
 			// ── inbound-mail behavioural policy (transfers); connection
 			// parameters stay instance-bound (env below) ──
 			'inbound_imap_process_backlog' => ['class' => 'plain', 'section' => 'inbound-mail'],
@@ -286,6 +293,25 @@ final class TransferManifest extends AbstractTransferManifest
 				'uid_ref' => ['added_by'],
 				'gid_ref' => ['group_id']],
 
+			// ══ time capture ledger ══
+			// Work-time rows are user-owned business history and transfer in
+			// the encrypted container like watchers/assignees. ProjectCheck
+			// row ids and sync bookkeeping are instance-bound: export drops
+			// them and a target recreates accounting sync from its own state.
+			'tc_time_captures' => ['class' => 'user-data', 'strategy' => 'upsert-natural-key',
+				'natural_key' => ['uuid'],
+				'fk' => ['ticket_id' => 'helpdesk_tickets'], 'depends_on' => ['helpdesk_tickets'],
+				'uid_ref' => ['user_id'],
+				'env_columns' => [
+					'pc_project_id', 'pc_time_entry_id', 'sync_state', 'sync_error',
+					'sync_attempts', 'sync_next_at',
+				]],
+			// Segments have no honest natural key: identical pause/resume
+			// ranges may legitimately repeat. They merge only into an empty
+			// target table, the transfer contract's seed-if-empty default.
+			'tc_time_capture_segments' => ['class' => 'user-data', 'strategy' => 'seed-if-empty',
+				'fk' => ['capture_id' => 'tc_time_captures'], 'depends_on' => ['tc_time_captures']],
+
 			// ══ internal / env / log — NEVER transferred ══
 			// Attachment metadata points at files under
 			// <datadirectory>/helpdesk_attachments/ — NOT an appdata folder,
@@ -314,6 +340,15 @@ final class TransferManifest extends AbstractTransferManifest
 			// per-instance sync/queue state.
 			'helpdesk_inbound_msgs' => ['class' => 'internal'],
 			'helpdesk_mail_outbox' => ['class' => 'internal'],
+			// TimeCapture/ProjectCheck default-project links point at rows in
+			// the sibling app's database. Those numeric ids have no meaning on
+			// a target instance, so carrying the map would create corrupt
+			// accounting references; admins re-link defaults after migration.
+			'tc_ticket_pc_project' => ['class' => 'internal'],
+			// Fixed-window mutation throttle counters are ephemeral abuse-
+			// protection state. Exporting them would both leak request timing
+			// shape and wrongly suppress/allow mutations on the target.
+			'tc_rate_bucket' => ['class' => 'internal'],
 			// Idempotency + license + mobile-seat rows are bound to this
 			// instance's requests, vendor signature and device pairing.
 			'tc_idempotency' => ['class' => 'internal'],

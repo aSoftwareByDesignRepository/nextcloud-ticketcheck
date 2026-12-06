@@ -1578,7 +1578,7 @@ OC.L10N.register(
 	"files_attach_read_failed" : "Impossibile leggere il file selezionato.",
 	"files_attach_remaining_count" : "{count} attachment slots remaining",
 	"files_attach_requires_account" : "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-	"files_attach_selected_and_remaining" : "{selected} file selezionati. {remaining} spazi per gli allegati rimanenti.",
+	"files_attach_selected_and_remaining" : "File selezionati: {selected}. Spazi per allegati rimanenti: {remaining}.",
 	"files_picker_unavailable" : "Il selettore file non è disponibile.",
 	"files_selected" : "File selezionati",
 	"files_selected_count" : "I file {count} selezionati",
@@ -3132,7 +3132,7 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} attachment slots remaining",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} registrazioni rientrano in questo intervallo di date. Scelga un mese di calendario per concentrarsi su un mese.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} registrazioni nel registro per {monthLabel}.",
-	"{selected} file(s) selected. {remaining} attachment slots remaining." : "{selected} file selezionati. {remaining} spazi per gli allegati rimanenti.",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "File selezionati: {selected}. Spazi per allegati rimanenti: {remaining}.",
 	"{used} of {total} seats used" : "{used} di {total} posti utilizzati"
 	}
 );

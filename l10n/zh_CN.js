@@ -1578,7 +1578,7 @@ OC.L10N.register(
 	"files_attach_read_failed" : "无法读取所选文件。",
 	"files_attach_remaining_count" : "{count} attachment slots remaining",
 	"files_attach_requires_account" : "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-	"files_attach_selected_and_remaining" : "已选择 {selected} 个文件。剩余 {remaining} 个附件槽位。",
+	"files_attach_selected_and_remaining" : "已选择文件：{selected}。剩余附件位置：{remaining}。",
 	"files_picker_unavailable" : "文件选择器不可用。",
 	"files_selected" : "个已选文件",
 	"files_selected_count" : "已选 {count} 个文件",
@@ -3132,7 +3132,7 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} attachment slots remaining",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "该日期范围内有 {count} 笔记账。选择一个日历月份以聚焦某个月。",
 	"{count} bookings in the ledger for {monthLabel}." : "台账中有 {count} 笔记账（{monthLabel}）。",
-	"{selected} file(s) selected. {remaining} attachment slots remaining." : "已选择 {selected} 个文件。剩余 {remaining} 个附件槽位。",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "已选择文件：{selected}。剩余附件位置：{remaining}。",
 	"{used} of {total} seats used" : "已用 {used}\/{total} 席位"
 	}
 );

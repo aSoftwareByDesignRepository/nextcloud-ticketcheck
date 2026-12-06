@@ -1625,7 +1625,7 @@
                 "files_attach_read_failed": "無法讀取所選檔案。",
                 "files_attach_remaining_count": "{count} attachment slots remaining",
                 "files_attach_requires_account": "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-                "files_attach_selected_and_remaining": "已選取 {selected} 個檔案。尚餘 {remaining} 個附件欄位。",
+                "files_attach_selected_and_remaining": "已選取檔案：{selected}。剩餘附件位置：{remaining}。",
                 "files_picker_unavailable": "檔案選取工具無法使用。",
                 "files_selected": "個已選檔案",
                 "files_selected_count": "已選 {count} 個檔案",
@@ -3179,7 +3179,7 @@
                 "{count} attachment slots remaining": "{count} attachment slots remaining",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "該日期範圍內有 {count} 筆記帳。選擇一個行事曆月份以聚焦某個月。",
                 "{count} bookings in the ledger for {monthLabel}.": "臺帳中有 {count} 筆記帳（{monthLabel}）。",
-                "{selected} file(s) selected. {remaining} attachment slots remaining.": "已選取 {selected} 個檔案。尚餘 {remaining} 個附件欄位。",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "已選取檔案：{selected}。剩餘附件位置：{remaining}。",
                 "{used} of {total} seats used": "已用 {used}/{total} 席位"
         }
 }

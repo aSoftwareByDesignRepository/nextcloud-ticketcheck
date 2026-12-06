@@ -1578,7 +1578,7 @@ OC.L10N.register(
 	"files_attach_read_failed" : "Не удалось прочитать выбранный файл.",
 	"files_attach_remaining_count" : "{count} attachment slots remaining",
 	"files_attach_requires_account" : "Attaching files from Nextcloud Files requires a signed-in Nextcloud account.",
-	"files_attach_selected_and_remaining" : "Выбрано файлов: {selected}. Осталось слотов для вложений: {remaining}.",
+	"files_attach_selected_and_remaining" : "Выбрано файлов: {selected}. Осталось мест для вложений: {remaining}.",
 	"files_picker_unavailable" : "Средство выбора файлов недоступно.",
 	"files_selected" : "Выбрано файлов",
 	"files_selected_count" : "Выбрано файлов: {count}",
@@ -3132,7 +3132,7 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} attachment slots remaining",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} бронирований попадают в этот диапазон дат. Выберите календарный месяц, чтобы сфокусироваться на нём.",
 	"{count} bookings in the ledger for {monthLabel}." : "Бронирований в журнале за {monthLabel}: {count}.",
-	"{selected} file(s) selected. {remaining} attachment slots remaining." : "Выбрано файлов: {selected}. Осталось слотов для вложений: {remaining}.",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Выбрано файлов: {selected}. Осталось мест для вложений: {remaining}.",
 	"{used} of {total} seats used" : "Использовано мест: {used} из {total}"
 	}
 );
