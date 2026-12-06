@@ -2966,7 +2966,7 @@ OC.L10N.register(
 	"timecapture_state_booked" : "Zaksięgowano",
 	"timecapture_state_cancelled" : "Anulowano",
 	"timecapture_state_paused" : "Wstrzymano",
-	"timecapture_state_running" : "W trakcie",
+	"timecapture_state_running" : "Licznik aktywny",
 	"timecapture_state_stopped" : "Zatrzymano",
 	"timecapture_stop_book" : "Zatrzymaj i zaksięguj",
 	"timecapture_switch_confirm" : "Przełączenie powoduje wstrzymanie innego licznika czasu i uruchomienie nowego licznika na tym bilecie.",

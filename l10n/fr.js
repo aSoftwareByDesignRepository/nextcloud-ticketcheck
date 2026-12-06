@@ -2966,7 +2966,7 @@ OC.L10N.register(
 	"timecapture_state_booked" : "Comptabilisé",
 	"timecapture_state_cancelled" : "Annulé",
 	"timecapture_state_paused" : "En pause",
-	"timecapture_state_running" : "En cours",
+	"timecapture_state_running" : "Minuteur actif",
 	"timecapture_state_stopped" : "Arrêté",
 	"timecapture_stop_book" : "Arrêter et comptabiliser",
 	"timecapture_switch_confirm" : "La commutation met en pause l’autre minuteur et démarre un nouveau minuteur sur ce ticket.",
