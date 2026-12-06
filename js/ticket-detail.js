@@ -2318,6 +2318,8 @@ document.addEventListener('DOMContentLoaded', function () {
         let runningElsewhere = null;
         let defaultPcProjectId = null;
         let defaultPcProjectUnavailable = false;
+        let defaultPcProject = null;
+        let selectedProjectLabel = '';
         function confirmTimeCapture(body, title) {
             const C = window.TicketCheckComponents;
             if (!C || typeof C.confirmAction !== 'function') {
@@ -2421,6 +2423,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 runningElsewhere = data.runningElsewhere || null;
                 defaultPcProjectId = data.defaultPcProjectId || null;
                 defaultPcProjectUnavailable = data.defaultPcProjectUnavailable === true;
+                defaultPcProject = data.defaultPcProject || null;
                 renderCaptures();
                 renderElsewhere();
                 renderProjectState();
@@ -2557,16 +2560,54 @@ document.addEventListener('DOMContentLoaded', function () {
         function renderSelectedProjectState() {
             if (clearSelectedProject) clearSelectedProject.hidden = !(projectIdInput && projectIdInput.value);
         }
-        function fillProjectDefault(defaultId) {
+        function projectLabel(project) {
+            if (!project) return '';
+            const name = typeof project.name === 'string' ? project.name.trim() : (typeof project.label === 'string' ? project.label.trim() : '');
+            if (!name) return '';
+            const customer = typeof project.customerName === 'string' ? project.customerName.trim() : '';
+            return customer ? name + ' · ' + customer : name;
+        }
+        function setProjectSelection(id, label, helpText) {
+            if (!projectIdInput || !projectSelected) return;
+            selectedProjectLabel = label || '';
+            projectIdInput.value = id ? String(id) : '';
+            if (projectSearch) projectSearch.value = label || '';
+            projectSelected.textContent = helpText || txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
+            renderSelectedProjectState();
+        }
+        function fillProjectDefault(defaultId, project) {
             if (!projectIdInput || !projectSelected) return;
             if (defaultId) {
-                projectIdInput.value = String(defaultId);
-                projectSelected.textContent = txt('timecapture_project_default_selected', 'Ticket default project is selected.');
+                const label = projectLabel(project);
+                setProjectSelection(
+                    defaultId,
+                    label,
+                    label
+                        ? txt('timecapture_project_default_selected', 'Ticket default project is selected.')
+                        : txt('timecapture_project_default_unavailable', 'The ticket default project is not available.')
+                );
             } else {
-                projectIdInput.value = '';
-                projectSelected.textContent = txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
+                setProjectSelection(null, '', txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.'));
             }
-            renderSelectedProjectState();
+        }
+        function fillCaptureLinkedProject(project) {
+            if (!project || !project.projectId) {
+                fillProjectDefault(null);
+                return;
+            }
+            const label = projectLabel(project);
+            const available = project.identityState === 'available' && label !== '';
+            if (available) {
+                setProjectSelection(project.projectId, label, txt('timecapture_project_capture_linked', 'Linked to this time capture.'));
+                return;
+            }
+            setProjectSelection(
+                project.projectId,
+                label,
+                label
+                    ? txt('timecapture_project_capture_unavailable_named', 'Linked to this time capture: {project} (no longer available).', { project: label })
+                    : txt('timecapture_project_capture_unavailable', 'The linked ProjectCheck project is unavailable or no longer accessible.')
+            );
         }
         function openBookDialog(capture, mode) {
             if (!bookDialog || !bookForm) return;
@@ -2577,10 +2618,13 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('tc-capture-work-date').value = (mode === 'correct' && capture.workDate) ? capture.workDate : todayWorkDate();
             document.getElementById('tc-capture-duration').value = capture.durationMinutes || Math.max(1, Math.round((capture.elapsedSeconds || 60) / 60));
             document.getElementById('tc-capture-description').value = capture.description || defaultDescription();
-            const captureProject = capture.project && capture.project.projectId ? capture.project.projectId : null;
-            const seededProject = captureProject || (capabilities.timeCaptureProjectCheckSync === true ? defaultPcProjectId : null);
-            fillProjectDefault(seededProject);
-            if (projectSearch) projectSearch.value = '';
+            const captureProject = capture.project && capture.project.projectId ? capture.project : null;
+            if (mode === 'correct' && captureProject) {
+                fillCaptureLinkedProject(captureProject);
+            } else {
+                const seededProject = capabilities.timeCaptureProjectCheckSync === true ? defaultPcProjectId : null;
+                fillProjectDefault(seededProject, defaultPcProject);
+            }
             if (projectResults) projectResults.hidden = true;
             if (formStatus) formStatus.hidden = true;
             if (typeof bookDialog.showModal === 'function') bookDialog.showModal();
@@ -2682,7 +2726,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (payload.pcProjectId) {
                     if (reviewSummary) {
                         reviewSummary.innerHTML = '';
-                        [['timecapture_work_date', payload.workDate], ['timecapture_duration_minutes', minutesLabel(payload.durationMinutes)], ['timecapture_project', projectSearch && projectSearch.value ? projectSearch.value : String(payload.pcProjectId)]].forEach(function (pair) {
+                        [['timecapture_work_date', payload.workDate], ['timecapture_duration_minutes', minutesLabel(payload.durationMinutes)], ['timecapture_project', selectedProjectLabel || (projectSelected ? projectSelected.textContent : '')]].forEach(function (pair) {
                             const dt = document.createElement('dt'); dt.textContent = txt(pair[0], pair[0]);
                             const dd = document.createElement('dd'); dd.textContent = pair[1];
                             reviewSummary.appendChild(dt); reviewSummary.appendChild(dd);
@@ -2713,10 +2757,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const cancelBtn = bookDialog ? bookDialog.querySelector('[data-tc-capture-cancel]') : null;
         if (cancelBtn) cancelBtn.addEventListener('click', function () { bookDialog.close(); });
         if (clearSelectedProject) clearSelectedProject.addEventListener('click', function () {
-            if (projectIdInput) projectIdInput.value = '';
-            if (projectSearch) projectSearch.value = '';
-            if (projectSelected) projectSelected.textContent = txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
-            renderSelectedProjectState();
+            setProjectSelection(null, '', txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.'));
         });
         if (clearProjectDefault) clearProjectDefault.addEventListener('click', function () {
             tcApiDel('/apps/ticketcheck/api/tickets/' + ticketId + '/billing-project').then(function () {
@@ -2738,7 +2779,18 @@ document.addEventListener('DOMContentLoaded', function () {
             reviewDialog.close();
             submitPending();
         });
+        if (projectSearch) projectSearch.addEventListener('focus', function () {
+            if (projectIdInput && projectIdInput.value && projectSearch.value) {
+                projectSearch.select();
+            }
+        });
         if (projectSearch) projectSearch.addEventListener('input', function () {
+            if (projectIdInput && projectIdInput.value) {
+                projectIdInput.value = '';
+                selectedProjectLabel = '';
+                if (projectSelected) projectSelected.textContent = txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
+                renderSelectedProjectState();
+            }
             const q = projectSearch.value.trim();
             if (q.length < 2) {
                 projectResults.hidden = true;
@@ -2760,10 +2812,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     option.setAttribute('role', 'option');
                     option.textContent = project.name + (project.customerName ? ' · ' + project.customerName : '');
                     option.addEventListener('click', function () {
-                        projectIdInput.value = String(project.projectId);
-                        projectSearch.value = project.name;
-                        projectSelected.textContent = project.name + (project.customerName ? ' · ' + project.customerName : '');
-                        renderSelectedProjectState();
+                        const label = projectLabel(project);
+                        setProjectSelection(project.projectId, label, label);
                         projectResults.hidden = true;
                     });
                     projectResults.appendChild(option);

@@ -199,10 +199,12 @@ final class TimeCaptureWireAuthorityIntegrationTest extends TestCase
 	{
 		$ns = $this->ns();
 		$ticket = $this->makeTicket($ns);
-		$customer = $this->pcCustomers->createCustomer(['name' => 'PC r83 cust ' . $ns], self::ADMIN);
+		$projectName = 'PC r83 proj ← ünïçødé & "quote" ' . $ns;
+		$customerName = 'PC r83 cust Müller · Kunde ' . $ns;
+		$customer = $this->pcCustomers->createCustomer(['name' => $customerName], self::ADMIN);
 		$this->pcCustomerIds[] = (int)$customer->getId();
 		$project = $this->pcProjects->createProject([
-			'name' => 'PC r83 proj ' . $ns,
+			'name' => $projectName,
 			'short_description' => 'r83 fixture',
 			'detailed_description' => 'r83 fixture',
 			'customer_id' => (int)$customer->getId(),
@@ -233,6 +235,10 @@ final class TimeCaptureWireAuthorityIntegrationTest extends TestCase
 		self::assertSame($pcTimeEntryId, $wire['project']['pcTimeEntryId']);
 		self::assertSame('open', $wire['project']['billingStatus']);
 		self::assertNull($wire['project']['conflictReason']);
+		self::assertSame($projectName, $wire['project']['name']);
+		self::assertSame($customerName, $wire['project']['customerName']);
+		self::assertTrue($wire['project']['bookable']);
+		self::assertSame('available', $wire['project']['identityState']);
 
 		try {
 			$this->machine->correctCapture(

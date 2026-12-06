@@ -95,9 +95,24 @@ class TimerStateMachine
 
 		$serverNow = $this->now();
 		$defaultProject = $this->projectCheck->defaultProjectForActor($ticketId, $actorUid);
+		$projectIds = [];
+		foreach ($rows as $capture) {
+			if ($capture->getPcProjectId() !== null && hash_equals($capture->getUserId(), $actorUid)) {
+				$projectIds[] = (int)$capture->getPcProjectId();
+			}
+		}
+		if ($defaultProject['projectId'] !== null) {
+			$projectIds[] = (int)$defaultProject['projectId'];
+		}
+		$projectIdentities = $this->projectCheck->describeProjects($actorUid, $projectIds);
 		return [
 			'serverNow' => $this->rfc3339($serverNow),
-			'captures' => array_map(fn(TcTimeCaptures $capture): array => $this->serializeCapture($capture, $actorUid, $this->visibleLinkForCapture($capture, $visibleLinks)), $rows),
+			'captures' => array_map(fn(TcTimeCaptures $capture): array => $this->serializeCapture(
+				$capture,
+				$actorUid,
+				$this->visibleLinkForCapture($capture, $visibleLinks),
+				$this->projectIdentityForCapture($capture, $actorUid, $projectIdentities)
+			), $rows),
 			'offset' => $offset,
 			'limit' => $limit,
 			'hasMore' => $hasMore,
@@ -114,6 +129,10 @@ class TimerStateMachine
 			],
 			'defaultPcProjectId' => $defaultProject['projectId'],
 			'defaultPcProjectUnavailable' => $defaultProject['unavailable'],
+			'defaultPcProject' => $defaultProject['projectId'] === null ? null : $this->projectIdentityWire(
+				(int)$defaultProject['projectId'],
+				$projectIdentities[(int)$defaultProject['projectId']] ?? null
+			),
 			'capabilities' => $this->projectCheck->capabilities($actorUid),
 			'runningElsewhere' => $this->runningElsewhere($ticketId, $actorUid),
 		];
@@ -820,7 +839,7 @@ class TimerStateMachine
 		}
 	}
 
-	public function serializeCapture(TcTimeCaptures $capture, string $actorUid, ?array $linkInfo = null): array
+	public function serializeCapture(TcTimeCaptures $capture, string $actorUid, ?array $linkInfo = null, ?array $projectInfo = null): array
 	{
 		$segments = array_map(static fn(TcTimeCaptureSegments $segment): array => $segment->toApiArray(), $this->segmentMapper->findByCaptureId((int)$capture->getId()));
 		$elapsed = $segments === [] ? null : $this->evidenceSeconds($capture);
@@ -831,6 +850,10 @@ class TimerStateMachine
 		$billingStatus = $this->captureBillingStatus($link);
 		$conflictReason = $this->captureConflictReason($capture, $link);
 		$syncError = $capture->getSyncError();
+		if ($isOwner && $capture->getPcProjectId() !== null && $projectInfo === null) {
+			$projectInfo = $this->projectCheck->describeProjects($actorUid, [(int)$capture->getPcProjectId()])[(int)$capture->getPcProjectId()] ?? null;
+		}
+		$projectIdentity = $capture->getPcProjectId() === null ? null : $this->projectIdentityWire((int)$capture->getPcProjectId(), $isOwner ? $projectInfo : null);
 		return [
 			'timeCaptureWireVersion' => 1,
 			'id' => (int)$capture->getId(),
@@ -865,6 +888,11 @@ class TimerStateMachine
 				'pcTimeEntryId' => $capture->getPcTimeEntryId() === null ? null : (int)$capture->getPcTimeEntryId(),
 				'billingStatus' => $billingStatus,
 				'conflictReason' => $conflictReason,
+				'name' => $projectIdentity['name'],
+				'customerId' => $projectIdentity['customerId'],
+				'customerName' => $projectIdentity['customerName'],
+				'bookable' => $projectIdentity['bookable'],
+				'identityState' => $projectIdentity['identityState'],
 			],
 			'sync' => [
 				'state' => $capture->getSyncState(),
@@ -873,6 +901,47 @@ class TimerStateMachine
 				'nextRetryAt' => $capture->getSyncNextAt() === null ? null : $this->rfc3339((string)$capture->getSyncNextAt()),
 			],
 			'updatedAt' => $this->rfc3339((string)$capture->getUpdatedAt()),
+		];
+	}
+
+	/** @param array<int,array<string,mixed>> $projectIdentities */
+	private function projectIdentityForCapture(TcTimeCaptures $capture, string $actorUid, array $projectIdentities): ?array
+	{
+		if ($capture->getPcProjectId() === null || !hash_equals($capture->getUserId(), $actorUid)) {
+			return null;
+		}
+		$projectId = (int)$capture->getPcProjectId();
+		return $projectIdentities[$projectId] ?? [
+			'projectId' => $projectId,
+			'state' => 'unavailable',
+			'bookable' => false,
+			'name' => null,
+			'customerId' => null,
+			'customerName' => null,
+		];
+	}
+
+	/**
+	 * Normalize ProjectCheck facade identity data for wire consumers. Labels are
+	 * data strings only; web uses textContent and the companion React text renderer,
+	 * never HTML injection.
+	 *
+	 * @param array<string,mixed>|null $info
+	 * @return array{projectId:int,name:?string,customerId:?int,customerName:?string,bookable:bool,identityState:string}
+	 */
+	private function projectIdentityWire(int $projectId, ?array $info): array
+	{
+		$name = trim((string)($info['name'] ?? ''));
+		$customerName = trim((string)($info['customerName'] ?? ''));
+		$bookable = (bool)($info['bookable'] ?? false) && (string)($info['state'] ?? '') === 'available';
+		$customerId = $info['customerId'] ?? null;
+		return [
+			'projectId' => $projectId,
+			'name' => $name === '' ? null : $name,
+			'customerId' => is_numeric($customerId) && (int)$customerId > 0 ? (int)$customerId : null,
+			'customerName' => $customerName === '' ? null : $customerName,
+			'bookable' => $bookable,
+			'identityState' => $bookable ? 'available' : 'unavailable',
 		];
 	}
 

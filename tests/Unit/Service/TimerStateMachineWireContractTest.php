@@ -78,6 +78,17 @@ final class TimerStateMachineWireContractTest extends TestCase
             ->method('inspectCaptureLinks')
             ->with('owner', [99])
             ->willReturn([99 => ['state' => 'valid', 'pcTimeEntryId' => 99, 'billingStatus' => 'invoiced']]);
+        $this->projectCheck->expects(self::once())
+            ->method('describeProjects')
+            ->with('owner', [17])
+            ->willReturn([17 => [
+                'projectId' => 17,
+                'state' => 'available',
+                'bookable' => true,
+                'name' => 'Rettung ← übergröß® & "Anführung"',
+                'customerId' => 77,
+                'customerName' => 'Müller Ünïçødé · Kunde',
+            ]]);
 
         $wire = $this->machine->serializeCapture($this->capture(), 'owner');
 
@@ -90,6 +101,11 @@ final class TimerStateMachineWireContractTest extends TestCase
         self::assertNull($wire['syncErrorCode']);
         self::assertSame(99, $wire['project']['pcTimeEntryId']);
         self::assertSame('invoiced', $wire['project']['billingStatus']);
+        self::assertSame('Rettung ← übergröß® & "Anführung"', $wire['project']['name']);
+        self::assertSame('Müller Ünïçødé · Kunde', $wire['project']['customerName']);
+        self::assertSame(77, $wire['project']['customerId']);
+        self::assertTrue($wire['project']['bookable']);
+        self::assertSame('available', $wire['project']['identityState']);
         self::assertCount(1, $wire['segments']);
         self::assertSame(5, $wire['segments'][0]['id']);
     }
@@ -100,6 +116,9 @@ final class TimerStateMachineWireContractTest extends TestCase
         $this->projectCheck->method('inspectCaptureLinks')->willReturn([99 => ['state' => 'missing', 'pcTimeEntryId' => 99]]);
         $missing = $this->machine->serializeCapture($this->capture(), 'owner');
         self::assertSame('missing_in_projectcheck', $missing['conflictReason']);
+        self::assertSame('unavailable', $missing['project']['identityState']);
+        self::assertNull($missing['project']['name']);
+        self::assertFalse($missing['project']['bookable']);
 
         $capture = $this->capture();
         $capture->setSyncState(TcTimeCaptures::SYNC_BLOCKED);

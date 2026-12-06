@@ -138,6 +138,43 @@ class ProjectCheckIntegrationService
         }
     }
 
+    /**
+     * Resolve display identities for already-linked projects through ProjectCheck's
+     * public read facade. Missing/revoked/non-bookable links fail closed as
+     * unavailable; no direct ProjectCheck tables or internal services are read here.
+     *
+     * @param list<int> $projectIds
+     * @return array<int,array<string,mixed>>
+     */
+    public function describeProjects(string $actorUid, array $projectIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $projectIds), static fn(int $id): bool => $id > 0)));
+        if ($ids === [] || !$this->isProjectCheckSyncEnabled($actorUid) || !$this->facadeAvailable($actorUid)) {
+            return [];
+        }
+        try {
+            $facade = Server::get(\OCA\ProjectCheck\Public\ProjectTimeReadFacade::class);
+            if (!method_exists($facade, 'describeProjectsForTimeActor')) {
+                return [];
+            }
+            $result = $facade->describeProjectsForTimeActor($actorUid, $ids);
+            if (!$result->ok) {
+                return [];
+            }
+            $rows = [];
+            foreach ((array)($result->data['projects'] ?? []) as $id => $row) {
+                $projectId = (int)$id;
+                if ($projectId > 0 && is_array($row)) {
+                    $rows[$projectId] = $row;
+                }
+            }
+            return $rows;
+        } catch (\Throwable $e) {
+            $this->logger->info('ProjectCheck project identity facade unavailable', ['app' => 'ticketcheck', 'error' => $e::class]);
+            return [];
+        }
+    }
+
     /** @return array{ok:bool,code?:string,data?:array|null} */
     public function upsertCapture(string $actorUid, ?int $existingPcEntryId, int $projectId, string $workDate, int $durationMinutes, string $description, string $sourceKey): array
     {
