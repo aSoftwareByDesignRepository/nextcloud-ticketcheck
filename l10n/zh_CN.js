@@ -2906,7 +2906,7 @@ OC.L10N.register(
 	"timecapture_admin_features" : "时间记录功能",
 	"timecapture_admin_invalid_flag" : "选择是否启用时间记录。",
 	"timecapture_admin_lead" : "控制工单时间记录和可选的 ProjectCheck 会计。",
-	"timecapture_admin_pc_enable" : "启用 ProjectCheck 记帐",
+	"timecapture_admin_pc_enable" : "启用 ProjectCheck 记账",
 	"timecapture_admin_pc_enable_help" : "当应用可用时，已记录的时间可以写入 ProjectCheck。",
 	"timecapture_admin_require_project" : "需要一个 ProjectCheck 项目",
 	"timecapture_admin_require_project_help" : "客服在记录时间前必须选择项目。",
