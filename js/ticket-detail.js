@@ -2511,7 +2511,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 descTd.textContent = capture.description || '—';
                 const syncTd = document.createElement('td');
                 syncTd.setAttribute('data-cell', txt('timecapture_col_accounting', 'Accounting'));
-                syncTd.textContent = syncLabel(capture);
+                const syncParts = [syncLabel(capture)];
+                if (capture.billingStatus) {
+                    syncParts.push(txt('timecapture_billing_' + capture.billingStatus, capture.billingStatus));
+                }
+                if (capture.conflictReason) {
+                    syncParts.push(txt('timecapture_conflict_' + capture.conflictReason, capture.conflictReason));
+                }
+                syncTd.textContent = syncParts.join(' · ');
                 const actionsTd = document.createElement('td');
                 actionsTd.setAttribute('data-cell', txt('actions', 'Actions'));
                 actionsTd.className = 'helpdesk-table-actions';
@@ -2562,7 +2569,7 @@ document.addEventListener('DOMContentLoaded', function () {
             pendingBook = { capture: capture };
             bookForm.reset();
             bookForm.querySelector('[data-tc-book-capture-id]').value = capture.id;
-            document.getElementById('tc-capture-work-date').value = todayWorkDate();
+            document.getElementById('tc-capture-work-date').value = (mode === 'correct' && capture.workDate) ? capture.workDate : todayWorkDate();
             document.getElementById('tc-capture-duration').value = capture.durationMinutes || Math.max(1, Math.round((capture.elapsedSeconds || 60) / 60));
             document.getElementById('tc-capture-description').value = capture.description || defaultDescription();
             const captureProject = capture.project && capture.project.projectId ? capture.project.projectId : null;

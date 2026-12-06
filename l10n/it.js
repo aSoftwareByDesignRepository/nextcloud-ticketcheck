@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Vedere prodotti e prezzi",
 	"Select at least one person." : "Selezioni almeno una persona.",
 	"Select files to attach" : "Seleziona i file da allegare",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "File selezionati: {selected}. Spazi per allegati rimanenti: {remaining}.",
 	"Settings" : "Impostazioni",
 	"Settings pages" : "Pagine delle impostazioni",
 	"Setup & training" : "Installazione e formazione",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Il tempo registrato può essere scritto in ProjectCheck quando l’app è disponibile.",
 	"timecapture_admin_require_project" : "Richiedi un progetto ProjectCheck",
 	"timecapture_admin_require_project_help" : "Gli agenti devono scegliere un progetto prima di registrare il tempo.",
+	"timecapture_billing_excluded" : "Escluso dalla fatturazione",
+	"timecapture_billing_invoiced" : "Fatturato",
+	"timecapture_billing_open" : "Contabilità aperta",
+	"timecapture_billing_paid" : "Pagato",
 	"timecapture_book_desc" : "Controlla data, durata, descrizione e progetto prima di registrare questo tempo.",
 	"timecapture_book_title" : "Registra tempo",
 	"timecapture_booked_success" : "Tempo registrato.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Registra tempo",
 	"timecapture_confirm_continue" : "Continua",
 	"timecapture_confirm_title" : "Per favore conferma",
+	"timecapture_conflict_missing_in_projectcheck" : "Mancante in ProjectCheck — controlla prima della sincronizzazione",
+	"timecapture_conflict_modified_externally" : "Modificato in ProjectCheck — controlla prima della sincronizzazione",
 	"timecapture_controls" : "Controlli di registrazione del tempo",
 	"timecapture_correct" : "Correggi",
 	"timecapture_default_description" : "Biglietto {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} slot per allegati rimanenti",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} registrazioni rientrano in questo intervallo di date. Scelga un mese di calendario per concentrarsi su un mese.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} registrazioni nel registro per {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "File selezionati: {selected}. Spazi per allegati rimanenti: {remaining}.",
 	"{used} of {total} seats used" : "{used} di {total} posti utilizzati"
 	}
 );

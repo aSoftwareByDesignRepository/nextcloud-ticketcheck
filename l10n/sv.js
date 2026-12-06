@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Se produkter och priser",
 	"Select at least one person." : "Välj minst en person.",
 	"Select files to attach" : "Välj filer att bifoga",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Valda filer: {selected}. Återstående platser för bilagor: {remaining}.",
 	"Settings" : "Inställningar",
 	"Settings pages" : "Inställningssidor",
 	"Setup & training" : "Installation och utbildning",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Bokförd tid kan skrivas till ProjectCheck när appen är tillgänglig.",
 	"timecapture_admin_require_project" : "Kräv ett ProjectCheck-projekt",
 	"timecapture_admin_require_project_help" : "Agenter måste välja ett projekt innan de bokför tid.",
+	"timecapture_billing_excluded" : "Undantagen från fakturering",
+	"timecapture_billing_invoiced" : "Fakturerad",
+	"timecapture_billing_open" : "Bokföring öppen",
+	"timecapture_billing_paid" : "Betald",
 	"timecapture_book_desc" : "Kontrollera datum, varaktighet, beskrivning och projekt innan du bokför denna tid.",
 	"timecapture_book_title" : "Bokför tid",
 	"timecapture_booked_success" : "Tid bokförd.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Bokför tid",
 	"timecapture_confirm_continue" : "Fortsätt",
 	"timecapture_confirm_title" : "Vänligen bekräfta",
+	"timecapture_conflict_missing_in_projectcheck" : "Saknas i ProjectCheck — granska före synkronisering",
+	"timecapture_conflict_modified_externally" : "Ändrad i ProjectCheck — granska före synkronisering",
 	"timecapture_controls" : "Kontroller för tidsregistrering",
 	"timecapture_correct" : "Korrigera",
 	"timecapture_default_description" : "Ärende {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} bilagor kvar",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} transaktioner faller inom det här datumintervallet. Välj en kalendermånad för att fokusera på en månad.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} poster i huvudboken för {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Valda filer: {selected}. Återstående platser för bilagor: {remaining}.",
 	"{used} of {total} seats used" : "{used} av {total} säten används"
 	}
 );

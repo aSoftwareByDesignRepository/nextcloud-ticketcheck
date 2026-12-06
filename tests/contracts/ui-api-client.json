@@ -1232,7 +1232,10 @@
      "needles": [
       "expectedUpdatedAt: capture.updatedAt",
       "clientMutationId: !isCreate ? newUuid()",
-      "setVoidTarget(capture)"
+      "setVoidTarget(capture)",
+      "setProject(linkedProject)",
+      "confirmRemoveAccounting: true",
+      "time-capture-project-clear"
      ]
     },
     {

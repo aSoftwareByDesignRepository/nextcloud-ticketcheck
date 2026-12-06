@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Ver produtos e preços",
 	"Select at least one person." : "Selecione pelo menos uma pessoa.",
 	"Select files to attach" : "Selecionar arquivos para anexar",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Arquivos selecionados: {selected}. Espaços para anexos restantes: {remaining}.",
 	"Settings" : "Configurações",
 	"Settings pages" : "Páginas de configurações",
 	"Setup & training" : "Implantação e treinamento",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "O tempo lançado pode ser gravado no ProjectCheck quando o aplicativo estiver disponível.",
 	"timecapture_admin_require_project" : "Exigir um projeto ProjectCheck",
 	"timecapture_admin_require_project_help" : "Os agentes devem escolher um projeto antes de lançar tempo.",
+	"timecapture_billing_excluded" : "Excluído da faturação",
+	"timecapture_billing_invoiced" : "Faturado",
+	"timecapture_billing_open" : "Contabilidade aberta",
+	"timecapture_billing_paid" : "Pago",
 	"timecapture_book_desc" : "Verifique data, duração, descrição e projeto antes de lançar este tempo.",
 	"timecapture_book_title" : "Lançar tempo",
 	"timecapture_booked_success" : "Tempo lançado.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Lançar tempo",
 	"timecapture_confirm_continue" : "Continuar",
 	"timecapture_confirm_title" : "Por favor confirme",
+	"timecapture_conflict_missing_in_projectcheck" : "Em falta no ProjectCheck — rever antes de sincronizar",
+	"timecapture_conflict_modified_externally" : "Alterado no ProjectCheck — rever antes de sincronizar",
 	"timecapture_controls" : "Controles de registro de tempo",
 	"timecapture_correct" : "Corrigir",
 	"timecapture_default_description" : "Chamado {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} espaços para anexos restantes",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "As reservas {count} se enquadram neste intervalo de datas. Escolha um mês para focar em um mês.",
 	"{count} bookings in the ledger for {monthLabel}." : "Reservas {count} no razão para {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Arquivos selecionados: {selected}. Espaços para anexos restantes: {remaining}.",
 	"{used} of {total} seats used" : "{used} de {total} assentos usados"
 	}
 );

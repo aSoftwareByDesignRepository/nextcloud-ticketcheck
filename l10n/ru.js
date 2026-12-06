@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Продукты и цены",
 	"Select at least one person." : "Выберите хотя бы одного человека.",
 	"Select files to attach" : "Выберите файлы для вложения",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Выбрано файлов: {selected}. Осталось мест для вложений: {remaining}.",
 	"Settings" : "Настройки",
 	"Settings pages" : "Страницы настроек",
 	"Setup & training" : "Настройка и обучение",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Учтенное время может быть записано в ProjectCheck, когда приложение доступно.",
 	"timecapture_admin_require_project" : "Требовать проект ProjectCheck",
 	"timecapture_admin_require_project_help" : "Агенты должны выбрать проект перед учетом времени.",
+	"timecapture_billing_excluded" : "Исключено из выставления счетов",
+	"timecapture_billing_invoiced" : "Счёт выставлен",
+	"timecapture_billing_open" : "Учёт открыт",
+	"timecapture_billing_paid" : "Оплачено",
 	"timecapture_book_desc" : "Проверьте дату, длительность, описание и проект перед учетом этого времени.",
 	"timecapture_book_title" : "Учесть время",
 	"timecapture_booked_success" : "Время учтено.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Учесть время",
 	"timecapture_confirm_continue" : "Продолжить",
 	"timecapture_confirm_title" : "Пожалуйста, подтвердите",
+	"timecapture_conflict_missing_in_projectcheck" : "Отсутствует в ProjectCheck — проверьте перед синхронизацией",
+	"timecapture_conflict_modified_externally" : "Изменено в ProjectCheck — проверьте перед синхронизацией",
 	"timecapture_controls" : "Элементы управления учетом времени",
 	"timecapture_correct" : "Исправить",
 	"timecapture_default_description" : "Заявка {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "Осталось {count} слотов для вложений",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} бронирований попадают в этот диапазон дат. Выберите календарный месяц, чтобы сфокусироваться на нём.",
 	"{count} bookings in the ledger for {monthLabel}." : "Бронирований в журнале за {monthLabel}: {count}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Выбрано файлов: {selected}. Осталось мест для вложений: {remaining}.",
 	"{used} of {total} seats used" : "Использовано мест: {used} из {total}"
 	}
 );

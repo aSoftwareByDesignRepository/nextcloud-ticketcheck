@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Producten en prijzen bekijken",
 	"Select at least one person." : "Selecteer minstens één persoon.",
 	"Select files to attach" : "Selecteer bestanden om bij te voegen",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Geselecteerde bestanden: {selected}. Resterende bijlageplaatsen: {remaining}.",
 	"Settings" : "Instellingen",
 	"Settings pages" : "Instellingenpagina’s",
 	"Setup & training" : "Inrichting en training",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Geboekte tijd kan naar ProjectCheck worden geschreven wanneer de app beschikbaar is.",
 	"timecapture_admin_require_project" : "Een ProjectCheck-project vereisen",
 	"timecapture_admin_require_project_help" : "Agenten moeten een project kiezen voordat ze tijd boeken.",
+	"timecapture_billing_excluded" : "Uitgesloten van facturatie",
+	"timecapture_billing_invoiced" : "Gefactureerd",
+	"timecapture_billing_open" : "Boekhouding open",
+	"timecapture_billing_paid" : "Betaald",
 	"timecapture_book_desc" : "Controleer datum, duur, beschrijving en project voordat u deze tijd boekt.",
 	"timecapture_book_title" : "Tijd boeken",
 	"timecapture_booked_success" : "Tijd geboekt.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Tijd boeken",
 	"timecapture_confirm_continue" : "Ga door",
 	"timecapture_confirm_title" : "Bevestig alstublieft",
+	"timecapture_conflict_missing_in_projectcheck" : "Ontbreekt in ProjectCheck — controleer vóór synchronisatie",
+	"timecapture_conflict_modified_externally" : "Gewijzigd in ProjectCheck — controleer vóór synchronisatie",
 	"timecapture_controls" : "Tijdregistratiebediening",
 	"timecapture_correct" : "Corrigeren",
 	"timecapture_default_description" : "Ticket {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} bevestigingsslots resterend",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} boekingen vallen in dit datumbereik. Kies een kalendermaand waar u zich op één maand wilt concentreren.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} boekingen in het grootboek voor {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Geselecteerde bestanden: {selected}. Resterende bijlageplaatsen: {remaining}.",
 	"{used} of {total} seats used" : "{used} van {total} stoelen gebruikt"
 	}
 );

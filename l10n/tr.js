@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Ürünleri ve fiyatları gör",
 	"Select at least one person." : "En az bir kişi seçin.",
 	"Select files to attach" : "Eklenecek dosyaları seçin",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Seçilen dosyalar: {selected}. Kalan ek alanı: {remaining}.",
 	"Settings" : "Ayarlar",
 	"Settings pages" : "Ayar sayfaları",
 	"Setup & training" : "Kurulum ve eğitim",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Kaydedilen zaman, uygulama kullanılabilir olduğunda ProjectCheck’e yazılabilir.",
 	"timecapture_admin_require_project" : "ProjectCheck projesi gerektir",
 	"timecapture_admin_require_project_help" : "Temsilciler zaman kaydetmeden önce bir proje seçmelidir.",
+	"timecapture_billing_excluded" : "Faturalandırma dışı",
+	"timecapture_billing_invoiced" : "Faturalandı",
+	"timecapture_billing_open" : "Muhasebe açık",
+	"timecapture_billing_paid" : "Ödendi",
 	"timecapture_book_desc" : "Bu zamanı kaydetmeden önce tarihi, süreyi, açıklamayı ve projeyi kontrol edin.",
 	"timecapture_book_title" : "Zamanı kaydet",
 	"timecapture_booked_success" : "Zaman kaydedildi.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Zamanı kaydet",
 	"timecapture_confirm_continue" : "Devam et",
 	"timecapture_confirm_title" : "Lütfen onaylayın",
+	"timecapture_conflict_missing_in_projectcheck" : "ProjectCheck içinde eksik — eşitlemeden önce inceleyin",
+	"timecapture_conflict_modified_externally" : "ProjectCheck içinde değiştirildi — eşitlemeden önce inceleyin",
 	"timecapture_controls" : "Zaman kaydı kontrolleri",
 	"timecapture_correct" : "Düzelt",
 	"timecapture_default_description" : "Talep {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} ek yuvası kaldı",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} kayıt bu tarih aralığına denk geliyor. Tek bir aya odaklanmak için bir takvim ayı seçin.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} kayıt {monthLabel} için defterde.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Seçilen dosyalar: {selected}. Kalan ek alanı: {remaining}.",
 	"{used} of {total} seats used" : "{used}\/{total} kullanıcı lisansı kullanılıyor"
 	}
 );

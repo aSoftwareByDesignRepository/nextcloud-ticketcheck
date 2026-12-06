@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Produkte & Preise ansehen",
 	"Select at least one person." : "Bitte mindestens eine Person auswählen.",
 	"Select files to attach" : "Dateien zum Anhängen auswählen",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Ausgewählte Dateien: {selected}. Verbleibende Anhangsplätze: {remaining}.",
 	"Settings" : "Einstellungen",
 	"Settings pages" : "Einstellungsseiten",
 	"Setup & training" : "Einrichtung & Schulung",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Gebuchte Zeit kann in ProjectCheck geschrieben werden, wenn die App verfügbar ist.",
 	"timecapture_admin_require_project" : "ProjectCheck-Projekt erforderlich",
 	"timecapture_admin_require_project_help" : "Agenten müssen vor dem Buchen ein Projekt auswählen.",
+	"timecapture_billing_excluded" : "Von der Abrechnung ausgeschlossen",
+	"timecapture_billing_invoiced" : "Abgerechnet",
+	"timecapture_billing_open" : "Buchhaltung offen",
+	"timecapture_billing_paid" : "Bezahlt",
 	"timecapture_book_desc" : "Prüfe Datum, Dauer, Beschreibung und Projekt, bevor du diese Zeit buchst.",
 	"timecapture_book_title" : "Zeit buchen",
 	"timecapture_booked_success" : "Zeiterfassung gebucht.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Zeit buchen",
 	"timecapture_confirm_continue" : "Weiter",
 	"timecapture_confirm_title" : "Bitte bestätigen",
+	"timecapture_conflict_missing_in_projectcheck" : "In ProjectCheck nicht vorhanden — vor der Synchronisation prüfen",
+	"timecapture_conflict_modified_externally" : "In ProjectCheck geändert — vor der Synchronisation prüfen",
 	"timecapture_controls" : "Steuerung der Zeiterfassung",
 	"timecapture_correct" : "Korrigieren",
 	"timecapture_default_description" : "Ticket {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} Anhangsplätze verbleibend",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} Buchungen in diesem Zeitraum. Wählen Sie einen Kalendermonat, um einen einzelnen Monat zu fokussieren.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} Buchungen im Hauptbuch für {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Ausgewählte Dateien: {selected}. Verbleibende Anhangsplätze: {remaining}.",
 	"{used} of {total} seats used" : "{used} von {total} Sitzen belegt"
 	}
 );

@@ -423,6 +423,7 @@
     "See products & pricing": "查看产品与定价",
     "Select at least one person.": "请至少选择一人。",
     "Select files to attach": "选择要附加的文件",
+    "Selected files: {selected}. Attachment slots remaining: {remaining}.": "已选择文件：{selected}。剩余附件位置：{remaining}。",
     "Settings": "设置",
     "Settings pages": "设置页面",
     "Setup & training": "部署与培训",
@@ -2960,6 +2961,10 @@
     "timecapture_admin_pc_enable_help": "当应用可用时，已记录的时间可以写入 ProjectCheck。",
     "timecapture_admin_require_project": "需要一个 ProjectCheck 项目",
     "timecapture_admin_require_project_help": "客服在记录时间前必须选择项目。",
+    "timecapture_billing_excluded": "不计费",
+    "timecapture_billing_invoiced": "已开票",
+    "timecapture_billing_open": "会计未结",
+    "timecapture_billing_paid": "已付款",
     "timecapture_book_desc": "记录此时间前，请检查日期、时长、描述和项目。",
     "timecapture_book_title": "记录时间",
     "timecapture_booked_success": "时间已记录。",
@@ -2972,6 +2977,8 @@
     "timecapture_confirm_booking": "记录时间",
     "timecapture_confirm_continue": "继续",
     "timecapture_confirm_title": "请确认",
+    "timecapture_conflict_missing_in_projectcheck": "ProjectCheck 中缺失——同步前请检查",
+    "timecapture_conflict_modified_externally": "已在 ProjectCheck 中更改——同步前请检查",
     "timecapture_controls": "时间记录控制",
     "timecapture_correct": "更正",
     "timecapture_default_description": "工单 {number}",
@@ -3183,7 +3190,6 @@
     "{count} attachment slots remaining": "剩余 {count} 个附件槽",
     "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "该日期范围内有 {count} 笔记账。选择一个日历月份以聚焦某个月。",
     "{count} bookings in the ledger for {monthLabel}.": "台账中有 {count} 笔记账（{monthLabel}）。",
-    "Selected files: {selected}. Attachment slots remaining: {remaining}.": "已选择文件：{selected}。剩余附件位置：{remaining}。",
     "{used} of {total} seats used": "已用 {used}/{total} 席位"
   }
 }

@@ -423,6 +423,7 @@
                 "See products & pricing": "檢視產品與定價",
                 "Select at least one person.": "請至少選擇一人。",
                 "Select files to attach": "選擇要附加的檔案",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "已選取檔案：{selected}。剩餘附件位置：{remaining}。",
                 "Settings": "設定",
                 "Settings pages": "設定頁面",
                 "Setup & training": "部署與培訓",
@@ -2960,6 +2961,10 @@
                 "timecapture_admin_pc_enable_help": "當應用程式可用時，已記錄的時間可以寫入 ProjectCheck。",
                 "timecapture_admin_require_project": "需要一個 ProjectCheck 項目",
                 "timecapture_admin_require_project_help": "客服在記錄時間前必須選擇專案。",
+                "timecapture_billing_excluded": "不計費",
+                "timecapture_billing_invoiced": "已開票",
+                "timecapture_billing_open": "會計未結",
+                "timecapture_billing_paid": "已付款",
                 "timecapture_book_desc": "記錄此時間前，請檢查日期、時長、描述和專案。",
                 "timecapture_book_title": "記錄時間",
                 "timecapture_booked_success": "時間已記錄。",
@@ -2972,6 +2977,8 @@
                 "timecapture_confirm_booking": "記錄時間",
                 "timecapture_confirm_continue": "繼續",
                 "timecapture_confirm_title": "請確認",
+                "timecapture_conflict_missing_in_projectcheck": "ProjectCheck 中缺少——同步前請檢查",
+                "timecapture_conflict_modified_externally": "已在 ProjectCheck 中變更——同步前請檢查",
                 "timecapture_controls": "時間記錄控制",
                 "timecapture_correct": "更正",
                 "timecapture_default_description": "工單 {number}",
@@ -3183,7 +3190,6 @@
                 "{count} attachment slots remaining": "剩餘 {count} 個附件槽",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "該日期範圍內有 {count} 筆記帳。選擇一個行事曆月份以聚焦某個月。",
                 "{count} bookings in the ledger for {monthLabel}.": "臺帳中有 {count} 筆記帳（{monthLabel}）。",
-                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "已選取檔案：{selected}。剩餘附件位置：{remaining}。",
                 "{used} of {total} seats used": "已用 {used}/{total} 席位"
         }
 }

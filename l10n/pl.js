@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "Zobacz produkty i cennik",
 	"Select at least one person." : "Wybierz co najmniej jedną osobę.",
 	"Select files to attach" : "Wybierz pliki do załączenia",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Wybrane pliki: {selected}. Pozostałe miejsca na załączniki: {remaining}.",
 	"Settings" : "Ustawienia",
 	"Settings pages" : "Strony ustawień",
 	"Setup & training" : "Wdrożenie i szkolenie",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Zaksięgowany czas może zostać zapisany w ProjectCheck, gdy aplikacja jest dostępna.",
 	"timecapture_admin_require_project" : "Wymagaj projektu ProjectCheck",
 	"timecapture_admin_require_project_help" : "Agenci muszą wybrać projekt przed księgowaniem czasu.",
+	"timecapture_billing_excluded" : "Wykluczono z rozliczenia",
+	"timecapture_billing_invoiced" : "Zafakturowano",
+	"timecapture_billing_open" : "Księgowość otwarta",
+	"timecapture_billing_paid" : "Opłacono",
 	"timecapture_book_desc" : "Przed zaksięgowaniem czasu sprawdź datę, czas trwania, opis i projekt.",
 	"timecapture_book_title" : "Zaksięguj czas",
 	"timecapture_booked_success" : "Czas zaksięgowany.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Zaksięguj czas",
 	"timecapture_confirm_continue" : "Kontynuuj",
 	"timecapture_confirm_title" : "Proszę potwierdzić",
+	"timecapture_conflict_missing_in_projectcheck" : "Brak w ProjectCheck — sprawdź przed synchronizacją",
+	"timecapture_conflict_modified_externally" : "Zmieniono w ProjectCheck — sprawdź przed synchronizacją",
 	"timecapture_controls" : "Sterowanie rejestracją czasu",
 	"timecapture_correct" : "Popraw",
 	"timecapture_default_description" : "Zgłoszenie {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "Pozostało {count} miejsc na załączniki",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} księgowań w tym zakresie dat. Wybierz miesiąc kalendarzowy, aby skupić się na jednym miesiącu.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} księgowań w księdze dla {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Wybrane pliki: {selected}. Pozostałe miejsca na załączniki: {remaining}.",
 	"{used} of {total} seats used" : "Zastosowano gniazda {used} z {total}"
 	}
 );

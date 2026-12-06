@@ -424,6 +424,7 @@ OC.L10N.register(
 	"See products & pricing" : "See products & pricing",
 	"Select at least one person." : "Select at least one person.",
 	"Select files to attach" : "Select files to attach",
+	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Selected files: {selected}. Attachment slots remaining: {remaining}.",
 	"Settings" : "Settings",
 	"Settings pages" : "Settings pages",
 	"Setup & training" : "Setup & training",
@@ -2913,6 +2914,10 @@ OC.L10N.register(
 	"timecapture_admin_pc_enable_help" : "Booked time can be written to ProjectCheck when the app is available.",
 	"timecapture_admin_require_project" : "Require a ProjectCheck project",
 	"timecapture_admin_require_project_help" : "Agents must choose a project before booking time.",
+	"timecapture_billing_excluded" : "Excluded from billing",
+	"timecapture_billing_invoiced" : "Invoiced",
+	"timecapture_billing_open" : "Accounting open",
+	"timecapture_billing_paid" : "Paid",
 	"timecapture_book_desc" : "Check the date, duration, description, and project before booking this time.",
 	"timecapture_book_title" : "Book time",
 	"timecapture_booked_success" : "Time capture booked.",
@@ -2925,6 +2930,8 @@ OC.L10N.register(
 	"timecapture_confirm_booking" : "Book time",
 	"timecapture_confirm_continue" : "Continue",
 	"timecapture_confirm_title" : "Please confirm",
+	"timecapture_conflict_missing_in_projectcheck" : "Missing in ProjectCheck — review before syncing",
+	"timecapture_conflict_modified_externally" : "Changed in ProjectCheck — review before syncing",
 	"timecapture_controls" : "Time capture controls",
 	"timecapture_correct" : "Correct",
 	"timecapture_default_description" : "Ticket {number}",
@@ -3136,7 +3143,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} attachment slots remaining",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} bookings fall into this date range. Pick a calendar month to focus one month.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} bookings in the ledger for {monthLabel}.",
-	"Selected files: {selected}. Attachment slots remaining: {remaining}." : "Selected files: {selected}. Attachment slots remaining: {remaining}.",
 	"{used} of {total} seats used" : "{used} of {total} seats used"
 	}
 );

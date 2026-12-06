@@ -423,6 +423,7 @@
                 "See products & pricing": "Se produkter og priser",
                 "Select at least one person.": "Vælg mindst én person.",
                 "Select files to attach": "Vælg filer, der skal vedhæftes",
+                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "Valgte filer: {selected}. Ledige pladser til vedhæftede filer: {remaining}.",
                 "Settings": "Indstillinger",
                 "Settings pages": "Indstillingssider",
                 "Setup & training": "Opsætning og træning",
@@ -2984,6 +2985,10 @@
                 "timecapture_admin_pc_enable_help": "Booket tid kan skrives til ProjectCheck, når appen er tilgængelig.",
                 "timecapture_admin_require_project": "Kræv et ProjectCheck-projekt",
                 "timecapture_admin_require_project_help": "Agenter skal vælge et projekt, før de bogfører tid.",
+                "timecapture_billing_excluded": "Udelukket fra fakturering",
+                "timecapture_billing_invoiced": "Faktureret",
+                "timecapture_billing_open": "Regnskab åbent",
+                "timecapture_billing_paid": "Betalt",
                 "timecapture_book_desc": "Tjek dato, varighed, beskrivelse og projekt, før du bogfører denne tid.",
                 "timecapture_book_title": "Bogfør tid",
                 "timecapture_booked_success": "Tidsregistrering bogført.",
@@ -2996,6 +3001,8 @@
                 "timecapture_confirm_booking": "Bogfør tid",
                 "timecapture_confirm_continue": "Fortsæt",
                 "timecapture_confirm_title": "Bekræft venligst",
+                "timecapture_conflict_missing_in_projectcheck": "Mangler i ProjectCheck — gennemgå før synkronisering",
+                "timecapture_conflict_modified_externally": "Ændret i ProjectCheck — gennemgå før synkronisering",
                 "timecapture_controls": "Kontroller til tidsregistrering",
                 "timecapture_correct": "Ret",
                 "timecapture_default_description": "Sag {number}",
@@ -3207,7 +3214,6 @@
                 "{count} attachment slots remaining": "{count} vedhæftede filer tilbage",
                 "{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} posteringer falder i dette datointerval. Vælg en kalendermåned for at fokusere på én måned.",
                 "{count} bookings in the ledger for {monthLabel}.": "{count} posteringer i hovedbogen for {monthLabel}.",
-                "Selected files: {selected}. Attachment slots remaining: {remaining}.": "Valgte filer: {selected}. Ledige pladser til vedhæftede filer: {remaining}.",
                 "{used} of {total} seats used": "{used} af {total} brugte sæder"
         }
 }
