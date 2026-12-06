@@ -2696,8 +2696,12 @@ document.addEventListener('DOMContentLoaded', function () {
             };
             if (removingAccounting) {
                 const msg = txt('timecapture_remove_accounting_confirm', 'This removes the linked ProjectCheck accounting entry. The time capture will remain local only. Continue?');
+                if (bookDialog.open) bookDialog.close();
                 void confirmTimeCapture(msg, txt('timecapture_remove_accounting_title', 'Remove accounting link?')).then(function (confirmed) {
-                    if (!confirmed) return;
+                    if (!confirmed) {
+                        if (typeof bookDialog.showModal === 'function') bookDialog.showModal();
+                        return;
+                    }
                     payload.confirmRemoveAccounting = true;
                     pendingBook.payload = payload;
                     continueBooking();
