@@ -2309,6 +2309,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const projectDisabled = bookDialog ? bookDialog.querySelector('[data-tc-project-disabled]') : null;
         const defaultUnavailable = bookDialog ? bookDialog.querySelector('[data-tc-default-unavailable]') : null;
         const clearProjectDefault = bookDialog ? bookDialog.querySelector('[data-tc-clear-project-default]') : null;
+        const clearSelectedProject = bookDialog ? bookDialog.querySelector('[data-tc-clear-selected-project]') : null;
         const formStatus = bookDialog ? bookDialog.querySelector('[data-tc-capture-form-status]') : null;
         const reviewSummary = reviewDialog ? reviewDialog.querySelector('[data-tc-review-summary]') : null;
         let captures = [];
@@ -2553,6 +2554,9 @@ document.addEventListener('DOMContentLoaded', function () {
         function defaultDescription() {
             return txt('timecapture_default_description', 'Ticket {number}', { number: ticketNumber }).replace('{number}', ticketNumber);
         }
+        function renderSelectedProjectState() {
+            if (clearSelectedProject) clearSelectedProject.hidden = !(projectIdInput && projectIdInput.value);
+        }
         function fillProjectDefault(defaultId) {
             if (!projectIdInput || !projectSelected) return;
             if (defaultId) {
@@ -2562,6 +2566,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 projectIdInput.value = '';
                 projectSelected.textContent = txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
             }
+            renderSelectedProjectState();
         }
         function openBookDialog(capture, mode) {
             if (!bookDialog || !bookForm) return;
@@ -2703,6 +2708,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         const cancelBtn = bookDialog ? bookDialog.querySelector('[data-tc-capture-cancel]') : null;
         if (cancelBtn) cancelBtn.addEventListener('click', function () { bookDialog.close(); });
+        if (clearSelectedProject) clearSelectedProject.addEventListener('click', function () {
+            if (projectIdInput) projectIdInput.value = '';
+            if (projectSearch) projectSearch.value = '';
+            if (projectSelected) projectSelected.textContent = txt('timecapture_project_optional', 'Optional: choose a ProjectCheck project.');
+            renderSelectedProjectState();
+        });
         if (clearProjectDefault) clearProjectDefault.addEventListener('click', function () {
             tcApiDel('/apps/ticketcheck/api/tickets/' + ticketId + '/billing-project').then(function () {
                 defaultPcProjectId = null;
@@ -2748,6 +2759,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         projectIdInput.value = String(project.projectId);
                         projectSearch.value = project.name;
                         projectSelected.textContent = project.name + (project.customerName ? ' · ' + project.customerName : '');
+                        renderSelectedProjectState();
                         projectResults.hidden = true;
                     });
                     projectResults.appendChild(option);

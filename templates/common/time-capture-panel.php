@@ -63,6 +63,7 @@ use OCA\Ticketcheck\Service\IconCatalog;
             <input type="hidden" name="pcProjectId" data-tc-project-id data-field="pcProjectId">
             <div id="tc-capture-project-results" class="tc-select-combobox__results" role="listbox" hidden></div>
             <p class="helpdesk-form-help" data-tc-project-selected><?php p($l->t('timecapture_project_optional')); ?></p>
+            <button type="button" class="helpdesk-btn helpdesk-btn--link" data-tc-clear-selected-project hidden><?php p($l->t('clear_selection')); ?></button>
         </div>
         <p class="helpdesk-form-help" data-tc-project-disabled hidden><?php p($l->t('timecapture_project_unavailable')); ?></p>
         <p class="helpdesk-form-help" data-tc-default-unavailable hidden><?php p($l->t('timecapture_project_default_unavailable')); ?></p>
