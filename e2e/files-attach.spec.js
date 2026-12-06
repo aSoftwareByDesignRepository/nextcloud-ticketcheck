@@ -65,7 +65,7 @@ test.describe('Attach from Nextcloud Files — staff web', () => {
 			await expect(openButton).toBeFocused();
 			await expect(page.locator('#reply-form [data-tc-files-attach-notice]')).toBeVisible();
 			await expect(page.locator('#reply-form [data-tc-files-attach-list]')).toContainText(FILES_NAME);
-			await expect(page.locator('#reply-form [data-tc-files-attach-status]')).toContainText(/1\s+file/i);
+			await expect(page.locator('#reply-form [data-tc-files-attach-list] .tc-files-attach__selected')).toHaveCount(1);
 
 			const comment = `Files attach proof ${tag}`;
 			await page.locator('#reply-content').fill(comment);

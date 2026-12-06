@@ -23,7 +23,9 @@ async function clickCenter(page, locator) {
 async function dismissPrivacyNotice(page) {
 	const accept = page.locator('#gdpr-notice-accept');
 	if (await accept.isVisible().catch(() => false)) {
-		await accept.click();
+		await accept.focus();
+		await expect(accept).toBeFocused();
+		await page.keyboard.press('Enter');
 		await expect(page.locator('#gdpr-notice-banner')).toBeHidden();
 	}
 }
@@ -100,7 +102,7 @@ test.describe('Attach from Nextcloud Files — authenticated requester portal', 
 		await expect(page.locator('#portal-conversation-section')).toContainText(comment, { timeout: 15_000 });
 		await expect(page.locator('#portal-conversation-section')).toContainText(FILES_NAME, { timeout: 15_000 });
 		await expect(page.locator('#reply-form [data-tc-files-attach-list]')).toBeEmpty();
-		await expect(page.locator('#reply-form [data-tc-files-attach-status]')).toContainText(/10\s+attachment slots remaining/i);
+		await expect(page.locator('#reply-form input[name="attachment_file_ids"]')).toHaveValue('[]');
 		await expect(page.locator('#reply-preview')).toBeHidden();
 	});
 
