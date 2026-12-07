@@ -640,6 +640,9 @@
         }
 
         function addFiles(incomingFiles) {
+            if (submitting) {
+                return;
+            }
             let totalSize = selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0);
             let lastError = '';
             Array.from(incomingFiles || []).forEach(function (file) {
