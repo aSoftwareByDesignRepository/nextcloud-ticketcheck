@@ -3804,6 +3804,8 @@ div.tc-field--checkbox > .helpdesk-form-help,
     padding-top: var(--helpdesk-spacing-md);
     border-top: 1px solid var(--color-border);
     justify-content: flex-end;
+    align-items: center;
+    flex-wrap: wrap;
 }
 
 .helpdesk-form-actions .helpdesk-btn--primary {
@@ -3816,6 +3818,52 @@ div.tc-field--checkbox > .helpdesk-form-help,
 
 .helpdesk-form-actions .helpdesk-btn svg {
     margin-right: var(--helpdesk-spacing-xs);
+}
+
+/* Native file picker: match button sizing/alignment (action rows + standalone file inputs) */
+.helpdesk-form-actions input[type="file"],
+input[type="file"].tc-file-input {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tc-touch-min, var(--helpdesk-touch-target, 44px));
+    max-width: 100%;
+    font-size: var(--helpdesk-text-sm);
+    line-height: normal;
+    color: var(--color-main-text);
+}
+
+.helpdesk-form-actions input[type="file"]::file-selector-button,
+input[type="file"].tc-file-input::file-selector-button {
+    min-height: var(--tc-touch-min, var(--helpdesk-touch-target, 44px));
+    padding: 0 var(--helpdesk-spacing-md);
+    margin-inline-end: var(--helpdesk-spacing-sm);
+    border: 1px solid var(--color-border-dark);
+    border-radius: var(--border-radius-element, var(--helpdesk-border-radius-sm));
+    background-color: var(--color-main-background);
+    color: var(--color-main-text);
+    font: inherit;
+    font-size: var(--helpdesk-text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--helpdesk-transition-fast), border-color var(--helpdesk-transition-fast);
+}
+
+.helpdesk-form-actions input[type="file"]::file-selector-button:hover,
+input[type="file"].tc-file-input::file-selector-button:hover {
+    background-color: var(--color-background-hover);
+    border-color: var(--color-primary-element);
+}
+
+.helpdesk-form-actions input[type="file"]::file-selector-button:active,
+input[type="file"].tc-file-input::file-selector-button:active {
+    background-color: var(--color-background-dark);
+}
+
+.helpdesk-form-actions input[type="file"]:focus-visible,
+input[type="file"].tc-file-input:focus-visible {
+    outline: 2px solid var(--color-main-text);
+    outline-offset: 2px;
+    border-radius: var(--border-radius-element, var(--helpdesk-border-radius-sm));
 }
 
 /* Personal settings - preference groups */

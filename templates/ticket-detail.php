@@ -166,19 +166,40 @@ $localeFormat = $_['localeFormat'] ?? null;
                                 <form id="upload-form"
                                     data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"
                                     enctype="multipart/form-data">
-                                    <label class="helpdesk-form-label" for="file-input"><?php p($l->t('upload_files')); ?></label>
+                                    <label class="helpdesk-form-label" id="ticket-attachments-heading" for="file-input"><?php p($l->t('upload_files')); ?></label>
+                                    <?php if (!empty($_['filesAttachmentsAvailable'])): ?>
+                                        <div class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="immediate">
+                                            <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                            <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                                        </div>
+                                    <?php endif; ?>
+                                    <div class="ticket-detail-upload-dropzone"
+                                        data-attachment-dropzone="ticket-detail-upload"
+                                        role="button"
+                                        tabindex="0"
+                                        aria-labelledby="ticket-attachments-heading"
+                                        aria-describedby="file-input-help file-input-status">
+                                        <?php print_unescaped(IconCatalog::render('upload', 'ticket-detail-upload-dropzone-icon')); ?>
+                                        <span class="ticket-detail-upload-dropzone-title"><?php p($l->t('Click to choose files')); ?></span>
+                                        <span id="file-input-status"
+                                            class="ticket-detail-upload-dropzone-subtitle"
+                                            data-upload-files-status
+                                            role="status"
+                                            aria-live="polite"><?php p($l->t('or_drag_drop_here')); ?></span>
+                                    </div>
+                                    <input type="file"
+                                        id="file-input"
+                                        name="attachments[]"
+                                        multiple
+                                        accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf,.zip,.7z"
+                                        class="ticket-detail-upload-hidden-input"
+                                        aria-labelledby="ticket-attachments-heading">
+                                    <span id="file-input-help" class="helpdesk-form-help"><?php p($l->t('max_file_size_allowed')); ?></span>
+                                    <div id="upload-attachment-preview"
+                                        class="ticket-detail-upload-preview"
+                                        aria-live="polite"></div>
                                     <div class="helpdesk-form-actions ticket-detail-form-actions-compact">
-                                        <input type="file"
-                                            id="file-input"
-                                            name="file"
-                                            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf,.zip,.7z">
                                         <button type="submit" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm"><?php p($l->t('upload_from_device')); ?></button>
-                                        <?php if (!empty($_['filesAttachmentsAvailable'])): ?>
-                                            <span class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="immediate">
-                                                <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$_['ticket']->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
-                                                <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
-                                            </span>
-                                        <?php endif; ?>
                                     </div>
                                 </form>
                             </div>

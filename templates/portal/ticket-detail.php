@@ -91,21 +91,38 @@ if ($projectName === '' && $ticket->getProjectId()) {
                                     data-ticket-id="<?php p((string)$ticket->getId()); ?>"
                                     data-submit-url="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.customerPortal.uploadAttachment', ['id' => $ticket->getId()])); ?>"
                                     enctype="multipart/form-data">
-                                    <label class="helpdesk-form-label" for="portal-standalone-file"><?php p($l->t('upload_files')); ?></label>
-                                    <div class="helpdesk-form-actions ticket-detail-form-actions-compact">
-                                        <input type="file"
-                                            id="portal-standalone-file"
-                                            name="file"
-                                            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf,.zip,.7z">
-                                        <button type="submit" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm"><?php p($l->t('upload_from_device')); ?></button>
-                                        <?php if (!empty($_['canAttachFromFiles'])): ?>
-                                            <span class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="immediate" data-tc-files-attach-url="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.customerPortal.attachFileFromFiles', ['id' => $ticket->getId()])); ?>">
-                                                <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$ticket->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
-                                                <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
-                                            </span>
-                                        <?php endif; ?>
+                                    <label class="helpdesk-form-label" id="portal-attachments-heading" for="portal-standalone-file"><?php p($l->t('upload_files')); ?></label>
+                                    <?php if (!empty($_['canAttachFromFiles'])): ?>
+                                        <div class="tc-files-attach" data-tc-files-attach data-tc-files-attach-mode="immediate" data-tc-files-attach-url="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.customerPortal.attachFileFromFiles', ['id' => $ticket->getId()])); ?>">
+                                            <button type="button" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm" data-tc-files-attach-open data-ticket-id="<?php p((string)$ticket->getId()); ?>"><?php p($l->t('attach_from_nextcloud_files')); ?></button>
+                                            <span class="tc-files-attach__status helpdesk-text-muted" data-tc-files-attach-status role="status" aria-live="polite"></span>
+                                        </div>
+                                    <?php endif; ?>
+                                    <div class="ticket-detail-upload-dropzone"
+                                        data-attachment-dropzone="portal-ticket-standalone-upload"
+                                        data-label-no-files="<?php p($l->t('no_files_selected')); ?>"
+                                        data-label-files-count="<?php p($l->t('files_selected_count')); ?>"
+                                        role="button"
+                                        tabindex="0"
+                                        aria-labelledby="portal-attachments-heading"
+                                        aria-describedby="portal-standalone-upload-status portal-standalone-file-help">
+                                        <?php print_unescaped(IconCatalog::render('upload', 'ticket-detail-upload-dropzone-icon')); ?>
+                                        <span class="ticket-detail-upload-dropzone-title"><?php p($l->t('Click to choose files')); ?></span>
+                                        <span id="portal-standalone-drop-status" class="ticket-detail-upload-dropzone-subtitle" data-portal-upload-files-status><?php p($l->t('or_drag_drop_here')); ?></span>
                                     </div>
+                                    <input type="file"
+                                        id="portal-standalone-file"
+                                        name="attachments[]"
+                                        multiple
+                                        accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf,.zip,.7z"
+                                        class="ticket-detail-upload-hidden-input"
+                                        aria-labelledby="portal-attachments-heading">
+                                    <span id="portal-standalone-file-help" class="helpdesk-form-help"><?php p($l->t('max_file_size_allowed')); ?></span>
+                                    <div id="portal-standalone-attachment-preview" class="ticket-detail-upload-preview" aria-live="polite"></div>
                                     <span id="portal-standalone-upload-status" class="helpdesk-form-help" role="status" aria-live="polite"></span>
+                                    <div class="helpdesk-form-actions ticket-detail-form-actions-compact">
+                                        <button type="submit" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm"><?php p($l->t('upload_from_device')); ?></button>
+                                    </div>
                                 </form>
                             </div>
                         <?php endif; ?>

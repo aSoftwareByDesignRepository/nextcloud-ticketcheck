@@ -809,7 +809,178 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
+    const fileInputEl = document.getElementById('file-input');
+    const previewList = document.getElementById('upload-attachment-preview');
+    const dropTarget = uploadForm.querySelector('[data-attachment-dropzone="ticket-detail-upload"]');
+    const dropStatus = uploadForm.querySelector('[data-upload-files-status]');
+    const uploadSubmitBtn = uploadForm.querySelector('button[type="submit"]');
+    let selectedFiles = [];
     let uploadSubmitting = false;
+    let uploadedCount = 0;
+
+    function updateDropStatus() {
+        if (!dropStatus) {
+            return;
+        }
+        const hasFiles = selectedFiles.length > 0;
+        dropStatus.classList.toggle('ticket-detail-upload-dropzone-subtitle--has-files', hasFiles);
+        dropStatus.textContent = hasFiles
+            ? tSafe('files_selected_count', 'Selected files: {count}', { count: selectedFiles.length })
+            : tSafe('or_drag_drop_here', 'or drag and drop here');
+    }
+
+    function publishDeviceAttachmentSelection() {
+        document.dispatchEvent(new CustomEvent('ticketcheck:device-attachments-changed', {
+            detail: {
+                form: uploadForm,
+                count: selectedFiles.length,
+                bytes: selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0)
+            }
+        }));
+    }
+
+    function renderPreview() {
+        publishDeviceAttachmentSelection();
+        if (!previewList) {
+            updateDropStatus();
+            return;
+        }
+        previewList.replaceChildren();
+        updateDropStatus();
+        if (selectedFiles.length === 0) {
+            return;
+        }
+
+        selectedFiles.forEach(function (file, index) {
+            const fileSize = file.size > 1024 * 1024
+                ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+                : (file.size / 1024).toFixed(1) + ' KB';
+
+            const fileItem = document.createElement('div');
+            fileItem.className = 'ticket-detail-reply-file';
+
+            const kind = document.createElement('span');
+            kind.className = 'ticket-detail-reply-file__kind';
+            kind.setAttribute('aria-hidden', 'true');
+            kind.textContent = file.type.startsWith('image/')
+                ? 'IMG'
+                : (file.type.indexOf('pdf') !== -1 ? 'PDF' : 'FILE');
+
+            const meta = document.createElement('div');
+            meta.className = 'ticket-detail-reply-file__meta';
+            const name = document.createElement('div');
+            name.className = 'ticket-detail-reply-file__name';
+            name.textContent = file.name;
+            const size = document.createElement('div');
+            size.className = 'ticket-detail-reply-file__size helpdesk-text-muted';
+            size.textContent = fileSize;
+            meta.appendChild(name);
+            meta.appendChild(size);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm ticket-detail-reply-file__remove';
+            removeBtn.textContent = tSafe('remove_attachment', 'Remove attachment');
+            removeBtn.setAttribute('aria-label', tSafe('remove_attachment', 'Remove attachment') + ': ' + file.name);
+            removeBtn.addEventListener('click', function () {
+                selectedFiles.splice(index, 1);
+                renderPreview();
+            });
+
+            fileItem.appendChild(kind);
+            fileItem.appendChild(meta);
+            fileItem.appendChild(removeBtn);
+            previewList.appendChild(fileItem);
+        });
+    }
+
+    function addFiles(incomingFiles) {
+        let totalSize = selectedFiles.reduce(function (sum, file) { return sum + file.size; }, 0);
+        let lastError = '';
+        Array.from(incomingFiles || []).forEach(function (file) {
+            if (file.size > MAX_REPLY_FILE_BYTES) {
+                lastError = tSafe('file_too_large', 'File "{filename}" is too large. Maximum size is 10MB.', { filename: file.name });
+                return;
+            }
+            if (selectedFiles.length >= MAX_REPLY_FILES) {
+                lastError = tSafe('upload_limit_exceeded', 'Upload limit exceeded. Please upload up to 10 files and keep total size under 25MB.');
+                return;
+            }
+            if (totalSize + file.size > MAX_REPLY_TOTAL_BYTES) {
+                lastError = tSafe('upload_limit_exceeded', 'Upload limit exceeded. Please upload up to 10 files and keep total size under 25MB.');
+                return;
+            }
+            const duplicate = selectedFiles.some(function (f) {
+                return f.name === file.name && f.size === file.size && f.lastModified === file.lastModified;
+            });
+            if (!duplicate) {
+                selectedFiles.push(file);
+                totalSize += file.size;
+            }
+        });
+        renderPreview();
+        if (lastError) {
+            showAlert(lastError);
+        }
+    }
+
+    if (fileInputEl) {
+        fileInputEl.addEventListener('change', function (e) {
+            addFiles(e.target.files);
+            fileInputEl.value = '';
+        });
+    }
+
+    if (dropTarget && fileInputEl) {
+        let dragDepth = 0;
+        dropTarget.addEventListener('click', function (event) {
+            if (event.target.closest('button, a')) {
+                return;
+            }
+            fileInputEl.click();
+        });
+        dropTarget.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                fileInputEl.click();
+            }
+        });
+        ['dragenter', 'dragover'].forEach(function (eventName) {
+            dropTarget.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (eventName === 'dragenter') {
+                    dragDepth += 1;
+                }
+                dropTarget.classList.add('helpdesk-dropzone-active');
+            });
+        });
+        dropTarget.addEventListener('dragleave', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) {
+                dropTarget.classList.remove('helpdesk-dropzone-active');
+            }
+        });
+        ['dragend', 'drop'].forEach(function (eventName) {
+            dropTarget.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                dragDepth = 0;
+                dropTarget.classList.remove('helpdesk-dropzone-active');
+            });
+        });
+        dropTarget.addEventListener('drop', function (event) {
+            const droppedFiles = event.dataTransfer ? event.dataTransfer.files : null;
+            if (droppedFiles && droppedFiles.length > 0) {
+                addFiles(droppedFiles);
+            }
+        });
+    }
+
+    renderPreview();
+
     uploadForm.addEventListener('submit', function (e) {
         e.preventDefault();
         if (uploadSubmitting) {
@@ -817,51 +988,70 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const ticketId = parseTicketId(uploadForm.dataset.ticketId);
-        const fileInputEl = document.getElementById('file-input');
-        const file = fileInputEl && fileInputEl.files ? fileInputEl.files[0] : null;
-
         if (!ticketId) {
             showAlert(tSafe('an_error_occurred', 'An error occurred'));
             return;
         }
-        if (!file) {
+        if (selectedFiles.length === 0) {
             showAlert(tSafe('please_select_file_to_upload', 'Please select a file to upload'));
             return;
         }
-        if (file.size > MAX_REPLY_FILE_BYTES) {
-            showAlert(tSafe('file_too_large', 'File "{filename}" is too large. Maximum size is 10MB.', { filename: file.name }));
+
+        const files = selectedFiles.slice();
+        let totalUploadSize = 0;
+        for (let i = 0; i < files.length; i++) {
+            totalUploadSize += files[i].size;
+            if (files[i].size > MAX_REPLY_FILE_BYTES) {
+                showAlert(tSafe('file_too_large', 'File "{filename}" is too large. Maximum size is 10MB.', { filename: files[i].name }));
+                return;
+            }
+        }
+        if (files.length > MAX_REPLY_FILES || totalUploadSize > MAX_REPLY_TOTAL_BYTES) {
+            showAlert(tSafe('upload_limit_exceeded', 'Upload limit exceeded. Please upload up to 10 files and keep total size under 25MB.'));
             return;
         }
 
-        const uploadSubmitBtn = uploadForm.querySelector('button[type="submit"]');
         const originalText = uploadSubmitBtn ? uploadSubmitBtn.textContent : '';
         uploadSubmitting = true;
+        uploadedCount = 0;
         if (uploadSubmitBtn) {
             uploadSubmitBtn.disabled = true;
             uploadSubmitBtn.setAttribute('aria-busy', 'true');
             uploadSubmitBtn.textContent = tSafe('uploading', 'Uploading...');
         }
 
-        const formData = new FormData();
-        formData.append('file', file);
+        let uploadPromise = Promise.resolve();
+        files.forEach(function (file) {
+            uploadPromise = uploadPromise.then(function () {
+                const formData = new FormData();
+                formData.append('file', file);
+                return tcApiPostForm('/apps/ticketcheck/tickets/' + ticketId + '/attachments', formData).then(function (data) {
+                    if (!data.success) {
+                        throw new Error(data.message || (tSafe('failed_to_upload_file', 'Failed to upload file') + ': ' + file.name));
+                    }
+                    uploadedCount += 1;
+                });
+            });
+        });
 
-        tcApiPostForm('/apps/ticketcheck/tickets/' + ticketId + '/attachments', formData)
-            .then(function (data) {
-                if (data.success) {
-                    showSuccess(tSafe('file_uploaded', 'File uploaded successfully'));
-                    setTimeout(function () { location.reload(); }, 500);
-                    return;
-                }
-                showAlert(tSafe('error', 'Error') + ': ' + (data.message || tSafe('failed_to_upload_file', 'Failed to upload file')));
-                uploadSubmitting = false;
-                if (uploadSubmitBtn) {
-                    uploadSubmitBtn.disabled = false;
-                    uploadSubmitBtn.removeAttribute('aria-busy');
-                    uploadSubmitBtn.textContent = originalText;
-                }
+        uploadPromise
+            .then(function () {
+                showSuccess(files.length > 1
+                    ? tSafe('files_uploaded_count', '{count} files uploaded successfully', { count: files.length })
+                    : tSafe('file_uploaded', 'File uploaded successfully'));
+                setTimeout(function () { location.reload(); }, 500);
             })
             .catch(function (error) {
                 console.error('Error uploading file:', error);
+                if (uploadedCount > 0) {
+                    notify(
+                        tSafe('some_files_uploaded_reload', '{count} file(s) uploaded, but the next upload failed. Reloading…', { count: uploadedCount })
+                        + ' ' + ((error && error.message) || tSafe('failed_to_upload_file', 'Failed to upload file')),
+                        'warning'
+                    );
+                    setTimeout(function () { location.reload(); }, REPLY_RELOAD_MS);
+                    return;
+                }
                 showAlert(tSafe('error', 'Error') + ': ' + ((error && error.message) || tSafe('failed_to_upload_file', 'Failed to upload file')));
                 uploadSubmitting = false;
                 if (uploadSubmitBtn) {
