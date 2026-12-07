@@ -15,6 +15,7 @@
         "test:theme": "node --test --test-concurrency=1 tests/js/css-theme-guard.test.mjs",
         "test:kanban": "node --test --test-concurrency=1 tests/js/kanban-card-layout.test.mjs",
         "test:files-picker": "node --test --test-concurrency=1 tests/js/files-picker.test.cjs",
+        "test:files-attach-boundary": "node --test --test-concurrency=1 tests/js/files-attach-boundary.test.cjs",
         "test:messaging": "node --test --test-concurrency=1 tests/js/messaging.test.cjs",
         "lint:grep": "node ./scripts/lint-grep-gates.js",
         "lint:templates": "php ./scripts/validate-templates.php",
