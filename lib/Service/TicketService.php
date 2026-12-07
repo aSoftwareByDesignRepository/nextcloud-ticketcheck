@@ -18,7 +18,6 @@ use OCA\Ticketcheck\Db\CommentMapper;
 use OCA\Ticketcheck\Db\Attachment;
 use OCA\Ticketcheck\Db\AttachmentMapper;
 use OCA\Ticketcheck\Exception\IllegalStatusTransitionException;
-use OCA\Ticketcheck\Service\AssignmentService;
 use OCA\Ticketcheck\Service\AttachmentCleanupService;
 use OCA\Ticketcheck\Service\CompanionNotificationService;
 use OCA\Ticketcheck\Service\UserValidationService;
