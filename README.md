@@ -97,9 +97,24 @@ The Helpdesk app provides a complete standalone helpdesk and customer support sy
 1. Go to Customers section
 2. Click "Create Customer"
 3. Enter customer information and contact details
-4. Assign to projects
-5. Set up guest access credentials
+4. Assign projects to the customer (from the Customer view or when editing a Project)
+5. Manage guest access by creating Guest users and assigning them to the right projects (see below)
 6. Configure notification preferences
+
+#### Setting up customers and portal users (company + employees)
+In TicketCheck there are three related pieces:
+- **Customers** are company/contact records (name, email, phone, notes). Create and manage them under **Customers**.
+- **Projects** are work areas you track. When you create or edit a **Project**, set its **Customer** so the project belongs to that company. A project is usually linked to one customer; a customer can have several projects.
+- **Guest users** are the people (employees) who sign in to the **Customer Portal**. Create and manage them under **Guest users**, then assign **project access** for the projects they should see. Guests only see what you grant them.
+
+Recommended flow for “a company with employees”:
+1. Create the **Customer** (company/contact record).
+2. Create one or more **Projects** and assign each to that Customer.
+3. Create a **Guest user** for each employee who needs portal access, then set **project access** to the relevant project(s). You can change access later by editing the guest.
+
+Notes:
+- A Guest user is a separate login account, not the same as the Customer record. They are connected through project access: guests get access to projects, and projects belong to a customer. On a Customer’s detail page you can see related projects and the guest users who have access to those projects.
+- Tickets are handled in the context of projects (staff in the app, guests in the portal for allowed projects). Keeping tickets under the right project tied to the right customer keeps things organized.
 
 #### Knowledge Base Management
 1. Navigate to Knowledge Base

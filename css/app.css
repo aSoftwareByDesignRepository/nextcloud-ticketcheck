@@ -16725,6 +16725,9 @@ button[aria-busy="true"],
 /* Gap-managed containers (grid/flex): the stacked-card margin above must not
    leak in, otherwise every card except the first is pushed down and the first
    tile appears to "float" out of the grid. */
+#content[class*="app-ticketcheck"] .tc-quick-action-grid > .helpdesk-card + .helpdesk-card,
+#content[class*="app-ticketcheck"] .helpdesk-dashboard-setup__actions > .helpdesk-card + .helpdesk-card,
+#content[class*="app-ticketcheck"] .tc-quick-start__steps > .helpdesk-card + .helpdesk-card,
 #content[class*="app-ticketcheck"] .tc-dashboard-kpis > .helpdesk-card + .helpdesk-card,
 #content[class*="app-ticketcheck"] .tc-stat-grid > .helpdesk-card + .helpdesk-card,
 #content[class*="app-ticketcheck"] .tc-kb-articles-grid > .helpdesk-card + .helpdesk-card,

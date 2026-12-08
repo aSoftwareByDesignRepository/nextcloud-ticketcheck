@@ -67,7 +67,7 @@ if ($currentUserId !== null && $currentUserId !== '') {
                                         aria-label="<?php p($l->t('create_first_customer_shortcut')); ?>">
                                         <div class="helpdesk-card__body">
                                             <div class="helpdesk-dashboard-metric-row">
-                                                <span class="helpdesk-dashboard-metric-icon helpdesk-dashboard-metric-icon--neutral helpdesk-dashboard-metric-icon--accent tc-stat-card__icon" aria-hidden="true">
+                                                <span class="helpdesk-dashboard-metric-icon helpdesk-dashboard-metric-icon--neutral helpdesk-dashboard-metric-icon--accent" aria-hidden="true">
                                                     <?php print_unescaped(IconCatalog::render('users')); ?>
                                                 </span>
                                                 <div class="helpdesk-dashboard-metric-content">
@@ -85,7 +85,7 @@ if ($currentUserId !== null && $currentUserId !== '') {
                                         aria-label="<?php p($l->t('create_first_project_shortcut')); ?>">
                                         <div class="helpdesk-card__body">
                                             <div class="helpdesk-dashboard-metric-row">
-                                                <span class="helpdesk-dashboard-metric-icon helpdesk-dashboard-metric-icon--neutral helpdesk-dashboard-metric-icon--accent tc-stat-card__icon" aria-hidden="true">
+                                                <span class="helpdesk-dashboard-metric-icon helpdesk-dashboard-metric-icon--neutral helpdesk-dashboard-metric-icon--accent" aria-hidden="true">
                                                     <?php print_unescaped(IconCatalog::render('folder')); ?>
                                                 </span>
                                                 <div class="helpdesk-dashboard-metric-content">

@@ -193,6 +193,81 @@ test.describe('ticketcheck UI invariants (atlas-ui-invariants)', () => {
 		}
 	});
 
+	test('dashboard setup action cards keep gap-owned grid geometry', async ({ page }) => {
+		await gotoApp(page, `${APP}/dashboard`);
+		// The geometry contract must not depend on a pristine instance (a shared
+		// seeded dev instance usually already has customers/projects). Inject the
+		// same two-card setup component into the live app shell so the CSS is
+		// measured under the real Nextcloud cascade instead of silently skipping.
+		await page.evaluate(() => {
+			const target = document.querySelector('#tc-main-content') || document.querySelector('#app-content');
+			target.insertAdjacentHTML('afterbegin', `
+				<details class="tc-quick-start helpdesk-card helpdesk-card--highlighted helpdesk-dashboard-setup helpdesk-mb-md" open>
+					<summary class="tc-quick-start__summary"><span class="tc-quick-start__title">Setup fixture</span></summary>
+					<div class="helpdesk-card__body tc-quick-start__body">
+						<p class="helpdesk-text-muted helpdesk-dashboard-setup__intro">Create the prerequisite records first.</p>
+						<div class="helpdesk-dashboard-setup__actions tc-quick-start__steps" data-atlas-setup-grid-fixture>
+							<a href="#" class="helpdesk-card helpdesk-card--interactive helpdesk-quick-action-card helpdesk-dashboard-setup__action">
+								<div class="helpdesk-card__body"><div class="helpdesk-dashboard-metric-row">
+									<span class="helpdesk-dashboard-metric-icon helpdesk-dashboard-metric-icon--neutral helpdesk-dashboard-metric-icon--accent" aria-hidden="true"><svg width="20" height="20"></svg></span>
+									<div class="helpdesk-dashboard-metric-content"><div class="helpdesk-dashboard-metric-label">Create first customer</div><div class="helpdesk-dashboard-metric-meta">Step 1: Add a customer organization or contact person.</div></div>
+								</div></div>
+							</a>
+							<a href="#" class="helpdesk-card helpdesk-card--interactive helpdesk-quick-action-card helpdesk-dashboard-setup__action">
+								<div class="helpdesk-card__body"><div class="helpdesk-dashboard-metric-row">
+									<span class="helpdesk-dashboard-metric-icon helpdesk-dashboard-metric-icon--neutral helpdesk-dashboard-metric-icon--accent" aria-hidden="true"><svg width="20" height="20"></svg></span>
+									<div class="helpdesk-dashboard-metric-content"><div class="helpdesk-dashboard-metric-label">Create first project</div><div class="helpdesk-dashboard-metric-meta">Step 2: Add a project that tickets can belong to.</div></div>
+								</div></div>
+							</a>
+						</div>
+					</div>
+				</details>`);
+		});
+
+		const geometry = await page.locator('[data-atlas-setup-grid-fixture]').evaluate((grid) => {
+			const gcs = getComputedStyle(grid);
+			const section = grid.closest('.helpdesk-dashboard-setup');
+			const gr = grid.getBoundingClientRect();
+			const sr = section ? section.getBoundingClientRect() : gr;
+			return {
+				columns: gcs.gridTemplateColumns,
+				rowGap: parseFloat(gcs.rowGap || '0'),
+				grid: { left: gr.left, right: gr.right, top: gr.top, bottom: gr.bottom },
+				section: { left: sr.left, right: sr.right, top: sr.top, bottom: sr.bottom },
+				cards: [...grid.children].map((el) => {
+					const r = el.getBoundingClientRect();
+					const cs = getComputedStyle(el);
+					return {
+						left: r.left,
+						right: r.right,
+						top: r.top,
+						bottom: r.bottom,
+						width: r.width,
+						height: r.height,
+						marginTop: parseFloat(cs.marginTop || '0'),
+					};
+				}),
+			};
+		});
+		expect(geometry.cards.length, 'setup fixture did not render both action cards').toBe(2);
+		const [first, second] = geometry.cards;
+		for (const card of geometry.cards) {
+			expect(card.marginTop, `grid item margin must not add a second spacing owner: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(1);
+			expect(card.right, `card escapes its grid/section horizontally: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(Math.min(geometry.grid.right, geometry.section.right) + 1);
+			expect(card.bottom, `card escapes its setup section vertically: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(geometry.section.bottom + 1);
+		}
+
+		const columnCount = geometry.columns.split(/\s+/).filter(Boolean).length;
+		if (columnCount > 1) {
+			expect(Math.abs(first.top - second.top), `same-row setup cards are vertically staggered: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(2);
+			expect(Math.abs(first.bottom - second.bottom), `same-row setup cards do not share their bottom edge: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(2);
+		} else {
+			expect(Math.abs(first.left - second.left), `stacked setup cards do not share their left edge: ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(1);
+			const actualGap = second.top - first.bottom;
+			expect(Math.abs(actualGap - geometry.rowGap), `stacked setup cards use margin + gap double spacing (actual ${actualGap}px, grid gap ${geometry.rowGap}px): ${JSON.stringify(geometry)}`).toBeLessThanOrEqual(2);
+		}
+	});
+
 	test('form survives server 5xx: values retained + error rendered', async ({ page }) => {
 		await gotoApp(page, `${APP}/tickets/create`);
 		await assertFormSurvivesFailure(page, {
