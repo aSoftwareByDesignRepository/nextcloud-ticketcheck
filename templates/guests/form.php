@@ -13,6 +13,8 @@ $_['isGuest'] = false;
 $_['isAdmin'] = $_['isAdmin'] ?? false;
 
 $projects = is_array($_['projects'] ?? null) ? $_['projects'] : [];
+$effectiveProvisioning = (string)($_['effectiveProvisioning'] ?? 'nc_account');
+$isIdentityMode = $effectiveProvisioning === 'identity';
 
 /** @var \OCP\IL10N $l */
 $l = $_['l'];
@@ -39,6 +41,11 @@ $cancelHref = $_['urlGenerator']->linkToRoute('ticketcheck.guestUser.index');
                         <div class="helpdesk-card__body">
                             <p class="tc-guest-edit__scope-text"><?php p($l->t('guest_users_explanation')); ?></p>
                             <ul class="helpdesk-project-form__hint-list tc-guest-edit__scope-list">
+                                <?php if ($isIdentityMode): ?>
+                                    <li><?php p($l->t('guest_form_mode_identity_recommended')); ?></li>
+                                <?php else: ?>
+                                    <li><?php p($l->t('guest_form_mode_nc_legacy')); ?></li>
+                                <?php endif; ?>
                                 <li><?php p($l->t('guest_form_access_invite_email')); ?></li>
                                 <li><?php p($l->t('guest_edit_scope_tickets_only')); ?></li>
                                 <li><?php p($l->t('guest_edit_scope_no_files')); ?></li>

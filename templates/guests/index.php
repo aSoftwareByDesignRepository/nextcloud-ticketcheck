@@ -49,6 +49,52 @@ $formatGuestDate = static function ($raw) use ($localeFormat, $l): string {
                 <p class="tc-section__lead"><?php p($l->t('guest_users_explanation')); ?></p>
             </section>
 
+            <?php
+            $gv = is_array($_['guestVisibility'] ?? null) ? $_['guestVisibility'] : [];
+            $gvStatus = (string)($gv['status'] ?? '');
+            $gvNcGuests = (int)($gv['ncGuests'] ?? 0);
+            $gvEffective = (string)($gv['effectiveProvisioning'] ?? 'nc_account');
+            $gvExplicit = (bool)($gv['provisioningExplicit'] ?? false);
+            $gvShareGroupOnly = (bool)($gv['shareWithGroupOnly'] ?? false);
+            $gvRestrictEnum = (bool)($gv['restrictEnumToGroup'] ?? false);
+            $gvEnumEnabled = (bool)($gv['enumEnabled'] ?? true);
+            $showGuestVisibilityNotice = $gvStatus !== '' && $gvStatus !== 'green';
+            $noticeClass = $gvStatus === 'red' ? 'helpdesk-alert helpdesk-alert--error' : 'helpdesk-alert helpdesk-alert--warning';
+            $noticeRole = $gvStatus === 'red' ? 'alert' : 'status';
+            ?>
+            <?php if ($showGuestVisibilityNotice): ?>
+                <section class="tc-section" aria-labelledby="guests-visibility-heading">
+                    <h2 id="guests-visibility-heading" class="tc-section__title"><?php p($l->t('guest_visibility_heading')); ?></h2>
+                    <div class="<?php p($noticeClass); ?>" role="<?php p($noticeRole); ?>">
+                        <?php if ($gvEffective === 'identity' && $gvNcGuests > 0): ?>
+                            <p><?php p($l->t('guest_visibility_identity_with_legacy_nc')); ?></p>
+                        <?php else: ?>
+                            <p><?php p($l->t('guest_visibility_nc_warning')); ?></p>
+                        <?php endif; ?>
+                        <ul class="helpdesk-project-form__hint-list" style="margin: 0.5rem 0 0 1rem;">
+                            <li><?php p($l->t('guest_visibility_recommend_identity')); ?></li>
+                            <li><?php p($l->t('guest_visibility_recommend_share_setting')); ?></li>
+                            <li><?php p($l->t('guest_visibility_recommend_no_global_mutation')); ?></li>
+                        </ul>
+                        <p class="helpdesk-form-help" style="margin-top: 0.5rem;">
+                            <?php p($l->t('guest_visibility_current_settings', [
+                                $gvNcGuests,
+                                $gvEffective === 'identity' ? $l->t('guest_provisioning_mode_identity') : $l->t('guest_provisioning_mode_nc'),
+                                $gvRestrictEnum ? $l->t('enabled') : $l->t('disabled'),
+                                $gvShareGroupOnly ? $l->t('enabled') : $l->t('disabled'),
+                            ])); ?>
+                        </p>
+                    </div>
+                </section>
+            <?php elseif ($gvStatus === 'green'): ?>
+                <section class="tc-section" aria-labelledby="guests-visibility-heading">
+                    <h2 id="guests-visibility-heading" class="tc-section__title"><?php p($l->t('guest_visibility_heading')); ?></h2>
+                    <div class="helpdesk-alert helpdesk-alert--success" role="status">
+                        <p><?php p($l->t('guest_visibility_green')); ?></p>
+                    </div>
+                </section>
+            <?php endif; ?>
+
             <section class="tc-section" aria-labelledby="guests-list-heading">
                 <h2 id="guests-list-heading" class="tc-section__title"><?php p($l->t('guest_users')); ?></h2>
 

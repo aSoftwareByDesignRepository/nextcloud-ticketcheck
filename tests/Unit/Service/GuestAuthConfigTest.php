@@ -109,4 +109,23 @@ final class GuestAuthConfigTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->config()->setProvisioning('bogus');
     }
+
+    public function testProvisioningExplicitlySet(): void
+    {
+        $c = $this->config();
+        self::assertSame('', $c->provisioningRaw());
+        self::assertFalse($c->isProvisioningExplicitlySet());
+        // default provisioning remains legacy-safe even when unset
+        self::assertSame('nc_account', $c->provisioning());
+
+        $c->setProvisioning(GuestAuthConfig::PROVISIONING_IDENTITY);
+        self::assertTrue($c->isProvisioningExplicitlySet());
+        self::assertSame('identity', $c->provisioningRaw());
+        self::assertTrue($c->isIdentityProvisioning());
+
+        $c->setProvisioning(GuestAuthConfig::PROVISIONING_NC_ACCOUNT);
+        self::assertTrue($c->isProvisioningExplicitlySet());
+        self::assertSame('nc_account', $c->provisioningRaw());
+        self::assertFalse($c->isIdentityProvisioning());
+    }
 }

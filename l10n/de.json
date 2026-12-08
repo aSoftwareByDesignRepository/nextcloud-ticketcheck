@@ -1,5 +1,17 @@
 {
         "translations": {
+                "guest_form_mode_identity_recommended": "Portal-Zugang (empfohlen): Der Gast erhält einen E-Mail-Link und meldet sich mit einem E-Mail-Code an. Es wird kein Nextcloud-Konto erstellt.",
+                "guest_form_mode_nc_legacy": "Nextcloud-Konto (Legacy): Es werden ein Nextcloud-Benutzer und ein Passwort erstellt. Dieses Konto kann je nach Freigabe-Einstellungen des Servers in Nextcloud-Kontakten/Datei-Freigaben erscheinen.",
+                "guest_provisioning_mode_identity": "Portal-Link (kein Nextcloud-Konto)",
+                "guest_provisioning_mode_nc": "Nextcloud-Konto (Legacy)",
+                "guest_visibility_current_settings": "Aktueller Status: %s aktive Nextcloud-Gastkonto(en). Modus für neue Gäste: %s. Autovervollständigung auf gleiche Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.",
+                "guest_visibility_green": "Neue Gäste nutzen Portal-Link-Zugang und es wurden keine aktiven Nextcloud-Gastkonten gefunden. Dadurch wird das Sichtbarkeitsproblem für neue TicketCheck-Gäste vermieden.",
+                "guest_visibility_heading": "Gast-Sichtbarkeit und Freigaben",
+                "guest_visibility_identity_with_legacy_nc": "Neue Gäste nutzen Portal-Link-Zugang (kein Nextcloud-Konto). Es sind noch bestehende Nextcloud-Gastkonten vorhanden, die je nach Freigabe-Einstellungen dieses Servers weiterhin in Nextcloud-Kontakten/Datei-Freigaben erscheinen können.",
+                "guest_visibility_nc_warning": "Neue Gäste erstellen derzeit Nextcloud-Konten. Nextcloud-Konten können je nach Freigabe-Einstellungen dieses Servers in Nextcloud-Kontakten und bei Datei-Freigaben für andere Benutzer erscheinen. TicketCheck kann normale Nextcloud-Konten nicht aus der Nextcloud-Freigabesuche ausblenden.",
+                "guest_visibility_recommend_identity": "Empfohlen für neue Gäste: Portal-Link-Zugang (kein Nextcloud-Konto). Dadurch werden keine neuen Nextcloud-Benutzer erstellt.",
+                "guest_visibility_recommend_no_global_mutation": "TicketCheck ändert globale Nextcloud-Freigabe-Einstellungen nicht automatisch.",
+                "guest_visibility_recommend_share_setting": "Empfohlene Server-Einstellung: In den Nextcloud-Admin-Einstellungen → Teilen aktivieren Sie „Benutzer auf das Teilen mit Mitgliedern ihrer Gruppen beschränken“ oder mindestens „Autovervollständigung der Benutzernamen auf Mitglieder derselben Gruppe beschränken“. Prüfen Sie die Auswirkungen auf den gesamten Server vor der Änderung.",
                 "%1$d of %2$d device slots in use.": "%1$d von %2$d Geräteplätzen belegt.",
                 "%1$d of %2$d seats assigned": "%1$d von %2$d Plätzen belegt",
                 "%1$s (%2$s)": "%1$s (%2$s)",

@@ -7,6 +7,7 @@ namespace OCA\Ticketcheck\Controller;
 use OCA\Ticketcheck\Db\DbQueryGuard;
 use OCA\Ticketcheck\Db\GuestProjectAccessMapper;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
+use OCA\Ticketcheck\Service\GuestAuthConfig;
 use OCA\Ticketcheck\Service\GuestPasswordPolicyService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
@@ -57,6 +58,7 @@ class GuestUserController extends Controller
     private ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentities;
     private ?\OCA\Ticketcheck\Service\PortalOtpService $portalOtp;
     private ?\OCA\Ticketcheck\Service\GuestMailOutboxService $mailOutbox;
+    private \OCA\Ticketcheck\Service\GuestVisibilityDiagnosticService $guestVisibility;
 
     public function __construct(
         string $appName,
@@ -82,12 +84,15 @@ class GuestUserController extends Controller
         ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentities = null,
         ?\OCA\Ticketcheck\Service\PortalOtpService $portalOtp = null,
         ?\OCA\Ticketcheck\Service\GuestMailOutboxService $mailOutbox = null,
+        ?\OCA\Ticketcheck\Service\GuestVisibilityDiagnosticService $guestVisibility = null,
     ) {
         parent::__construct($appName, $request);
         $this->guestAuthConfig = $guestAuthConfig;
         $this->guestIdentities = $guestIdentities;
         $this->portalOtp = $portalOtp;
         $this->mailOutbox = $mailOutbox;
+        $this->guestVisibility = $guestVisibility
+            ?? new \OCA\Ticketcheck\Service\GuestVisibilityDiagnosticService($config, $groupManager, $guestAuthConfig, $guestIdentities);
         $this->permissionService = $permissionService;
         $this->projectService = $projectService;
         $this->urlGenerator = $urlGenerator;
@@ -196,6 +201,8 @@ class GuestUserController extends Controller
                 'guests' => $guests,
                 'identities' => $identities,
                 'identityProvisioning' => $this->guestAuthConfig !== null && $this->guestAuthConfig->isIdentityProvisioning(),
+                'effectiveProvisioning' => $this->resolveEffectiveProvisioningForCreate(),
+                'guestVisibility' => $this->buildGuestVisibilityDiagnostic(),
             ],
             'guests',
             $l->t('guest_users_page_title'),
@@ -231,7 +238,11 @@ class GuestUserController extends Controller
 
         $response = $this->renderAppPage(
             'guests/form',
-            ['projects' => $projects],
+            [
+                'projects' => $projects,
+                'effectiveProvisioning' => $this->resolveEffectiveProvisioningForCreate(),
+                'guestVisibility' => $this->buildGuestVisibilityDiagnostic(),
+            ],
             'guest-form',
             $l->t('invite_guest_user'),
             $l->t('give_customer_portal_access'),
@@ -355,7 +366,8 @@ class GuestUserController extends Controller
                 return new JSONResponse(['success' => false, 'error' => $l->t('invalid_project_id')], 422);
             }
 
-            if ($this->guestAuthConfig !== null && $this->guestAuthConfig->isIdentityProvisioning()
+            $effectiveProvisioning = $this->resolveEffectiveProvisioningForCreate();
+            if ($effectiveProvisioning === GuestAuthConfig::PROVISIONING_IDENTITY
                 && $this->guestIdentities !== null && $this->portalOtp !== null && $this->mailOutbox !== null) {
                 // Passwordless mode: create/reuse a portal identity + grants,
                 // invite mail is a magic link — never a password (US-T03).
@@ -374,6 +386,7 @@ class GuestUserController extends Controller
                     'message' => $sent ? $l->t('guest_identity_created_invite_sent', [$email]) : $l->t('guest_user_created_email_failed', [$email]),
                     'identity_id' => (int)$identity->getId(),
                     'email_sent' => $sent,
+                    'provisioning_mode' => GuestAuthConfig::PROVISIONING_IDENTITY,
                 ]);
             }
             $emailLockKey = $this->guestEmailLockKey($email);
@@ -565,6 +578,24 @@ class GuestUserController extends Controller
     private function generateSecurePassword(): string
     {
         return $this->guestPasswordPolicy->generateCompliantPassword(16);
+    }
+
+    /**
+     * Option A (#14): delegates to GuestVisibilityDiagnosticService —
+     * fresh setups (no explicit setting, no existing NC guests) default
+     * to portal-identity provisioning.
+     */
+    private function resolveEffectiveProvisioningForCreate(): string
+    {
+        return $this->guestVisibility->resolveEffectiveProvisioning();
+    }
+
+    /**
+     * @return array{status: string, ncGuests: int, identityGuests: int, provisioning: string, effectiveProvisioning: string, provisioningExplicit: bool, shareWithGroupOnly: bool, restrictEnumToGroup: bool, enumEnabled: bool}
+     */
+    private function buildGuestVisibilityDiagnostic(): array
+    {
+        return $this->guestVisibility->buildDiagnostic();
     }
 
     /**

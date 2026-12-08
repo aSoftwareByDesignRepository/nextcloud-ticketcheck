@@ -1,5 +1,17 @@
 {
         "translations": {
+                "guest_form_mode_identity_recommended": "Portal access (recommended): the guest receives an email link and signs in with an email code. No Nextcloud account is created.",
+                "guest_form_mode_nc_legacy": "Nextcloud account (legacy): a Nextcloud user and password are created. This account may appear in Nextcloud Contacts/file sharing depending on server sharing settings.",
+                "guest_provisioning_mode_identity": "Portal link (no Nextcloud account)",
+                "guest_provisioning_mode_nc": "Nextcloud account (legacy)",
+                "guest_visibility_current_settings": "Current status: %s active Nextcloud guest account(s). New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
+                "guest_visibility_green": "New guests use portal-link access and no active Nextcloud guest accounts were found. This avoids the TicketCheck guest visibility issue for new guests.",
+                "guest_visibility_heading": "Guest visibility and sharing",
+                "guest_visibility_identity_with_legacy_nc": "New guests use portal-link access (no Nextcloud account). Some existing Nextcloud guest accounts are still present and may still appear in Nextcloud Contacts/file sharing depending on this server's sharing settings.",
+                "guest_visibility_nc_warning": "New guests currently create Nextcloud accounts. Nextcloud accounts can appear in Nextcloud Contacts and file sharing for other users, depending on this server's sharing settings. TicketCheck cannot hide normal Nextcloud accounts from Nextcloud's sharing search.",
+                "guest_visibility_recommend_identity": "Recommended for new guests: use portal-link access (no Nextcloud account). This avoids creating new Nextcloud users.",
+                "guest_visibility_recommend_no_global_mutation": "TicketCheck does not change global Nextcloud sharing settings automatically.",
+                "guest_visibility_recommend_share_setting": "Recommended server setting: in Nextcloud admin settings → Sharing, enable \"Restrict users to only share with users in their groups\" or at least \"Restrict username autocompletion to users within the same groups\". Check side effects for your whole server before changing this.",
                 "%1$d of %2$d device slots in use.": "已使用 %2$d 個裝置名額中的 %1$d 個。",
                 "%1$d of %2$d seats assigned": "已指派 %2$d 個席位中的 %1$d 個",
                 "%1$s (%2$s)": "%1$s（%2$s）",

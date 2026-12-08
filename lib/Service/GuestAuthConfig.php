@@ -34,6 +34,19 @@ class GuestAuthConfig
     {
     }
 
+    /** Raw stored value ('' when never set). */
+    public function provisioningRaw(): string
+    {
+        $v = $this->config->getAppValue(self::APP_ID, self::KEY_PROVISIONING, '');
+        return is_string($v) ? trim($v) : '';
+    }
+
+    public function isProvisioningExplicitlySet(): bool
+    {
+        $raw = $this->provisioningRaw();
+        return $raw === self::PROVISIONING_IDENTITY || $raw === self::PROVISIONING_NC_ACCOUNT;
+    }
+
     /** What "add guest" creates: an NC account or a portal identity. */
     public function provisioning(): string
     {
