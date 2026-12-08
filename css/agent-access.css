@@ -178,16 +178,20 @@
 	flex-wrap: wrap;
 	gap: var(--tc-space-1, 4px);
 }
-/* Scope pills wrap BETWEEN whole badges, never mid-label: nowrap keeps
- * each badge's min-content at its complete label so the flex container
- * breaks lines at badge boundaries (clipped_chips, dc-vis-r60). The
- * 11rem scopes-cell cap is wider than the longest rendered scope label;
- * overflow:hidden remains only as the last-resort paint guard. The
- * two-class selector is load-order-proof: a bare .tc-agent-scope ties
- * .tc-badge's (0,1,0) and loses whenever the app sheet is served after
- * this pack. */
+/* Scope pills wrap BETWEEN badges first and at word boundaries inside
+ * one only when the 11rem cell cannot host the badge. nowrap keeps the
+ * whole label atomic for table min-content sizing, so the capped column
+ * still overruns the settings card even though overflow:hidden hides the
+ * paint (meta_pill_overlap, ivc-vis-r44). white-space:normal drops the
+ * cell's min-content to the longest word; break-word — NOT 'anywhere' —
+ * splits only genuinely unbreakable compounds and never collapses the
+ * pill to char-per-line (clipped_chips). overflow:hidden remains the
+ * last-resort paint guard. The two-class selector is load-order-proof:
+ * a bare .tc-agent-scope ties .tc-badge's (0,1,0) and loses whenever
+ * the app sheet is served after this pack. */
 .tc-agent-scopes .tc-agent-scope {
-	white-space: nowrap;
+	white-space: normal;
+	overflow-wrap: break-word;
 	min-width: 0;
 	max-width: 100%;
 	overflow: hidden;
