@@ -3837,7 +3837,7 @@ input[type="file"].tc-file-input::file-selector-button {
     min-height: var(--tc-touch-min, var(--helpdesk-touch-target, 44px));
     padding: 0 var(--helpdesk-spacing-md);
     margin-inline-end: var(--helpdesk-spacing-sm);
-    border: 1px solid var(--color-border-dark);
+    border: 1px solid var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
     border-radius: var(--border-radius-element, var(--helpdesk-border-radius-sm));
     background-color: var(--color-main-background);
     color: var(--color-main-text);

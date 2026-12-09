@@ -92,6 +92,8 @@ dialog.helpdesk-dialog,
 	--tc-muted: var(--color-text-maxcontrast, #6b6b6b);
 	--tc-text: var(--color-main-text, #1d1d1d);
 	--tc-primary: var(--color-primary-element, #0082c9);
+	--tc-focus: 3px solid var(--tc-primary);
+	--tc-focus-offset: 2px;
 
 	--helpdesk-border-color: var(--tc-border);
 	--helpdesk-bg-secondary: var(--tc-bg-soft);
