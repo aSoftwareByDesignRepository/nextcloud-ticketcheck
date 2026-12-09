@@ -1049,6 +1049,7 @@
 		"email_ticket_updated_view": "Ver ticket",
 		"Enable": "Activar",
 		"enable": "Activar",
+		"enabled": "Activado",
 		"enable_daily_digest_emails": "Enviar correos electrónicos diarios de digerir",
 		"enable_daily_digest_emails_help": "Desactiva esto para detener los correos electrónicos digestivos diarios para todos los agentes.",
 		"enable_email_notifications": "Habilitar notificaciones por correo electrónico",

@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Ticket tonen",
 	"Enable" : "Inschakelen",
 	"enable" : "Inschakelen",
+	"enabled" : "Ingeschakeld",
 	"enable_daily_digest_emails" : "Verzend dagelijkse vert. e-mails",
 	"enable_daily_digest_emails_help" : "Schakel dit uit om dagelijkse verteerbare e-mails voor alle agenten te stoppen.",
 	"enable_email_notifications" : "Emailmeldingen inschakelen",

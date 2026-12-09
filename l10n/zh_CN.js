@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "查看工单",
 	"Enable" : "启用",
 	"enable" : "启用",
+	"enabled" : "已启用",
 	"enable_daily_digest_emails" : "发送每日摘要邮件",
 	"enable_daily_digest_emails_help" : "关闭此项可停止向所有客服发送每日摘要邮件。",
 	"enable_email_notifications" : "启用邮件通知",

@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Visualizza ticket",
 	"Enable" : "Attiva",
 	"enable" : "Attiva",
+	"enabled" : "Abilitato",
 	"enable_daily_digest_emails" : "Inviare e-mail digestive giornaliere",
 	"enable_daily_digest_emails_help" : "Disattivare questo per interrompere ogni giorno digerire e-mail per tutti gli agenti.",
 	"enable_email_notifications" : "Abilita notifiche email",

@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Talebi görüntüle",
 	"Enable" : "Etkinleştir",
 	"enable" : "Etkinleştir",
+	"enabled" : "Etkinleştirildi",
 	"enable_daily_digest_emails" : "Günlük özet e-postaları gönderilsin",
 	"enable_daily_digest_emails_help" : "Bu seçeneği kapatırsanız hiçbir destek temsilcisine günlük özet e-postası gönderilmez.",
 	"enable_email_notifications" : "E-posta bildirimleri kullanılsın",

@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Ver ticket",
 	"Enable" : "Ativar",
 	"enable" : "Ativar",
+	"enabled" : "Ativado",
 	"enable_daily_digest_emails" : "Enviar emails de resumo diário",
 	"enable_daily_digest_emails_help" : "Desative para parar os emails de resumo diário para todos os agentes.",
 	"enable_email_notifications" : "Ativar notificações por email",

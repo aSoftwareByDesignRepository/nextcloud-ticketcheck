@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Ticket anzeigen",
 	"Enable" : "Aktivieren",
 	"enable" : "Aktivieren",
+	"enabled" : "Aktiviert",
 	"enable_daily_digest_emails" : "Tägliche Zusammenfassungs-E-Mails senden",
 	"enable_daily_digest_emails_help" : "Deaktiviere diese Option, um tägliche Digest-E-Mails für alle Agents zu stoppen.",
 	"enable_email_notifications" : "E-Mail-Benachrichtigungen aktivieren",

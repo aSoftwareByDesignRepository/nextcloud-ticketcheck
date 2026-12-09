@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Wyświetl zgłoszenie",
 	"Enable" : "Włącz",
 	"enable" : "Włącz",
+	"enabled" : "Włączony",
 	"enable_daily_digest_emails" : "Wyślij codzienne wiadomości e-mail",
 	"enable_daily_digest_emails_help" : "Wyłącz to, aby zatrzymać codzienne wiadomości e-mail dla wszystkich agentów.",
 	"enable_email_notifications" : "Włącz powiadomienia e-mail",

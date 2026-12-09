@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Открыть заявку",
 	"Enable" : "Включить",
 	"enable" : "Включить",
+	"enabled" : "Включено",
 	"enable_daily_digest_emails" : "Отправлять ежедневные сводки",
 	"enable_daily_digest_emails_help" : "Отключите, чтобы прекратить ежедневные сводки для всех агентов.",
 	"enable_email_notifications" : "Включить уведомления по почте",

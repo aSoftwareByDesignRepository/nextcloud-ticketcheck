@@ -978,6 +978,7 @@ OC.L10N.register(
 	"email_ticket_updated_view" : "Vis sak",
 	"Enable" : "Aktiver",
 	"enable" : "Aktiver",
+	"enabled" : "Aktivert",
 	"enable_daily_digest_emails" : "Send daglige sammendrag på e-post",
 	"enable_daily_digest_emails_help" : "Slå av dette for å stoppe daglige sammendrags-e-poster til alle agenter.",
 	"enable_email_notifications" : "Aktiver e-postvarsler",
