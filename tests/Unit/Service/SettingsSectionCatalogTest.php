@@ -55,14 +55,14 @@ final class SettingsSectionCatalogTest extends TestCase
 
 	public function testHiddenSectionsAreSubsetOfCatalogAndDisjointFromRoutable(): void
 	{
-		self::assertSame(['support', 'license'], SettingsSectionCatalog::HIDDEN_SECTIONS);
+		self::assertSame([], SettingsSectionCatalog::HIDDEN_SECTIONS);
 		foreach (SettingsSectionCatalog::HIDDEN_SECTIONS as $hidden) {
 			self::assertContains($hidden, SettingsSectionCatalog::SECTIONS, "Hidden '{$hidden}' must stay registered");
 			self::assertNotContains($hidden, SettingsSectionCatalog::routableSections());
 		}
 		// Routable = SECTIONS minus HIDDEN, order preserved.
 		self::assertSame(
-			['access', 'categories', 'statuses', 'resources', 'time-capture', 'comments', 'email', 'inbound-mail', 'knowledge-base', 'kb-categories', 'escalation', 'sla', 'about', 'agent', 'transfer'],
+			['access', 'categories', 'statuses', 'resources', 'time-capture', 'comments', 'email', 'inbound-mail', 'knowledge-base', 'kb-categories', 'escalation', 'sla', 'license', 'support', 'about', 'agent', 'transfer'],
 			SettingsSectionCatalog::routableSections(),
 		);
 	}
@@ -79,6 +79,10 @@ final class SettingsSectionCatalogTest extends TestCase
 		foreach (SettingsSectionCatalog::HIDDEN_SECTIONS as $section) {
 			self::assertFalse($this->catalog->isSection($section), "Hidden '{$section}' must not be reachable");
 		}
+		// Every section is routable today — pin the restored pair so this
+		// cannot silently regress to a hidden license/support page.
+		self::assertTrue($this->catalog->isSection('license'));
+		self::assertTrue($this->catalog->isSection('support'));
 	}
 
 	/**
@@ -146,6 +150,10 @@ final class SettingsSectionCatalogTest extends TestCase
 			self::assertContains($section, SettingsSectionCatalog::HIDDEN_SECTIONS, "Hidden anchor '{$anchor}' must target a hidden section");
 			self::assertArrayNotHasKey($anchor, SettingsSectionCatalog::LEGACY_ANCHORS, "Hidden anchor '{$anchor}' must not forward while hidden");
 		}
+		// Restored anchors forward again — pin them so a re-hide without the
+		// anchor move back fails loudly here instead of stranding bookmarks.
+		self::assertSame('license', SettingsSectionCatalog::LEGACY_ANCHORS['tc-license-panel'] ?? null);
+		self::assertSame('support', SettingsSectionCatalog::LEGACY_ANCHORS['tc-support-us'] ?? null);
 	}
 
 	public function testEveryRoutableSectionIsReachableFromALegacyAnchor(): void

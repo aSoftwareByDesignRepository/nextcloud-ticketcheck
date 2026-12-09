@@ -7,9 +7,9 @@ const { test } = require('@playwright/test');
 const { assertAtlasVerticalScrollReachable } = require('../../_shared/e2e/atlas-vertical-scroll-contract');
 const { ensureAuthenticated } = require('./helpers/auth-guard');
 
-// /settings/license is hidden until further notice (SettingsSectionCatalog::HIDDEN_SECTIONS).
-// Re-enable by removing .skip when the section is restored.
-test.describe.skip('ATLAS_VERTICAL_SCROLL_CONTRACT', () => {
+// /settings/license is routable — describe.skip it again if the section is
+// re-hidden via SettingsSectionCatalog::HIDDEN_SECTIONS.
+test.describe('ATLAS_VERTICAL_SCROLL_CONTRACT', () => {
 	test('license settings page scrolls to seat table end', async ({ page }) => {
 		// Short viewport so the license panel overflows and must scroll.
 		await page.setViewportSize({ width: 1280, height: 640 });

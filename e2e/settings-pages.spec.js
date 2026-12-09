@@ -7,9 +7,8 @@ const { ensureAuthenticated } = require('./helpers/auth-guard');
  * Multipage settings: axe smoke per section, redirect, hash forward, nav active state.
  * Uses storageState / E2E_USER when available; skips cleanly on login wall.
  */
-// Mirrors SettingsSectionCatalog::routableSections() — support is
-// hidden until further notice and license until the grant period ends
-// (their specs are describe.skip'ed for the same reason).
+// Mirrors SettingsSectionCatalog::routableSections() — a hidden section is
+// dropped here and its dedicated spec is describe.skip'ed instead.
 const settingsSections = [
   'access',
   'categories',
@@ -23,10 +22,16 @@ const settingsSections = [
   'kb-categories',
   'escalation',
   'sla',
+  'license',
+  'support',
   'about',
   'agent',
   'transfer',
 ];
+
+// Mirrors SettingsSectionCatalog::HIDDEN_SECTIONS (currently empty — every
+// registered section is routable).
+const hiddenSettingsSections = [];
 
 /**
  * @param {import('@playwright/test').Page} page
@@ -73,7 +78,7 @@ test.describe('TicketCheck multipage settings', () => {
   });
 
   // Hidden sections must not be reachable — no route match, no settings shell.
-  for (const hidden of ['support']) {
+  for (const hidden of hiddenSettingsSections) {
     test(`hidden section /settings/${hidden} is not reachable`, async ({ page }) => {
       const response = await page.goto(`/apps/ticketcheck/settings/${hidden}`, {
         waitUntil: 'domcontentloaded',

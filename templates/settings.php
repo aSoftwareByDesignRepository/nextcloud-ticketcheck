@@ -15,8 +15,8 @@
  */
 include __DIR__ . '/common/page-start.php';
 
-// Map must cover exactly SettingsSectionCatalog::routableSections() — hidden
-// sections (support, license) keep their partials on disk but stay unreachable.
+// Map must cover exactly SettingsSectionCatalog::routableSections() — a
+// hidden section keeps its partial on disk but is dropped from this map.
 $tcSettingsSectionFiles = [
 	'access' => 'access.php',
 	'categories' => 'categories.php',
@@ -30,6 +30,8 @@ $tcSettingsSectionFiles = [
 	'kb-categories' => 'kb-categories.php',
 	'escalation' => 'escalation.php',
 	'sla' => 'sla.php',
+	'license' => 'license.php',
+	'support' => 'support.php',
 	'about' => 'about.php',
 	'agent' => 'agent.php',
 	'transfer' => 'transfer.php',

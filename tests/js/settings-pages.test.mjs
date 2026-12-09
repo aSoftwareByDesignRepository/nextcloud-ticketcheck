@@ -35,6 +35,8 @@ const SECTION_URLS = Object.freeze({
 	'sla': '/apps/ticketcheck/settings/sla',
 	'kb-categories': '/apps/ticketcheck/settings/kb-categories',
 	escalation: '/apps/ticketcheck/settings/escalation',
+	license: '/apps/ticketcheck/settings/license',
+	support: '/apps/ticketcheck/settings/support',
 	about: '/apps/ticketcheck/settings/about',
 	agent: '/apps/ticketcheck/settings/agent',
 	transfer: '/apps/ticketcheck/settings/transfer',

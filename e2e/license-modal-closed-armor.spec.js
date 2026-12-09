@@ -13,10 +13,10 @@ const { ensureAuthenticated } = require('./helpers/auth-guard');
 // (_shared/license-page, synced via sync_license_page.py) carries
 // `.tc-license-modal:not([open]) { display: none }`.
 //
-// The `license` settings section is in SettingsSectionCatalog::HIDDEN_SECTIONS,
-// so no routable surface renders the pack today. This spec therefore loads
-// the *real shipped* css/common/license-page.css onto a live staff page and
-// injects the real pack modal ids — a bare <dialog> control leg proves the
+// The `license` settings section is routable again, but this spec isolates
+// the CSS rule: it loads the *real shipped* css/common/license-page.css onto
+// a live staff page and injects the real pack modal ids — a bare <dialog>
+// control leg proves the
 // core reset is actually in force on this instance (the defect would be
 // visible), while the pack modals must stay display:none. An open-modal leg
 // proves the rule does not over-hide.

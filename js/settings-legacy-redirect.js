@@ -40,6 +40,11 @@
 		'settings-about-heading': 'about',
 		'tc-agent-access': 'agent',
 		'tc-transfer-export-card': 'transfer',
+		'ticketcheck-license': 'license',
+		'tc-license-panel': 'license',
+		'tc-license-heading': 'license',
+		'tc-support-us': 'support',
+		'tc-support-us-title': 'support',
 	});
 
 	/**

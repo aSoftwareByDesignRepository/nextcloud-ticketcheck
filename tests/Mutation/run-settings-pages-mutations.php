@@ -75,10 +75,10 @@ $mutations = [
 		'to' => "return implode(',', self::routableSections());",
 		'kill' => 'php',
 	],
-	'catalog_unhide_hidden_sections' => [
+	'catalog_hide_support_section' => [
 		'file' => 'lib/Service/SettingsSectionCatalog.php',
-		'from' => "public const HIDDEN_SECTIONS = [\n\t\t'support',\n\t\t'license',\n\t];",
-		'to' => "public const HIDDEN_SECTIONS = [];",
+		'from' => "public const HIDDEN_SECTIONS = [];",
+		'to' => "public const HIDDEN_SECTIONS = [\n\t\t'support',\n\t];",
 		'kill' => 'php',
 	],
 	'catalog_retarget_kb_anchor' => [

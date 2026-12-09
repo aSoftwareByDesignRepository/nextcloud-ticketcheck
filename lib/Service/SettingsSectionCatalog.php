@@ -52,23 +52,17 @@ final class SettingsSectionCatalog
 
 	/**
 	 * Sections registered but not reachable — removed from routing, sidebar
-	 * sub-navigation, chip bar, and legacy-anchor forwarding. Their templates,
-	 * controller params, and label/navLabel arms are kept so restoring a
-	 * section is a one-line removal here.
+	 * sub-navigation, chip bar, and legacy-anchor forwarding. Templates,
+	 * controller params, and label/navLabel arms stay in place so restoring
+	 * a hidden section is a one-line removal here.
 	 *
-	 * support is hidden until further notice (product decision). license is
-	 * hidden until the Prototype Fund grant period ends — the TKC2 mobile
-	 * companion cannot launch before that, so the purchase/seat surface must
-	 * not be reachable. TODO: re-enable on/after 2027-01-15. Templates, the
-	 * controller arm and the license API routes stay in place; restoring is
-	 * a one-line removal here.
+	 * Currently empty: every registered section is routable (license and
+	 * support were restored 2026-12-08). To hide a section again, add its
+	 * slug here and move its anchors to {@see HIDDEN_LEGACY_ANCHORS}.
 	 *
 	 * @var list<string>
 	 */
-	public const HIDDEN_SECTIONS = [
-		'support',
-		'license',
-	];
+	public const HIDDEN_SECTIONS = [];
 
 	/**
 	 * Legacy single-page anchors → owning section slug.
@@ -108,6 +102,11 @@ final class SettingsSectionCatalog
 		// gives deep links a stable target — the partial owns this id.
 		'tc-agent-access' => 'agent',
 		'tc-transfer-export-card' => 'transfer',
+		'ticketcheck-license' => 'license',
+		'tc-license-panel' => 'license',
+		'tc-license-heading' => 'license',
+		'tc-support-us' => 'support',
+		'tc-support-us-title' => 'support',
 	];
 
 	/**
@@ -117,13 +116,7 @@ final class SettingsSectionCatalog
 	 *
 	 * @var array<string, string>
 	 */
-	public const HIDDEN_LEGACY_ANCHORS = [
-		'tc-support-us' => 'support',
-		'tc-support-us-title' => 'support',
-		'ticketcheck-license' => 'license',
-		'tc-license-panel' => 'license',
-		'tc-license-heading' => 'license',
-	];
+	public const HIDDEN_LEGACY_ANCHORS = [];
 
 	/**
 	 * Sections that resolve to a real sub-page right now.

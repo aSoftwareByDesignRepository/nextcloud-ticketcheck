@@ -1,9 +1,9 @@
 const { test, expect } = require('@playwright/test');
 const { skipIfLoginPage } = require('./helpers/auth-guard');
 
-// /settings/support is hidden until further notice (SettingsSectionCatalog::HIDDEN_SECTIONS).
-// Re-enable by removing .skip when the section is restored.
-test.describe.skip('Settings Support & Us surface', () => {
+// /settings/support is routable — describe.skip it again if the section is
+// re-hidden via SettingsSectionCatalog::HIDDEN_SECTIONS.
+test.describe('Settings Support & Us surface', () => {
   test('shows Partner primary CTA before Sponsors and keeps landmarks', async ({ page }) => {
     // Do not use E2E_SETTINGS_URL (settings root → /access); this surface is /settings/support.
     const url = process.env.E2E_SUPPORT_US_URL || '/apps/ticketcheck/settings/support';
