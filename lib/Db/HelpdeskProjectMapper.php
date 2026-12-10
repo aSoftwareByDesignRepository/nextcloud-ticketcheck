@@ -78,6 +78,35 @@ class HelpdeskProjectMapper extends QBMapper
     }
 
     /**
+     * Intake-enabled active projects as one indexed query (MF-02):
+     * project id → requester_intake mode. The submittable-set resolver
+     * consumes this instead of iterating getProject() per project.
+     *
+     * @return array<int, string> id → 'all'|'groups' (unknown values are
+     *         treated as 'closed' by the caller and never grant)
+     */
+    public function findIntakeEnabled(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id', 'requester_intake')
+            ->from($this->getTableName())
+            ->where($qb->expr()->neq('requester_intake', $qb->createNamedParameter('closed')))
+            ->andWhere($qb->expr()->eq('active', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
+
+        $result = $qb->executeQuery();
+        $map = [];
+        while (($row = $result->fetch()) !== false) {
+            $id = (int)($row['id'] ?? 0);
+            if ($id > 0) {
+                $map[$id] = (string)($row['requester_intake'] ?? 'closed');
+            }
+        }
+        $result->closeCursor();
+
+        return $map;
+    }
+
+    /**
      * Search projects by name
      *
      * @param string $query

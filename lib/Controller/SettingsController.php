@@ -100,6 +100,7 @@ class SettingsController extends Controller
     private ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts;
     private ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings;
     private ?TcTimeCaptureMapper $timeCaptureMapper;
+    private ?\OCA\Ticketcheck\Db\InboundMessageMapper $inboundMessageMapper;
 
     public function __construct(
         string $appName,
@@ -133,6 +134,7 @@ class SettingsController extends Controller
         ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts = null,
         ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings = null,
         ?TcTimeCaptureMapper $timeCaptureMapper = null,
+        ?\OCA\Ticketcheck\Db\InboundMessageMapper $inboundMessageMapper = null,
     ) {
         parent::__construct($appName, $request);
         $this->permissionService = $permissionService;
@@ -164,6 +166,7 @@ class SettingsController extends Controller
         $this->transferReceipts = $transferReceipts;
         $this->agentSettings = $agentSettings;
         $this->timeCaptureMapper = $timeCaptureMapper;
+        $this->inboundMessageMapper = $inboundMessageMapper;
     }
 
     protected function getFrontEndAssetService(): FrontEndAssetService
@@ -1953,6 +1956,7 @@ class SettingsController extends Controller
             'inboundMailProjects' => $projects,
             'inboundMailCategories' => $categories,
             'inboundImapOauthBeginUrl' => $this->urlGenerator->linkToRoute('ticketcheck.settings.inboundImapOauthBegin'),
+            'inboundMailReviewUrl' => $this->urlGenerator->linkToRoute('ticketcheck.settings.inboundMailReview'),
         ];
     }
 
@@ -2402,6 +2406,149 @@ class SettingsController extends Controller
         $this->inboundMailConfig->disable();
 
         return new JSONResponse(['success' => true, 'status' => $this->inboundMailConfig->status()]);
+    }
+
+    /**
+     * POST: dismiss the current ignored-review notice. Manager/admin only.
+     * Stores a timestamp; rows received after it reappear (FM-07).
+     */
+    #[NoAdminRequired]
+    public function inboundImapDismissIgnored(): JSONResponse
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            return new JSONResponse(['error' => $l->t('access_denied')], 403);
+        }
+        if ($this->inboundMailConfig === null) {
+            return new JSONResponse(['error' => $l->t('inbound_err_unavailable')], 500);
+        }
+
+        $this->inboundMailConfig->setIgnoredReviewDismissedAt((new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DateTimeInterface::ATOM));
+
+        return new JSONResponse([
+            'success' => true,
+            'status' => $this->inboundMailConfig->status(),
+        ]);
+    }
+
+    /**
+     * GET: admin-only read-only review queue for set-aside inbound mail (FM-05/06).
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function inboundMailReview(): Response
+    {
+        $l = $this->l10nFactory->get('ticketcheck');
+        if (!$this->permissionService->canManageSettings()) {
+            $response = $this->renderAppPage(
+                'error',
+                [
+                    'message' => $l->t('permission_denied_admin_only_settings'),
+                    'error' => $l->t('access_denied'),
+                ],
+                'error',
+                $l->t('access_denied'),
+                $l->t('permission_denied_admin_only_settings'),
+            );
+            $response->setStatus(Http::STATUS_FORBIDDEN);
+            return $this->configureCSPWithNonce($response, 'settings');
+        }
+        if ($this->inboundMailConfig === null || $this->inboundMessageMapper === null) {
+            $response = $this->renderAppPage(
+                'error',
+                [
+                    'message' => $l->t('inbound_err_unavailable'),
+                    'error' => $l->t('inbound_err_unavailable'),
+                ],
+                'error',
+                $l->t('inbound_review_page_title'),
+                $l->t('inbound_review_page_help'),
+            );
+            $response->setStatus(Http::STATUS_INTERNAL_SERVER_ERROR);
+            return $this->configureCSPWithNonce($response, 'settings');
+        }
+
+        $limitRaw = $this->request->getParam('limit', 50);
+        $limit = is_numeric($limitRaw) ? (int)$limitRaw : 50;
+        if ($limit <= 0) {
+            $limit = 50;
+        }
+        $limit = min(100, $limit);
+        $offsetRaw = $this->request->getParam('offset', 0);
+        $offset = is_numeric($offsetRaw) ? (int)$offsetRaw : 0;
+        $offset = max(0, $offset);
+        $actions = InboundMailConfigService::reviewActions();
+
+        $items = [];
+        $total = 0;
+        $reviewError = '';
+        try {
+            // The review page lists every set-aside row. The dismiss timestamp
+            // only silences the status-card notice (FM-07); it must not hide
+            // evidence from the admin who deliberately opens this page.
+            $rows = $this->inboundMessageMapper->findReviewItems(InboundMailConfigService::MAILBOX_ID, $actions, $limit, $offset);
+            $total = $this->inboundMessageMapper->countReviewItems(InboundMailConfigService::MAILBOX_ID, $actions);
+            $items = array_map(function (\OCA\Ticketcheck\Db\InboundMessage $row) use ($l): array {
+                return [
+                    'id' => (int)$row->getId(),
+                    'received_at' => $row->getReceivedAt() ? $row->getReceivedAt()->format('Y-m-d H:i:s') : '',
+                    'from_addr' => (string)($row->getFromAddr() ?? ''),
+                    'subject' => (string)($row->getSubject() ?? ''),
+                    'action' => (string)$row->getAction(),
+                    'action_label' => $this->inboundReviewActionLabel($l, (string)$row->getAction()),
+                ];
+            }, $rows);
+        } catch (\Throwable $e) {
+            $this->logger->error('Inbound mail review query failed: ' . $e->getMessage(), ['exception' => $e]);
+            $reviewError = $l->t('inbound_review_error');
+        }
+
+        $nextOffset = $offset + $limit;
+        $reviewUrl = $this->urlGenerator->linkToRoute('ticketcheck.settings.inboundMailReview');
+        $params = [
+            'reviewItems' => $items,
+            'reviewTotal' => $total,
+            'reviewLimit' => $limit,
+            'reviewOffset' => $offset,
+            'reviewNextOffset' => $nextOffset,
+            'reviewPrevOffset' => max(0, $offset - $limit),
+            'reviewHasPrev' => $offset > 0,
+            'reviewHasNext' => $nextOffset < $total,
+            'reviewPrevUrl' => $reviewUrl . '?limit=' . $limit . '&offset=' . max(0, $offset - $limit),
+            'reviewNextUrl' => $reviewUrl . '?limit=' . $limit . '&offset=' . $nextOffset,
+            'reviewError' => $reviewError,
+            'reviewBackUrl' => $this->urlGenerator->linkToRoute('ticketcheck.settings.section', ['section' => 'inbound-mail']),
+            'breadcrumbParent' => [
+                'label' => $l->t('inbound_mail_settings_title'),
+                'url' => $this->urlGenerator->linkToRoute('ticketcheck.settings.section', ['section' => 'inbound-mail']),
+            ],
+        ];
+
+        $response = $this->renderAppPage(
+            'inbound-mail-review',
+            $params,
+            'settings',
+            $l->t('inbound_review_page_title'),
+            $l->t('inbound_review_page_help'),
+            null,
+        );
+        if ($reviewError !== '') {
+            $response->setStatus(Http::STATUS_INTERNAL_SERVER_ERROR);
+        }
+        return $this->configureCSPWithNonce($response, 'settings');
+    }
+
+    private function inboundReviewActionLabel(\OCP\IL10N $l, string $action): string
+    {
+        return match ($action) {
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_CAP => $l->t('inbound_review_reason_cap'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_UNAUTHORIZED => $l->t('inbound_review_reason_unauthorized'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_NO_TICKET => $l->t('inbound_review_reason_no_ticket'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_BAD_TOKEN => $l->t('inbound_review_reason_bad_token'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_POLICY => $l->t('inbound_review_reason_policy'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_EMPTY => $l->t('inbound_review_reason_empty'),
+            default => $l->t('inbound_review_reason_unknown'),
+        };
     }
 
     /**

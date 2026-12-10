@@ -209,6 +209,13 @@
 		};
 	}
 
+	function setText(id, value) {
+		const el = document.getElementById(id);
+		if (el) {
+			el.textContent = value;
+		}
+	}
+
 	function applyStatus(status) {
 		if (!status) {
 			return;
@@ -223,6 +230,31 @@
 		}
 		if (els.disable) {
 			els.disable.disabled = !status.enabled;
+		}
+
+		setText('tc-imap-last-sync', status.last_sync_at || '—');
+		setText('tc-imap-backlog', String(Number(status.unseen_backlog || 0)));
+		const ignoredCount = Number(status.ignored_review_count ?? status.ignored_cap_count ?? 0);
+		setText('tc-imap-ignored-count', String(ignoredCount));
+		const reviewLink = document.getElementById('tc-imap-review-link');
+		if (reviewLink) {
+			reviewLink.hidden = !(ignoredCount > 0);
+		}
+		const reviewEmpty = document.getElementById('tc-imap-review-empty');
+		if (reviewEmpty) {
+			reviewEmpty.hidden = ignoredCount > 0;
+		}
+		const dismissRow = document.getElementById('tc-imap-dismiss-row');
+		if (dismissRow) {
+			dismissRow.hidden = !(ignoredCount > 0);
+		}
+		const dismissed = document.getElementById('tc-imap-review-dismissed');
+		if (dismissed) {
+			dismissed.hidden = !(status.ignored_review_dismissed_at || '');
+		}
+		const lastErrorAlert = document.getElementById('tc-imap-last-error-alert');
+		if (lastErrorAlert) {
+			lastErrorAlert.hidden = !(status.last_error || '');
 		}
 	}
 
@@ -357,5 +389,41 @@
 				.catch((e) => say((e && e.message) ? e.message : t('inbound_disable_failed'), true))
 				.finally(() => busy(els.disable, false, t('inbound_disable_button')));
 		});
+	}
+
+	const dismissBtn = document.getElementById('tc-imap-ignored-dismiss');
+	if (dismissBtn) {
+		dismissBtn.addEventListener('click', () => {
+			const client = api();
+			if (!client) {
+				return;
+			}
+			busy(dismissBtn, true);
+			client.post('/apps/ticketcheck/api/settings/inbound-imap/dismiss-review', {})
+				.then((data) => {
+					if (data && data.success) {
+						say(t('inbound_ignored_dismissed'), false);
+						applyStatus(data.status);
+					} else {
+						say((data && data.error) ? data.error : t('inbound_ignored_dismiss_failed'), true);
+					}
+				})
+				.catch((e) => say((e && e.message) ? e.message : t('inbound_ignored_dismiss_failed'), true))
+				.finally(() => busy(dismissBtn, false, t('inbound_ignored_dismiss')));
+		});
+	}
+
+	// Initial refresh so facts/counts reflect latest status (FM-03).
+	const initialClient = api();
+	if (initialClient && initialClient.get) {
+		initialClient.get('/apps/ticketcheck/api/settings/inbound-imap/status')
+			.then((data) => {
+				if (data && data.status) {
+					applyStatus(data.status);
+				}
+			})
+			.catch(() => {
+				// Server-rendered values remain visible.
+			});
 	}
 })();

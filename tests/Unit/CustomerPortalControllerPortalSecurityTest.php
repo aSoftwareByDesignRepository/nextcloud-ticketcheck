@@ -658,6 +658,59 @@ class CustomerPortalControllerPortalSecurityTest extends TestCase
         $this->assertTrue($response->getData()['success'] ?? false);
     }
 
+    public function testCreateTicketListsSubmittableProjectsForRequester(): void
+    {
+        $this->isGuestForTest = false;
+        $this->permissionService->method('isRequesterGroupMember')->willReturn(true);
+        $this->permissionService->method('getRequesterSubmittableProjectIds')->willReturn([7]);
+
+        $projectService = $this->createMock(ProjectService::class);
+        $projectService->method('getProject')->with(7)->willReturn(['id' => 7, 'name' => 'IT', 'active' => 1]);
+
+        $response = $this->buildControllerWithProjectService($projectService)->createTicket();
+
+        $this->assertInstanceOf(TemplateResponse::class, $response);
+        $params = $response->getParams();
+        $this->assertFalse((bool)($params['isGuestActor'] ?? true));
+        $this->assertTrue((bool)($params['canCreateTicket'] ?? false));
+        $this->assertCount(1, $params['projects'] ?? []);
+        $this->assertSame(7, $params['defaultProjectId'] ?? null);
+    }
+
+    public function testCreateTicketWithTwoSubmittableProjectsPreselectsGeneralRequest(): void
+    {
+        // FM-05 AC-5: >1 submittable project → no silent routing; the
+        // general-request option stays the default selection.
+        $this->isGuestForTest = false;
+        $this->permissionService->method('isRequesterGroupMember')->willReturn(true);
+        $this->permissionService->method('getRequesterSubmittableProjectIds')->willReturn([7, 8]);
+
+        $projectService = $this->createMock(ProjectService::class);
+        $projectService->method('getProject')->willReturnCallback(
+            static fn (int $id): array => ['id' => $id, 'name' => 'P' . $id, 'active' => 1],
+        );
+
+        $response = $this->buildControllerWithProjectService($projectService)->createTicket();
+
+        $params = $response->getParams();
+        $this->assertCount(2, $params['projects'] ?? []);
+        $this->assertNull($params['defaultProjectId'] ?? null);
+    }
+
+    public function testCreateTicketWithoutSubmittableProjectsKeepsGeneralPath(): void
+    {
+        $this->isGuestForTest = false;
+        $this->permissionService->method('isRequesterGroupMember')->willReturn(true);
+        $this->permissionService->method('getRequesterSubmittableProjectIds')->willReturn([]);
+
+        $response = $this->controller->createTicket();
+
+        $params = $response->getParams();
+        $this->assertSame([], $params['projects'] ?? null);
+        $this->assertNull($params['defaultProjectId'] ?? null);
+        $this->assertTrue((bool)($params['canCreateTicket'] ?? false));
+    }
+
     public function testProjectTicketsReturnsErrorWhenGuestCannotAccessProject(): void
     {
         $this->permissionService->method('canAccessProject')->with(99)->willReturn(false);
@@ -682,6 +735,56 @@ class CustomerPortalControllerPortalSecurityTest extends TestCase
         $params = $response->getParams();
         $this->assertSame('error', $params['pageId'] ?? null);
         $this->assertSame('project_not_found', $params['message'] ?? null);
+    }
+
+    public function testProjectTicketsRequesterIntakeGrantsSelfScopedView(): void
+    {
+        // FM-06 AC-2: intake grants the page, never the project queue. The
+        // list is filtered through isRequesterScopedTicket per ticket.
+        $this->isGuestForTest = false;
+        $this->permissionService->method('canAccessProject')->with(7)->willReturn(false);
+        $this->permissionService->method('requesterIntakeAccessForUid')->with('guest-user', 7)->willReturn(true);
+        $this->permissionService->method('isRequesterGroupMember')->willReturn(true);
+        $this->permissionService->method('getCurrentUserEmail')->willReturn('req1@x.io');
+
+        $own = new Ticket();
+        $own->setId(1);
+        $own->setProjectId(7);
+        $own->setStatus('open');
+        $own->setPriority('normal');
+        $foreign = new Ticket();
+        $foreign->setId(2);
+        $foreign->setProjectId(7);
+        $foreign->setStatus('open');
+        $foreign->setPriority('normal');
+        $this->permissionService->method('isRequesterScopedTicket')->willReturnCallback(
+            static fn (Ticket $t): bool => $t === $own
+        );
+        $this->ticketMapper->method('findByCreatorOrEmail')->willReturn([$own, $foreign]);
+
+        $projectService = $this->createMock(ProjectService::class);
+        $projectService->method('getProject')->with(7)->willReturn(['id' => 7, 'name' => 'IT', 'active' => 1]);
+
+        $response = $this->buildControllerWithProjectService($projectService)->projectTickets(7);
+
+        $this->assertSame('portal-tickets', $response->getParams()['pageId'] ?? null);
+        $ticketIds = array_map(
+            static fn (Ticket $t): int => (int)$t->getId(),
+            $response->getParams()['tickets'] ?? []
+        );
+        $this->assertSame([1], $ticketIds);
+    }
+
+    public function testProjectTicketsRequesterWithoutIntakeGetsNoAccessPage(): void
+    {
+        $this->isGuestForTest = false;
+        $this->permissionService->method('canAccessProject')->with(7)->willReturn(false);
+        $this->permissionService->method('requesterIntakeAccessForUid')->with('guest-user', 7)->willReturn(false);
+
+        $response = $this->controller->projectTickets(7);
+
+        $this->assertSame('error', $response->getParams()['pageId'] ?? null);
+        $this->assertSame('no_project_access', $response->getParams()['message'] ?? null);
     }
 
     public function testAddReplyAllowsWhenTicketIsWaitingForCustomer(): void

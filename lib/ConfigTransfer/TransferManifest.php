@@ -292,6 +292,15 @@ final class TransferManifest extends AbstractTransferManifest
 				'fk' => ['project_id' => 'helpdesk_projects'], 'depends_on' => ['helpdesk_projects'],
 				'uid_ref' => ['added_by'],
 				'gid_ref' => ['group_id']],
+			// Requester-intake scope links (spec requester-intake-2026-12-09).
+			// Same natural key + provenance shape as hd_proj_groups, minus
+			// the role column. The project's requester_intake mode rides
+			// inside the helpdesk_projects upsert (all columns).
+			'hd_proj_req_groups' => ['class' => 'user-data', 'strategy' => 'upsert-natural-key',
+				'natural_key' => ['project_id', 'group_id'],
+				'fk' => ['project_id' => 'helpdesk_projects'], 'depends_on' => ['helpdesk_projects'],
+				'uid_ref' => ['added_by'],
+				'gid_ref' => ['group_id']],
 
 			// ══ time capture ledger ══
 			// Work-time rows are user-owned business history and transfer in

@@ -12,6 +12,7 @@ namespace OCA\Ticketcheck\Controller;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\ProjectMemberService;
 use OCA\Ticketcheck\Service\ProjectGroupService;
+use OCA\Ticketcheck\Service\ProjectRequesterIntakeService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\SafeInternalRedirect;
 use OCA\Ticketcheck\Service\DeletionService;
@@ -60,6 +61,7 @@ class ProjectController extends Controller
     private NavigationContextService $navigationContext;
     private FrontEndAssetService $frontEndAssets;
     private ?ProjectGroupService $projectGroupService;
+    private ?ProjectRequesterIntakeService $projectIntakeService;
 
     public function __construct(
         string $appName,
@@ -80,6 +82,7 @@ class ProjectController extends Controller
         NavigationContextService $navigationContext,
         FrontEndAssetService $frontEndAssets,
         ?ProjectGroupService $projectGroupService = null,
+        ?ProjectRequesterIntakeService $projectIntakeService = null,
     ) {
         parent::__construct($appName, $request);
         $this->projectService = $projectService;
@@ -98,6 +101,7 @@ class ProjectController extends Controller
         $this->navigationContext = $navigationContext;
         $this->frontEndAssets = $frontEndAssets;
         $this->projectGroupService = $projectGroupService;
+        $this->projectIntakeService = $projectIntakeService;
     }
 
     /**
@@ -328,6 +332,25 @@ class ProjectController extends Controller
                 }
             }
 
+            // Requester intake (spec: requester-intake-2026-12-09). Read
+            // failures degrade to closed/no-links — the detail page must
+            // never 500 on group metadata.
+            $requesterIntakeMode = 'closed';
+            $requesterIntakeLinks = [];
+            if ($this->projectIntakeService !== null) {
+                try {
+                    $requesterIntakeMode = $this->projectIntakeService->getProjectIntakeMode($id);
+                    $requesterIntakeLinks = $this->projectIntakeService->getRequesterGroupLinks($id);
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Failed to load project requester intake', [
+                        'project_id' => $id,
+                        'exception' => $e,
+                    ]);
+                }
+            }
+            $accessSettings = $this->permissionService->getAppAccessSettings();
+            $requesterAccessGloballyEnabled = !empty($accessSettings['allow_helpdesk_requesters']);
+
             $response = $this->renderAppPage(
                 'projects/detail',
                 [
@@ -337,6 +360,9 @@ class ProjectController extends Controller
                     'groupLinks' => $groupLinks,
                     'groupOnlyMembers' => $groupOnlyMembers,
                     'memberGroupVia' => $memberGroupVia,
+                    'requesterIntakeMode' => $requesterIntakeMode,
+                    'requesterIntakeLinks' => $requesterIntakeLinks,
+                    'requesterAccessGloballyEnabled' => $requesterAccessGloballyEnabled,
                     'availableUsers' => $availableUsers,
                     'guests' => $guests,
                     'allGuests' => $allGuests,

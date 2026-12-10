@@ -24,6 +24,7 @@ final class SchemaTableCatalog
 		'hd_kb_helpful',
 		'hd_proj_groups',
 		'hd_proj_members',
+		'hd_proj_req_groups',
 		'helpdesk_assignments',
 		'helpdesk_attachments',
 		'helpdesk_comment_moves',

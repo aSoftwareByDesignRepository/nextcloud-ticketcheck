@@ -61,6 +61,7 @@ final class InboundMailConfigService
 		'inbound_imap_test_passed_at',
 		'inbound_imap_unseen_backlog',
 		'inbound_imap_ignored_cap_count',
+		'inbound_imap_ignored_review_dismissed_at',
 		'inbound_imap_needs_reauth',
 		'inbound_imap_allow_private_host',
 		'inbound_imap_allow_self_signed',
@@ -90,6 +91,7 @@ final class InboundMailConfigService
 		private readonly IConfig $config,
 		private readonly ICrypto $crypto,
 		private readonly IL10N $l,
+		private readonly ?\OCA\Ticketcheck\Db\InboundMessageMapper $inboundMessageMapper = null,
 	) {
 	}
 
@@ -309,6 +311,8 @@ final class InboundMailConfigService
 			'test_passed' => $cfg['test_passed_hash'] !== '' && hash_equals($cfg['test_passed_hash'], $this->testPassedHash($cfg)),
 			'unseen_backlog' => $cfg['unseen_backlog'],
 			'ignored_cap_count' => $cfg['ignored_cap_count'],
+			'ignored_review_count' => $this->ignoredReviewCount(),
+			'ignored_review_dismissed_at' => $this->getKey('ignored_review_dismissed_at', ''),
 			'allow_private_host' => $cfg['allow_private_host'],
 			'allow_self_signed' => $cfg['allow_self_signed'],
 			'process_backlog' => $cfg['process_backlog'],
@@ -713,6 +717,56 @@ final class InboundMailConfigService
 	public function setIgnoredCapCount(int $n): void
 	{
 		$this->setKey('ignored_cap_count', (string)max(0, $n));
+	}
+
+	public function setIgnoredReviewDismissedAt(string $iso): void
+	{
+		$this->setKey('ignored_review_dismissed_at', $iso);
+	}
+
+	public function getIgnoredReviewDismissedAt(): string
+	{
+		return $this->getKey('ignored_review_dismissed_at', '');
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public static function reviewActions(): array
+	{
+		return [
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_CAP,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_UNAUTHORIZED,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_NO_TICKET,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_BAD_TOKEN,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_POLICY,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_EMPTY,
+		];
+	}
+
+	public function ignoredReviewSince(): ?\DateTime
+	{
+		$raw = $this->getIgnoredReviewDismissedAt();
+		if ($raw === '') {
+			return null;
+		}
+		try {
+			return new \DateTime($raw);
+		} catch (\Throwable) {
+			return null;
+		}
+	}
+
+	public function ignoredReviewCount(): int
+	{
+		if ($this->inboundMessageMapper === null) {
+			return 0;
+		}
+		try {
+			return $this->inboundMessageMapper->countReviewItems(self::MAILBOX_ID, self::reviewActions(), $this->ignoredReviewSince());
+		} catch (\Throwable) {
+			return 0;
+		}
 	}
 
 	public function setUnseenBacklog(int $n): void

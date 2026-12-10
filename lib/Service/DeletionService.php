@@ -876,6 +876,16 @@ class DeletionService
             $deletedCounts['project_group_links'] = $deletedGroupLinks;
         }
 
+        // Delete requester-intake group links (no FK cascade; the intake
+        // mode column dies with the project row below).
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete('hd_proj_req_groups')
+            ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+        $deletedRequesterGroupLinks = $qb->executeStatement();
+        if ($deletedRequesterGroupLinks > 0) {
+            $deletedCounts['requester_group_links'] = $deletedRequesterGroupLinks;
+        }
+
         // Delete project
         $project = $this->projectMapper->find($projectId);
         $this->projectMapper->delete($project);

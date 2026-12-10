@@ -28,6 +28,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setStatus(string $status)
  * @method int getActive()
  * @method void setActive(bool|int $active)
+ * @method string getRequesterIntake()
+ * @method void setRequesterIntake(string $requesterIntake)
  * @method \DateTime getCreatedAt()
  * @method void setCreatedAt(\DateTime $createdAt)
  * @method string getCreatedBy()
@@ -42,6 +44,7 @@ class HelpdeskProject extends Entity
     protected $customerId;
     protected $status;
     protected $active;
+    protected $requesterIntake;
     protected $createdAt;
     protected $createdBy;
     protected $updatedAt;
@@ -53,6 +56,7 @@ class HelpdeskProject extends Entity
         $this->addType('customerId', 'integer');
         $this->addType('status', 'string');
         $this->addType('active', 'integer');
+        $this->addType('requesterIntake', 'string');
         $this->addType('createdAt', 'datetime');
         $this->addType('createdBy', 'string');
         $this->addType('updatedAt', 'datetime');

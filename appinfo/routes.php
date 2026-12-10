@@ -209,8 +209,10 @@ return [
         ['name' => 'settings#inboundImapTest', 'url' => '/api/settings/inbound-imap/test', 'verb' => 'POST'],
         ['name' => 'settings#inboundImapEnable', 'url' => '/api/settings/inbound-imap/enable', 'verb' => 'POST'],
         ['name' => 'settings#inboundImapDisable', 'url' => '/api/settings/inbound-imap/disable', 'verb' => 'POST'],
+        ['name' => 'settings#inboundImapDismissIgnored', 'url' => '/api/settings/inbound-imap/dismiss-review', 'verb' => 'POST'],
         ['name' => 'settings#inboundImapOauthBegin', 'url' => '/api/settings/inbound-imap/oauth/begin', 'verb' => 'GET'],
         ['name' => 'settings#inboundImapOauthCallback', 'url' => '/api/settings/inbound-imap/oauth/callback', 'verb' => 'GET'],
+        ['name' => 'settings#inboundMailReview', 'url' => '/settings/inbound-mail/review', 'verb' => 'GET'],
 
         // Standalone project/customer management is handled by dedicated controllers.
 
@@ -246,6 +248,13 @@ return [
         ['name' => 'projectGroup#updateGroupRole', 'url' => '/api/projects/{projectId}/groups/{groupId}', 'verb' => 'PUT', 'requirements' => ['projectId' => '\\d+']],
         ['name' => 'projectGroup#unlinkGroup', 'url' => '/api/projects/{projectId}/groups/{groupId}', 'verb' => 'DELETE', 'requirements' => ['projectId' => '\\d+']],
         ['name' => 'projectGroup#getEffectiveMembers', 'url' => '/api/projects/{projectId}/members/effective', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+
+        // Per-project requester intake (spec: requester-intake-2026-12-09).
+        ['name' => 'projectRequesterIntake#getIntake', 'url' => '/api/projects/{projectId}/intake', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectRequesterIntake#updateIntake', 'url' => '/api/projects/{projectId}/intake', 'verb' => 'PUT', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectRequesterIntake#listRequesterGroups', 'url' => '/api/projects/{projectId}/requester-groups', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectRequesterIntake#linkRequesterGroup', 'url' => '/api/projects/{projectId}/requester-groups', 'verb' => 'POST', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectRequesterIntake#unlinkRequesterGroup', 'url' => '/api/projects/{projectId}/requester-groups/{groupId}', 'verb' => 'DELETE', 'requirements' => ['projectId' => '\\d+']],
 
         // Customer Management routes
         ['name' => 'customer#index', 'url' => '/customers', 'verb' => 'GET'],

@@ -34,6 +34,19 @@ class FrontEndAssetServiceScriptMapTest extends TestCase
 		self::assertFileExists(dirname(__DIR__, 3) . '/js/deletion-modal.js');
 	}
 
+	public function testProjectDetailRegistersRequesterIntakeScript(): void
+	{
+		$src = (string)file_get_contents(
+			dirname(__DIR__, 3) . '/lib/Service/FrontEndAssetService.php'
+		);
+		$marker = strpos($src, "if (\$pageScript === 'project-detail')");
+		self::assertNotFalse($marker);
+		$block = substr($src, (int)$marker, 800);
+		self::assertStringContainsString("'project-groups'", $block);
+		self::assertStringContainsString("'project-intake'", $block);
+		self::assertFileExists(dirname(__DIR__, 3) . '/js/project-intake.js');
+	}
+
 	public function testDeletionModalFileUsesTicketCheckComponentsOpenModal(): void
 	{
 		$path = dirname(__DIR__, 3) . '/js/deletion-modal.js';

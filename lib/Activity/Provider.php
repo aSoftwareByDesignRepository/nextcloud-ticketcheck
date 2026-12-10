@@ -86,6 +86,18 @@ class Provider implements IProvider
                 (string)($params['project_name'] ?? ''),
                 (string)($params['role'] ?? ''),
             ]),
+            'requester_intake_mode_changed' => $this->l10n->t('Changed requester intake for project %1$s to %2$s', [
+                (string)($params['project_name'] ?? ''),
+                (string)($params['mode'] ?? ''),
+            ]),
+            'requester_intake_group_linked' => $this->l10n->t('Allowed requester group %1$s on project %2$s', [
+                (string)($params['group_id'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+            ]),
+            'requester_intake_group_unlinked' => $this->l10n->t('Removed requester group %1$s from project %2$s', [
+                (string)($params['group_id'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+            ]),
             default => throw new UnknownActivityException(),
         };
 

@@ -17178,17 +17178,61 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 /* Inbound-mail status facts — two-column definition list */
 #app-content.tc-app--settings .tc-imap-status-facts {
 	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr);
+	grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
 	gap: var(--tc-space-1) var(--tc-space-4);
 	margin: var(--tc-space-2) 0 var(--tc-space-4);
 }
-#app-content.tc-app--settings .tc-imap-status-facts > dt {
-	font-weight: 600;
+#app-content.tc-app--settings .tc-imap-status-facts > div {
+	display: contents;
 }
-#app-content.tc-app--settings .tc-imap-status-facts > dd {
+#app-content.tc-app--settings .tc-imap-status-facts dt {
+	font-weight: 600;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	hyphens: auto;
+}
+/* JS toggles el.hidden for fact rows; author display rules would otherwise
+   beat the UA [hidden] style (the feature previously used tc-hidden, which
+   only exists in guest-portal.css and never loaded here). */
+#app-content.tc-app--settings [hidden] {
+	display: none !important;
+}
+#app-content.tc-app--settings .tc-imap-status-facts dd {
 	margin: 0;
 	min-width: 0;
 	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+#app-content.tc-app--settings .tc-imap-review-link {
+	display: inline-block;
+	margin-inline-start: var(--tc-space-2);
+}
+#app-content.tc-app--settings .tc-imap-review-help {
+	margin: var(--tc-space-1) 0 0;
+}
+#app-content.tc-app--settings .tc-imap-review-actions {
+	margin: 0 0 var(--tc-space-4);
+}
+@media (max-width: 519.98px) {
+	#app-content.tc-app--settings .tc-imap-status-facts {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	#app-content.tc-app--settings .tc-imap-status-facts dt {
+		margin-top: var(--tc-space-2);
+	}
+}
+/* Long sender/subject values stay on one desktop line with the full value in
+   the title attribute; mobile cards wrap them instead of clipping. */
+@media (min-width: 769px) {
+	.tc-inbound-review .tc-inbound-review-text {
+		display: inline-block;
+		max-width: 32rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		vertical-align: bottom;
+	}
 }
 #app-content.tc-app--settings .settings-kb-category-add-row {
 	display: flex;

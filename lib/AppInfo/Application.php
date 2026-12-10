@@ -338,6 +338,19 @@ class Application extends App implements IBootstrap
             );
         });
 
+        $context->registerService(\OCA\Ticketcheck\Service\ProjectRequesterIntakeService::class, function ($c) {
+            return new \OCA\Ticketcheck\Service\ProjectRequesterIntakeService(
+                $c->get(\OCP\IGroupManager::class),
+                $c->get(\OCP\IUserSession::class),
+                $c->get('PermissionService'),
+                $c->get(\OCA\Ticketcheck\Service\TicketWorkflowLock::class),
+                $c->get(\OCA\Ticketcheck\Db\ProjectRequesterGroupMapper::class),
+                $c->get('ProjectService'),
+                $c->get(\OCP\IDBConnection::class),
+                $c->get(\Psr\Log\LoggerInterface::class)
+            );
+        });
+
         $context->registerService('PermissionService', function ($c) {
             return new \OCA\Ticketcheck\Service\PermissionService(
                 $c->get(\OCP\IUserSession::class),
@@ -349,7 +362,9 @@ class Application extends App implements IBootstrap
                 $c->get(\Psr\Log\LoggerInterface::class),
                 $c->get(\OCP\IUserManager::class),
                 $c->get(\OCA\Ticketcheck\Agent\AgentContext::class),
-                $c->get(\OCA\Ticketcheck\Service\EffectiveProjectRoleResolver::class)
+                $c->get(\OCA\Ticketcheck\Service\EffectiveProjectRoleResolver::class),
+                $c->get(\OCA\Ticketcheck\Db\ProjectRequesterGroupMapper::class),
+                $c->get(\OCA\Ticketcheck\Db\HelpdeskProjectMapper::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\PermissionService::class, function ($c) {

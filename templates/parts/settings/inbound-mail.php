@@ -34,25 +34,50 @@ $tcImapSmtp = is_array($tcImapStatus['smtp'] ?? null) ? $tcImapStatus['smtp'] : 
 				}
 				?>
 			</p>
+			<?php
+				$tcImapReviewUrl = (string)($_['inboundMailReviewUrl'] ?? '#');
+				$tcImapIgnoredCount = (int)($tcImapStatus['ignored_review_count'] ?? 0);
+				$tcImapIgnoredDismissedAt = (string)($tcImapStatus['ignored_review_dismissed_at'] ?? '');
+				$tcImapLastCheck = (string)($tcImapStatus['last_sync_at'] ?? '');
+				$tcImapLastError = (string)($tcImapStatus['last_error'] ?? '');
+				$tcImapBacklog = (int)($tcImapStatus['unseen_backlog'] ?? 0);
+			?>
 			<dl class="tc-imap-status-facts" id="tc-imap-status-facts">
-				<?php if (!empty($tcImapStatus['last_sync_at'])) { ?>
+				<div id="tc-imap-last-sync-row">
 					<dt><?php p($l->t('inbound_status_last_sync')); ?></dt>
-					<dd id="tc-imap-last-sync"><?php p((string)$tcImapStatus['last_sync_at']); ?></dd>
-				<?php } ?>
-				<?php if ((int)($tcImapStatus['unseen_backlog'] ?? 0) > 0) { ?>
-					<dt><?php p($l->t('inbound_status_backlog')); ?></dt>
-					<dd id="tc-imap-backlog"><?php p((string)(int)$tcImapStatus['unseen_backlog']); ?></dd>
-				<?php } ?>
-				<?php if ((int)($tcImapStatus['ignored_cap_count'] ?? 0) > 0) { ?>
-					<dt><?php p($l->t('inbound_status_ignored')); ?></dt>
-					<dd id="tc-imap-ignored"><?php p((string)(int)$tcImapStatus['ignored_cap_count']); ?></dd>
-				<?php } ?>
-			</dl>
-			<?php if ((string)($tcImapStatus['last_error'] ?? '') !== '') { ?>
-				<div class="helpdesk-alert helpdesk-alert--error" role="alert">
-					<p class="helpdesk-alert__text"><?php p($l->t('inbound_status_last_error')); ?></p>
+					<dd id="tc-imap-last-sync"><?php p($tcImapLastCheck !== '' ? $tcImapLastCheck : '—'); ?></dd>
 				</div>
-			<?php } ?>
+				<div id="tc-imap-backlog-row">
+					<dt><?php p($l->t('inbound_status_backlog')); ?></dt>
+					<dd id="tc-imap-backlog"><?php p((string)$tcImapBacklog); ?></dd>
+				</div>
+				<div id="tc-imap-ignored-row">
+					<dt id="tc-imap-ignored-label"><?php p($l->t('inbound_status_ignored')); ?></dt>
+					<dd id="tc-imap-ignored-cell">
+						<span id="tc-imap-ignored-count"><?php p((string)$tcImapIgnoredCount); ?></span>
+						<a id="tc-imap-review-link" class="tc-imap-review-link" href="<?php p($tcImapReviewUrl); ?>"<?php echo $tcImapIgnoredCount > 0 ? '' : ' hidden'; ?>>
+							<?php p($l->t('inbound_status_review_link')); ?>
+						</a>
+						<span id="tc-imap-review-empty"<?php echo $tcImapIgnoredCount > 0 ? ' hidden' : ''; ?>>
+							<?php p($l->t('inbound_status_review_none')); ?>
+						</span>
+						<p id="tc-imap-review-help" class="helpdesk-text-muted tc-imap-review-help">
+							<?php p($l->t('inbound_status_ignored_help')); ?>
+						</p>
+						<p id="tc-imap-review-dismissed" class="helpdesk-text-muted tc-imap-review-help" aria-live="polite"<?php echo $tcImapIgnoredDismissedAt !== '' ? '' : ' hidden'; ?>>
+							<?php p($l->t('inbound_ignored_dismissed')); ?>
+						</p>
+					</dd>
+				</div>
+			</dl>
+			<div id="tc-imap-dismiss-row" class="tc-imap-review-actions"<?php echo $tcImapIgnoredCount > 0 ? '' : ' hidden'; ?>>
+				<button type="button" id="tc-imap-ignored-dismiss" class="helpdesk-btn helpdesk-btn--secondary">
+					<?php p($l->t('inbound_ignored_dismiss')); ?>
+				</button>
+			</div>
+			<div id="tc-imap-last-error-alert" class="helpdesk-alert helpdesk-alert--error" role="alert"<?php echo $tcImapLastError === '' ? ' hidden' : ''; ?>>
+				<p class="helpdesk-alert__text"><?php p($l->t('inbound_status_last_error')); ?></p>
+			</div>
 			<?php if (!empty($tcImapStatus['needs_reauth'])) { ?>
 				<div class="helpdesk-alert helpdesk-alert--error" role="alert">
 					<p class="helpdesk-alert__text"><?php p($l->t('inbound_status_needs_reauth')); ?></p>

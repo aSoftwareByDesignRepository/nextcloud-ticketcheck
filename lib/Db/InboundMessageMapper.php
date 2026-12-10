@@ -226,4 +226,77 @@ class InboundMessageMapper extends QBMapper
 		$result->closeCursor();
 		return $count;
 	}
+
+	/**
+	 * @param list<string> $actions
+	 * @return list<InboundMessage>
+	 */
+	public function findReviewItems(string $mailboxId, array $actions, int $limit, int $offset, ?\DateTime $since = null): array
+	{
+		$limit = max(1, min(100, $limit));
+		$offset = max(0, $offset);
+		$actions = $this->sanitizeReviewActions($actions);
+		if ($actions === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('mailbox_id', $qb->createNamedParameter($mailboxId)))
+			->andWhere($qb->expr()->in('action', $qb->createNamedParameter($actions, IQueryBuilder::PARAM_STR_ARRAY)));
+		if ($since !== null) {
+			$qb->andWhere($qb->expr()->gt('received_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_DATE)));
+		}
+		$qb->orderBy('received_at', 'DESC')
+			->addOrderBy('id', 'DESC')
+			->setMaxResults($limit)
+			->setFirstResult($offset);
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * @param list<string> $actions
+	 */
+	public function countReviewItems(string $mailboxId, array $actions, ?\DateTime $since = null): int
+	{
+		$actions = $this->sanitizeReviewActions($actions);
+		if ($actions === []) {
+			return 0;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->createFunction('COUNT(*)'))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('mailbox_id', $qb->createNamedParameter($mailboxId)))
+			->andWhere($qb->expr()->in('action', $qb->createNamedParameter($actions, IQueryBuilder::PARAM_STR_ARRAY)));
+		if ($since !== null) {
+			$qb->andWhere($qb->expr()->gt('received_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_DATE)));
+		}
+		$result = $qb->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $count;
+	}
+
+	/**
+	 * @param list<string> $actions
+	 * @return list<string>
+	 */
+	private function sanitizeReviewActions(array $actions): array
+	{
+		$allowed = [
+			InboundMessage::ACTION_IGNORED_CAP,
+			InboundMessage::ACTION_IGNORED_UNAUTHORIZED,
+			InboundMessage::ACTION_IGNORED_NO_TICKET,
+			InboundMessage::ACTION_IGNORED_BAD_TOKEN,
+			InboundMessage::ACTION_IGNORED_POLICY,
+			InboundMessage::ACTION_IGNORED_EMPTY,
+		];
+		$out = [];
+		foreach ($actions as $action) {
+			if (is_string($action) && in_array($action, $allowed, true) && !in_array($action, $out, true)) {
+				$out[] = $action;
+			}
+		}
+		return $out;
+	}
 }

@@ -142,6 +142,10 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 		'SettingsController::inboundImapTest',
 		'SettingsController::inboundImapEnable',
 		'SettingsController::inboundImapOauthBegin',
+		// Review page needs InboundMessage rows from the real mapper; happy path
+		// (params/render), authz and error state live in
+		// SettingsControllerInboundMailReviewTest.
+		'SettingsController::inboundMailReview',
 		// Needs a JSON `payload` body beyond dummy args; the happy path is
 		// exercised by TicketCategoryServiceTest-driven endpoint coverage.
 		'SettingsController::importTicketCategories',

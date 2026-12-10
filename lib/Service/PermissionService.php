@@ -13,6 +13,8 @@ namespace OCA\Ticketcheck\Service;
 
 use OCA\Ticketcheck\Db\DbQueryGuard;
 use OCA\Ticketcheck\Db\GuestProjectAccessMapper;
+use OCA\Ticketcheck\Db\HelpdeskProjectMapper;
+use OCA\Ticketcheck\Db\ProjectRequesterGroupMapper;
 use OCP\IUserSession;
 use OCP\IGroupManager;
 use OCP\IConfig;
@@ -64,6 +66,8 @@ class PermissionService
     private ?\OCP\IUserManager $userManager;
     private ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null;
     private ?EffectiveProjectRoleResolver $roleResolver = null;
+    private ?ProjectRequesterGroupMapper $requesterGroupMapper = null;
+    private ?HelpdeskProjectMapper $projectMapper = null;
 
     /** @var array<string, bool> Per-request group-membership cache (key: "userId:groupId") */
     private array $groupCache = [];
@@ -71,6 +75,14 @@ class PermissionService
     private array $adminCache = [];
     /** @var array<string, bool> Per-request project-membership cache (key: userId) */
     private array $projectMemberCache = [];
+    /** @var array<int, string|null> Per-request intake-mode cache (key: projectId) */
+    private array $intakeModeCache = [];
+    /** @var array<string, list<int>> Per-request submittable-project cache (key: uid) */
+    private array $submittableProjectCache = [];
+
+    private const INTAKE_CLOSED = 'closed';
+    private const INTAKE_ALL = 'all';
+    private const INTAKE_GROUPS = 'groups';
 
     public function __construct(
         IUserSession $userSession,
@@ -82,11 +94,15 @@ class PermissionService
         ?\Psr\Log\LoggerInterface $logger = null,
         ?\OCP\IUserManager $userManager = null,
         ?\OCA\Ticketcheck\Agent\AgentContext $agentContext = null,
-        ?EffectiveProjectRoleResolver $roleResolver = null
+        ?EffectiveProjectRoleResolver $roleResolver = null,
+        ?ProjectRequesterGroupMapper $requesterGroupMapper = null,
+        ?HelpdeskProjectMapper $projectMapper = null,
     ) {
         $this->agentContext = $agentContext;
         $this->actorResolver = $actorResolver;
         $this->roleResolver = $roleResolver;
+        $this->requesterGroupMapper = $requesterGroupMapper;
+        $this->projectMapper = $projectMapper;
         $this->userManager = $userManager;
         $this->userSession = $userSession;
         $this->groupManager = $groupManager;
@@ -547,7 +563,12 @@ class PermissionService
         }
         $projectId = $ticket->getProjectId();
         if ($projectId !== null) {
-            return $this->canAccessProjectForUser((int) $projectId, $userId);
+            $projectId = (int) $projectId;
+            // Project leg: existing staff/guest leg OR requester intake.
+            // Intake is a submission predicate, never part of
+            // canAccessProjectForUser itself (NN-01).
+            return $this->canAccessProjectForUser($projectId, $userId)
+                || $this->requesterIntakeAccessForUid($userId, $projectId);
         }
         return true;
     }
@@ -651,6 +672,226 @@ class PermissionService
             return false;
         }
         return $this->isRequesterGroupMemberWithSettings($userId, $settings);
+    }
+
+    /**
+     * Submission access for a single project (spec FM-03): requester-scope
+     * uid + project intake mode. This is deliberately NOT a project-access
+     * grant — it never feeds canAccessProject/canAccessProjectForUser
+     * (NN-01), only portal create acceptance and requester ticket scope.
+     *
+     * Fail-closed throughout (D-R18): unknown uid kinds, missing/closed
+     * projects, unknown enum values, and group-backend exceptions all
+     * return false.
+     */
+    public function requesterIntakeAccessForUid(string $uid, int $projectId): bool
+    {
+        if ($uid === '' || $projectId <= 0 || PortalActorResolver::isIdentityActor($uid)) {
+            return false;
+        }
+        try {
+            $settings = $this->getAppAccessSettings();
+            if (!$this->isRequesterGroupMemberWithSettings($uid, $settings)) {
+                return false;
+            }
+            $mode = $this->intakeModeForProject($projectId);
+            if ($mode === self::INTAKE_ALL) {
+                return true;
+            }
+            if ($mode !== self::INTAKE_GROUPS) {
+                return false;
+            }
+            foreach ($this->intakeLinksForProjects([$projectId]) as $link) {
+                if ($this->isInGroupFailClosed($uid, $link['group_id'])) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (\Throwable $e) {
+            $this->logWarn('requester intake evaluation failed (fail-closed)', $e);
+            return false;
+        }
+    }
+
+    /**
+     * Projects the uid may submit a ticket into as a requester (spec FM-03):
+     * active intake-enabled projects (all/groups) ∪ NH-05 guest_access
+     * grants. Batched: one intake-map query, one link query, one grants
+     * query — never a per-project getProject() loop.
+     *
+     * @return list<int>
+     */
+    public function getRequesterSubmittableProjectIds(string $uid): array
+    {
+        if ($uid === '' || PortalActorResolver::isIdentityActor($uid)) {
+            return [];
+        }
+        if (array_key_exists($uid, $this->submittableProjectCache)) {
+            return $this->submittableProjectCache[$uid];
+        }
+        try {
+            $settings = $this->getAppAccessSettings();
+            if (!$this->isRequesterGroupMemberWithSettings($uid, $settings)) {
+                return $this->submittableProjectCache[$uid] = [];
+            }
+
+            $granted = [];
+            $groupModeIds = [];
+            foreach ($this->intakeEnabledProjects() as $projectId => $mode) {
+                if ($mode === self::INTAKE_ALL) {
+                    $granted[(int)$projectId] = true;
+                } elseif ($mode === self::INTAKE_GROUPS) {
+                    $groupModeIds[] = (int)$projectId;
+                }
+            }
+            if ($groupModeIds !== []) {
+                $groupModeSet = array_fill_keys($groupModeIds, true);
+                foreach ($this->intakeLinksForProjects($groupModeIds) as $link) {
+                    $projectId = $link['project_id'];
+                    if (!isset($groupModeSet[$projectId])) {
+                        continue;
+                    }
+                    if ($this->isInGroupFailClosed($uid, $link['group_id'])) {
+                        $granted[$projectId] = true;
+                    }
+                }
+            }
+
+            if ($this->requesterProjectAccessEnabled($settings)) {
+                foreach ($this->guestProjectAccessMapper->getProjectsForUser($uid) as $projectId) {
+                    $normalized = (int)$projectId;
+                    if ($normalized > 0) {
+                        $granted[$normalized] = true;
+                    }
+                }
+            }
+
+            $ids = array_map('intval', array_keys($granted));
+            sort($ids, SORT_NUMERIC);
+            return $this->submittableProjectCache[$uid] = $ids;
+        } catch (\Throwable $e) {
+            $this->logWarn('requester submittable-project evaluation failed (fail-closed)', $e);
+            return $this->submittableProjectCache[$uid] = [];
+        }
+    }
+
+    /**
+     * One indexed lookup of the project's intake mode. Cached per request.
+     * Missing project / unknown value → null (caller treats as closed).
+     */
+    private function intakeModeForProject(int $projectId): ?string
+    {
+        if (array_key_exists($projectId, $this->intakeModeCache)) {
+            return $this->intakeModeCache[$projectId];
+        }
+        if ($this->projectMapper !== null) {
+            try {
+                $project = $this->projectMapper->find($projectId);
+                $value = $project->getRequesterIntake();
+            } catch (\Throwable $e) {
+                // Missing project row (or lookup error) → closed, fail-closed.
+                return $this->intakeModeCache[$projectId] = null;
+            }
+            $mode = strtolower(trim((string)$value));
+            return $this->intakeModeCache[$projectId] = $mode !== '' ? $mode : null;
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('requester_intake')
+                ->from('helpdesk_projects')
+                ->where($qb->expr()->eq('id', $qb->createNamedParameter($projectId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+            $result = $qb->executeQuery();
+            $value = $result->fetchOne();
+            $result->closeCursor();
+        } catch (\Throwable $e) {
+            $this->logWarn('intake-mode lookup failed (fail-closed)', $e);
+            return $this->intakeModeCache[$projectId] = null;
+        }
+        if ($value === false || $value === null) {
+            return $this->intakeModeCache[$projectId] = null;
+        }
+        return $this->intakeModeCache[$projectId] = strtolower(trim((string)$value));
+    }
+
+    /**
+     * Active intake-enabled projects as id → mode. Uses the dedicated
+     * mapper query when wired; direct SQL fallback keeps the service usable
+     * in isolation (unit tests, early boot).
+     *
+     * @return array<int, string>
+     */
+    private function intakeEnabledProjects(): array
+    {
+        if ($this->projectMapper !== null) {
+            return $this->projectMapper->findIntakeEnabled();
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id', 'requester_intake')
+                ->from('helpdesk_projects')
+                ->where($qb->expr()->neq('requester_intake', $qb->createNamedParameter(self::INTAKE_CLOSED)))
+                ->andWhere($qb->expr()->eq('active', $qb->createNamedParameter(1, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+            $result = $qb->executeQuery();
+            $map = [];
+            while (($row = $result->fetch()) !== false) {
+                $id = (int)($row['id'] ?? 0);
+                if ($id > 0) {
+                    $map[$id] = strtolower(trim((string)($row['requester_intake'] ?? self::INTAKE_CLOSED)));
+                }
+            }
+            $result->closeCursor();
+            return $map;
+        } catch (\Throwable $e) {
+            $this->logWarn('intake-enabled project lookup failed (fail-closed)', $e);
+            return [];
+        }
+    }
+
+    /**
+     * Link rows for the given projects as plain arrays. Uses the mapper's
+     * batch load when wired; one direct query otherwise.
+     *
+     * @param list<int> $projectIds
+     * @return list<array{project_id:int, group_id:string}>
+     */
+    private function intakeLinksForProjects(array $projectIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $projectIds),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($ids === []) {
+            return [];
+        }
+        if ($this->requesterGroupMapper !== null) {
+            $out = [];
+            foreach ($this->requesterGroupMapper->findByProjectIds($ids) as $link) {
+                $out[] = [
+                    'project_id' => (int)$link->getProjectId(),
+                    'group_id' => (string)$link->getGroupId(),
+                ];
+            }
+            return $out;
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('project_id', 'group_id')
+                ->from('hd_proj_req_groups')
+                ->where($qb->expr()->in('project_id', $qb->createNamedParameter($ids, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            $out = [];
+            while (($row = $result->fetch()) !== false) {
+                $out[] = [
+                    'project_id' => (int)($row['project_id'] ?? 0),
+                    'group_id' => (string)($row['group_id'] ?? ''),
+                ];
+            }
+            $result->closeCursor();
+            return $out;
+        } catch (\Throwable $e) {
+            $this->logWarn('intake-link lookup failed (fail-closed)', $e);
+            return [];
+        }
     }
 
     /**
@@ -1282,11 +1523,12 @@ class PermissionService
             return null; // null means "all projects"
         }
 
-        // Requester-scope users only see projects they were explicitly
-        // granted into via helpdesk_guest_access (NH-05, opt-in toggle).
+        // Requester-scope users see projects they may submit into: intake
+        // projects (FM-03) ∪ explicit helpdesk_guest_access grants (NH-05).
+        // Staff and guest branches above are untouched.
         $userId = $this->getCurrentUserId();
-        if ($userId !== null && $userId !== '' && $this->requesterProjectAccessForUid($userId)) {
-            return $this->guestProjectAccessMapper->getProjectsForUser($userId);
+        if ($userId !== null && $userId !== '' && $this->isRequesterGroupMember($userId)) {
+            return $this->getRequesterSubmittableProjectIds($userId);
         }
 
         // Default: no projects accessible

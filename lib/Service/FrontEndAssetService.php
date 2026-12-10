@@ -223,6 +223,10 @@ class FrontEndAssetService
 			// Linked-groups card, link dialog, provenance pills (additive
 			// to project-detail.js member flows).
 			Util::addScript(Application::APP_ID, 'project-groups');
+			// Requester-intake card: mode radios + intake group links
+			// (spec requester-intake-2026-12-09 FM-04). Additive to the
+			// staff group plane above.
+			Util::addScript(Application::APP_ID, 'project-intake');
 		}
 
 		if ($pageScript === 'ticket-form') {

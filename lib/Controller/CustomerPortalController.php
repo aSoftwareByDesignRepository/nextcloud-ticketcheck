@@ -371,8 +371,16 @@ class CustomerPortalController extends Controller
     public function projectTickets(int $projectId): TemplateResponse
     {
         $l = $this->l10nFactory->get($this->appName);
-        // Verify user has access to this project
-        if (!$this->permissionService->canAccessProject($projectId)) {
+        $userId = (string)($this->permissionService->getCurrentUserId() ?? '');
+        // Verify user has access to this project. Guests keep the shipped
+        // canAccessProject rule; uid actors may also reach a project they
+        // can submit into (requester intake, FM-06) — the list below stays
+        // self-scoped either way.
+        $hasProjectAccess = $this->permissionService->isGuest()
+            ? $this->permissionService->canAccessProject($projectId)
+            : ($this->permissionService->canAccessProject($projectId)
+                || $this->permissionService->requesterIntakeAccessForUid($userId, $projectId));
+        if (!$hasProjectAccess) {
             return $this->renderPortalPage(
                 'portal/error',
                 'error',
@@ -398,6 +406,22 @@ class CustomerPortalController extends Controller
                     return (int)$ticket->getProjectId() === $projectId;
                 }
             ));
+        } elseif ($userId !== '' && $this->permissionService->isRequesterGroupMember($userId)) {
+            // Dual-role staff on an intake project: only their own
+            // requester-scoped tickets — never the project queue (FM-06 AC-2).
+            $userEmail = (string)($this->permissionService->getCurrentUserEmail() ?? '');
+            $candidates = $this->ticketMapper->findByCreatorOrEmail(
+                $userId,
+                $userEmail,
+                self::PORTAL_TICKET_LIST_LIMIT * 2
+            );
+            $tickets = array_values(array_filter($candidates, function ($ticket) use ($projectId, $userId): bool {
+                return (int)$ticket->getProjectId() === $projectId
+                    && $this->permissionService->isRequesterScopedTicket($ticket, $userId);
+            }));
+            if (count($tickets) > self::PORTAL_TICKET_LIST_LIMIT) {
+                $tickets = array_slice($tickets, 0, self::PORTAL_TICKET_LIST_LIMIT);
+            }
         } else {
             $userEmail = (string)($this->permissionService->getCurrentUserEmail() ?? '');
             $allUserTickets = $this->ticketMapper->findByCustomerEmail($userEmail, self::PORTAL_TICKET_LIST_LIMIT);
@@ -463,20 +487,33 @@ class CustomerPortalController extends Controller
         $accessibleProjectIds = $this->permissionService->getAccessibleProjectIds();
         $hasAccessibleProjects = $accessibleProjectIds !== null && $accessibleProjectIds !== [];
 
+        $isGuestActor = $this->permissionService->isGuest();
         try {
-            $projects = $this->navigationContext->getActiveAccessibleProjectsForGuest();
+            if ($isGuestActor) {
+                $projects = $this->navigationContext->getActiveAccessibleProjectsForGuest();
+            } else {
+                // Internal requesters (and dual-role staff, D-R22): projects
+                // they may submit into — intake-enabled ∪ NH-05 grants.
+                $projects = [];
+                foreach ($this->permissionService->getRequesterSubmittableProjectIds($userId) as $submittableId) {
+                    $submittableProject = $this->projectService->getProject((int)$submittableId);
+                    if ($submittableProject !== null
+                        && (!isset($submittableProject['active']) || (int)$submittableProject['active'] === 1)) {
+                        $projects[] = $submittableProject;
+                    }
+                }
+            }
         } catch (\Throwable $e) {
-            $this->logger->warning('Failed to load accessible projects for guest portal create-ticket', [
+            $this->logger->warning('Failed to load accessible projects for portal create-ticket', [
                 'exception' => $e,
             ]);
             $projects = [];
         }
 
         $hasActiveProjects = $projects !== [];
-        // Requester-scope creates never pick a project (D-R09): their gate
-        // is portal membership itself, not an active-project list that is
-        // empty for them by construction. The project gate is guest-only.
-        $canCreateTicket = $this->permissionService->isGuest()
+        // Requester-scope creates never require a project (D-R09/D-03): the
+        // general-request option stays legal. The project gate is guest-only.
+        $canCreateTicket = $isGuestActor
             ? ($this->navigationContext->canGuestCreateTicket() && $hasActiveProjects)
             : true;
         $l = $this->l10nFactory->get($this->appName);
@@ -497,6 +534,7 @@ class CustomerPortalController extends Controller
                 ...$this->categoryTemplateParams(),
                 'projects' => $projects,
                 'defaultProjectId' => $defaultProjectId,
+                'isGuestActor' => $isGuestActor,
                 'hasAccessibleProjects' => $hasAccessibleProjects,
                 'hasActiveProjects' => $hasActiveProjects,
                 'canCreateTicket' => $canCreateTicket,
@@ -620,11 +658,23 @@ class CustomerPortalController extends Controller
                 }
             }
 
-            // Validate project access if project is specified (non-guest or guest with no forced list)
-            if ($projectId !== null && !$this->permissionService->canAccessProject($projectId)) {
-                return new JSONResponse([
-                    'error' => $l->t('no_project_access')
-                ], 403);
+            // Validate project access if project is specified. Actor-split
+            // (requester-intake FM-05): guests keep canAccessProject; uid
+            // actors must match the active intake/grant submittable set.
+            // Evaluated before the inactive-project 409 so closed, inactive
+            // and nonexistent projects collapse to the same 403 (no oracle).
+            if ($projectId !== null) {
+                if ($this->permissionService->isGuest()) {
+                    if (!$this->permissionService->canAccessProject($projectId)) {
+                        return new JSONResponse([
+                            'error' => $l->t('no_project_access')
+                        ], 403);
+                    }
+                } elseif (!in_array($projectId, $this->permissionService->getRequesterSubmittableProjectIds($userId), true)) {
+                    return new JSONResponse([
+                        'error' => $l->t('no_project_access')
+                    ], 403);
+                }
             }
 
             // Block creation for inactive projects
@@ -641,12 +691,19 @@ class CustomerPortalController extends Controller
                 }
             }
 
-            // Requester-scope creates never carry a project (spec D-R09/E-21):
-            // every non-guest portal poster is a requester-group member
-            // (canUsePortalCreate gate above) — including dual-role staff,
-            // whose self-requests go to triage unassigned like any other.
+            // Requester-scope creates may carry a project only when it is in
+            // the submittable set (requester-intake FM-05). No project stays
+            // the general request (unchanged D-R09). Guests unchanged.
             if (!$this->permissionService->isGuest()) {
-                $projectId = null;
+                if ($projectId !== null && $projectId > 0) {
+                    if (!in_array($projectId, $this->permissionService->getRequesterSubmittableProjectIds($userId), true)) {
+                        return new JSONResponse([
+                            'error' => $l->t('no_project_access')
+                        ], 403);
+                    }
+                } else {
+                    $projectId = null;
+                }
             }
 
             // Create ticket
@@ -733,7 +790,16 @@ class CustomerPortalController extends Controller
                                 }
                             }
                         }
-                        if (!$this->permissionService->canAccessProject($gateProjectId)) {
+                        if ($this->permissionService->isGuest()) {
+                            if (!$this->permissionService->canAccessProject($gateProjectId)) {
+                                $projectDenied = true;
+                                return null;
+                            }
+                        } elseif (!in_array($gateProjectId, $this->permissionService->getRequesterSubmittableProjectIds($userId), true)) {
+                            // Authoritative uid re-check under the lock: the
+                            // submittable set is active-only, so a mode flip
+                            // to closed or a deactivation between GET/POST
+                            // denies here (FM-05 point 3).
                             $projectDenied = true;
                             return null;
                         }

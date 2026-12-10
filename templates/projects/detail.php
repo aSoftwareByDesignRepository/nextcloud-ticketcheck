@@ -18,6 +18,20 @@ $members = $_['members'];
 $groupLinks = is_array($_['groupLinks'] ?? null) ? $_['groupLinks'] : [];
 $groupOnlyMembers = is_array($_['groupOnlyMembers'] ?? null) ? $_['groupOnlyMembers'] : [];
 $memberGroupVia = is_array($_['memberGroupVia'] ?? null) ? $_['memberGroupVia'] : [];
+$requesterIntakeMode = (string)($_['requesterIntakeMode'] ?? 'closed');
+if (!in_array($requesterIntakeMode, ['closed', 'all', 'groups'], true)) {
+    $requesterIntakeMode = 'closed';
+}
+$requesterIntakeLinks = is_array($_['requesterIntakeLinks'] ?? null) ? $_['requesterIntakeLinks'] : [];
+$requesterAccessGloballyEnabled = !empty($_['requesterAccessGloballyEnabled']);
+$requesterIntakeEmpty = $requesterIntakeLinks === [];
+$requesterIntakeAllMissing = !$requesterIntakeEmpty;
+foreach ($requesterIntakeLinks as $intakeLink) {
+    if (empty($intakeLink['missing'])) {
+        $requesterIntakeAllMissing = false;
+        break;
+    }
+}
 $availableUsers = $_['availableUsers'];
 $analytics = $_['projectAnalytics'] ?? null;
 $recentTickets = is_array($_['recentTickets'] ?? null) ? $_['recentTickets'] : [];
@@ -460,6 +474,127 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                         </div>
                     </div>
 
+                    <div class="helpdesk-card tc-project-detail-team__intake" aria-labelledby="project-intake-title" id="project-intake-card" data-project-id="<?php p($pid); ?>" data-intake-mode="<?php p($requesterIntakeMode); ?>" data-can-manage="<?php p(!empty($_['canManage']) ? '1' : '0'); ?>">
+                        <div class="helpdesk-card__header tc-project-groups__header">
+                            <h3 id="project-intake-title" class="helpdesk-card__title helpdesk-project-detail-card-title"><?php p($l->t('requester_intake_title')); ?></h3>
+                            <?php if (!empty($_['canManage'])): ?>
+                                <button type="button" id="intake-link-group-btn" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm" data-intake-link-btn>
+                                    <?php p($l->t('intake_link_group')); ?>
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                        <div class="helpdesk-card__body">
+                            <p class="helpdesk-text-muted tc-project-groups__lead"><?php p($l->t('requester_intake_lead')); ?></p>
+
+                            <?php if (!$requesterAccessGloballyEnabled): ?>
+                                <div class="helpdesk-alert helpdesk-alert--info" role="status">
+                                    <div class="helpdesk-alert__content">
+                                        <p class="helpdesk-alert__text"><?php p($l->t('requester_intake_global_disabled_hint')); ?></p>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <div class="helpdesk-alert helpdesk-alert--warning" role="alert" data-intake-warning<?php if ($requesterIntakeMode !== 'groups' || (!$requesterIntakeEmpty && !$requesterIntakeAllMissing)): ?> hidden<?php endif; ?>>
+                                <div class="helpdesk-alert__content">
+                                    <p class="helpdesk-alert__text"><?php p($l->t('requester_intake_no_groups_warning')); ?></p>
+                                </div>
+                            </div>
+
+                            <fieldset class="helpdesk-form-group tc-field">
+                                <legend class="helpdesk-form-label"><?php p($l->t('requester_intake_mode_label')); ?></legend>
+                                <div class="helpdesk-form-group tc-field">
+                                    <label class="helpdesk-form-radio" for="requester-intake-closed">
+                                        <input type="radio" id="requester-intake-closed" name="requester_intake_mode" value="closed"
+                                            data-intake-mode-input
+                                            <?php if (!$requesterIntakeMode || $requesterIntakeMode === 'closed') {
+                                                print_unescaped(' checked');
+                                            } ?>
+                                            <?php if (empty($_['canManage'])) {
+                                                print_unescaped(' disabled');
+                                            } ?>>
+                                        <span><?php p($l->t('requester_intake_mode_closed')); ?></span>
+                                    </label>
+                                    <p class="helpdesk-form-help"><?php p($l->t('requester_intake_mode_closed_help')); ?></p>
+                                </div>
+                                <div class="helpdesk-form-group tc-field">
+                                    <label class="helpdesk-form-radio" for="requester-intake-all">
+                                        <input type="radio" id="requester-intake-all" name="requester_intake_mode" value="all"
+                                            data-intake-mode-input
+                                            <?php if ($requesterIntakeMode === 'all') {
+                                                print_unescaped(' checked');
+                                            } ?>
+                                            <?php if (empty($_['canManage'])) {
+                                                print_unescaped(' disabled');
+                                            } ?>>
+                                        <span><?php p($l->t('requester_intake_mode_all')); ?></span>
+                                    </label>
+                                    <p class="helpdesk-form-help"><?php p($l->t('requester_intake_mode_all_help')); ?></p>
+                                </div>
+                                <div class="helpdesk-form-group tc-field">
+                                    <label class="helpdesk-form-radio" for="requester-intake-groups">
+                                        <input type="radio" id="requester-intake-groups" name="requester_intake_mode" value="groups"
+                                            data-intake-mode-input
+                                            <?php if ($requesterIntakeMode === 'groups') {
+                                                print_unescaped(' checked');
+                                            } ?>
+                                            <?php if (empty($_['canManage'])) {
+                                                print_unescaped(' disabled');
+                                            } ?>>
+                                        <span><?php p($l->t('requester_intake_mode_groups')); ?></span>
+                                    </label>
+                                    <p class="helpdesk-form-help"><?php p($l->t('requester_intake_mode_groups_help')); ?></p>
+                                </div>
+                            </fieldset>
+
+                            <h4 class="helpdesk-form-label"><?php p($l->t('requester_intake_linked_groups')); ?></h4>
+                            <div class="helpdesk-empty" data-intake-links-empty<?php if (!$requesterIntakeEmpty): ?> hidden<?php endif; ?>>
+                                <div class="helpdesk-empty__icon" aria-hidden="true">
+                                    <?php print_unescaped(IconCatalog::render('users')); ?>
+                                </div>
+                                <h3 class="helpdesk-empty__title"><?php p($l->t('requester_intake_no_groups_yet')); ?></h3>
+                                <p class="helpdesk-empty__text"><?php p($l->t('requester_intake_no_groups_empty_hint')); ?></p>
+                            </div>
+                            <ul class="tc-project-groups-list" data-intake-links-list<?php if ($requesterIntakeEmpty): ?> hidden<?php endif; ?>>
+                                <?php foreach ($requesterIntakeLinks as $intakeLink): ?>
+                                    <?php
+                                    $intakeGid = (string)($intakeLink['group_id'] ?? '');
+                                    $intakeMissing = !empty($intakeLink['missing']);
+                                    $intakeCount = isset($intakeLink['member_count']) && $intakeLink['member_count'] !== null ? (int)$intakeLink['member_count'] : null;
+                                    ?>
+                                    <li class="helpdesk-member-card helpdesk-project-detail-member-card tc-project-intake-row" data-group-id="<?php p($intakeGid); ?>" data-member-count="<?php p($intakeCount === null ? '' : (string)$intakeCount); ?>" data-display-name="<?php p((string)($intakeLink['display_name'] ?? $intakeGid)); ?>" data-missing="<?php p($intakeMissing ? '1' : '0'); ?>">
+                                        <div class="helpdesk-member-card__info">
+                                            <div class="helpdesk-member-avatar" aria-hidden="true"><?php p(strtoupper(substr((string)($intakeLink['display_name'] ?? $intakeGid), 0, 1))); ?></div>
+                                            <div class="helpdesk-member-text">
+                                                <div class="helpdesk-member-topline">
+                                                    <span class="helpdesk-member-name"><?php p((string)($intakeLink['display_name'] ?? $intakeGid)); ?></span>
+                                                    <?php if ($intakeMissing): ?>
+                                                        <span class="tc-badge tc-badge--warning tc-group-stale-badge"><?php p($l->t('group_not_found')); ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="helpdesk-member-email">
+                                                    <?php if ($intakeCount !== null): ?>
+                                                        <?php p(strtr($l->t('group_member_count'), ['{count}' => (string)$intakeCount])); ?>
+                                                    <?php else: ?>
+                                                        <?php p($intakeGid); ?>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <?php if (!empty($_['canManage'])): ?>
+                                            <div class="helpdesk-member-actions">
+                                                <button type="button" class="helpdesk-btn helpdesk-btn--sm helpdesk-btn--danger helpdesk-btn--icon"
+                                                    data-intake-unlink data-group-id="<?php p($intakeGid); ?>"
+                                                    aria-label="<?php p($l->t('requester_intake_unlink_group')); ?>">
+                                                    <?php print_unescaped(IconCatalog::render('x')); ?>
+                                                </button>
+                                            </div>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    </div>
+
                     <?php if (!empty($_['canManage']) && !empty($availableUsers)): ?>
                         <div class="helpdesk-card tc-project-detail-team__add" aria-labelledby="add-member-title">
                             <div class="helpdesk-card__header">
@@ -561,6 +696,32 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                         <div class="helpdesk-form-actions ticket-detail-dialog-actions">
                             <button type="button" class="helpdesk-btn helpdesk-btn--ghost" id="link-group-cancel"><?php p($l->t('cancel_button')); ?></button>
                             <button type="submit" class="helpdesk-btn helpdesk-btn--primary" id="link-group-submit" disabled><?php p($l->t('link_group')); ?></button>
+                        </div>
+                    </form>
+                </dialog>
+                <?php endif; ?>
+
+                <?php if (!empty($_['canManage'])): ?>
+                <dialog id="intake-group-dialog" class="helpdesk-dialog ticket-detail-dialog" aria-labelledby="intake-group-dialog-title" aria-describedby="intake-group-dialog-desc">
+                    <h2 id="intake-group-dialog-title" class="helpdesk-dialog__title"><?php p($l->t('intake_link_group')); ?></h2>
+                    <p id="intake-group-dialog-desc" class="helpdesk-text-muted ticket-detail-dialog-desc"><?php p($l->t('intake_link_group_dialog_description')); ?></p>
+                    <form id="intake-group-form" class="tc-form" method="dialog" novalidate>
+                        <div class="helpdesk-form-group">
+                            <label for="intake-group-search" class="helpdesk-form-label"><?php p($l->t('group_label')); ?></label>
+                            <div class="tc-select-combobox" id="intake-group-combobox">
+                                <input type="text" id="intake-group-search" class="helpdesk-form-control" role="combobox"
+                                    aria-expanded="false" aria-autocomplete="list" aria-controls="intake-group-search-results"
+                                    autocomplete="off" spellcheck="false" required />
+                                <input type="hidden" id="intake-group-id" name="group_id" />
+                                <div id="intake-group-search-results" class="tc-select-combobox__results" role="listbox" hidden></div>
+                                <div id="intake-group-search-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                            </div>
+                            <div class="tc-field-error" data-intake-field-error="group_id" hidden></div>
+                        </div>
+                        <div id="intake-group-form-status" class="helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                        <div class="helpdesk-form-actions ticket-detail-dialog-actions">
+                            <button type="button" class="helpdesk-btn helpdesk-btn--ghost" id="intake-group-cancel"><?php p($l->t('cancel_button')); ?></button>
+                            <button type="submit" class="helpdesk-btn helpdesk-btn--primary" id="intake-group-submit" disabled><?php p($l->t('intake_link_group')); ?></button>
                         </div>
                     </form>
                 </dialog>

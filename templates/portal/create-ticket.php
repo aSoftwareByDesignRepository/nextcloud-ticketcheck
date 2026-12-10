@@ -39,14 +39,31 @@ $activeProjects = array_values(array_filter($projects, static function (array $p
     return !isset($project['active']) || (int)$project['active'] !== 0;
 }));
 $activeProjectCount = count($activeProjects);
+$isGuestActor = !empty($_['isGuestActor']);
 $portalProjectPickerMode = 'none';
-if ($activeProjectCount === 1) {
-    $portalProjectPickerMode = 'single';
-    $defaultProjectId = (int)$activeProjects[0]['id'];
-} elseif ($activeProjectCount >= 2 && $activeProjectCount <= 8) {
-    $portalProjectPickerMode = 'radio';
-} elseif ($activeProjectCount > 8) {
-    $portalProjectPickerMode = 'select';
+if ($isGuestActor) {
+    // Guests keep all four shipped modes verbatim (regression anchor).
+    if ($activeProjectCount === 1) {
+        $portalProjectPickerMode = 'single';
+        $defaultProjectId = (int)$activeProjects[0]['id'];
+    } elseif ($activeProjectCount >= 2 && $activeProjectCount <= 8) {
+        $portalProjectPickerMode = 'radio';
+    } elseif ($activeProjectCount > 8) {
+        $portalProjectPickerMode = 'select';
+    }
+} else {
+    // Internal requesters / dual-role staff (spec D-04): never `single`
+    // — the general-request choice must always remain selectable. Radio
+    // for ≤3 projects, select above that.
+    if ($activeProjectCount >= 1 && $activeProjectCount <= 3) {
+        $portalProjectPickerMode = 'radio';
+        if ($activeProjectCount !== 1) {
+            $defaultProjectId = 0; // >1 → General request preselected
+        }
+    } elseif ($activeProjectCount > 3) {
+        $portalProjectPickerMode = 'select';
+        $defaultProjectId = $activeProjectCount === 1 ? (int)$activeProjects[0]['id'] : 0;
+    }
 }
 ?>
 
@@ -83,6 +100,7 @@ if ($activeProjectCount === 1) {
                     <form id="create-ticket-form"
                         class="portal-create__form"
                         data-guest-portal-form="true"
+                        data-actor-is-guest="<?php p($isGuestActor ? '1' : '0'); ?>"
                         data-submit-url="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.customerPortal.storeTicket')); ?>"
                         novalidate
                         enctype="multipart/form-data"
@@ -149,7 +167,7 @@ if ($activeProjectCount === 1) {
                                             </div>
                                         </div>
                                     <?php elseif ($portalProjectPickerMode === 'radio'): ?>
-                                        <?php if (count($customerFilterOptions) > 1): ?>
+                                        <?php if ($isGuestActor && count($customerFilterOptions) > 1): ?>
                                             <div class="helpdesk-form-group tc-field">
                                                 <label for="customer_filter" class="helpdesk-form-label"><?php p($l->t('filter_by_customer')); ?></label>
                                                 <select id="customer_filter" class="helpdesk-form-control" aria-describedby="customer-filter-help">
@@ -162,9 +180,28 @@ if ($activeProjectCount === 1) {
                                             </div>
                                         <?php endif; ?>
                                         <fieldset class="portal-project-picker helpdesk-form-group tc-field" aria-describedby="portal-project-picker-help" data-portal-project-fieldset="true">
-                                            <legend class="helpdesk-form-label helpdesk-form-label--required portal-project-picker__legend"><?php p($l->t('project')); ?></legend>
+                                            <legend class="helpdesk-form-label<?php if ($isGuestActor): ?> helpdesk-form-label--required<?php endif; ?> portal-project-picker__legend"><?php p($l->t('project')); ?></legend>
                                             <p id="portal-project-picker-help" class="helpdesk-form-help portal-project-picker__intro"><?php p($l->t('portal_project_picker_help')); ?></p>
                                             <div class="portal-project-picker__options" role="presentation">
+                                                <?php if (!$isGuestActor): ?>
+                                                    <?php $generalSelected = $defaultProjectId <= 0; ?>
+                                                    <div class="portal-project-picker__item" data-customer-id="">
+                                                        <label for="portal-project-general" class="portal-project-picker__option">
+                                                            <input type="radio"
+                                                                name="project_id"
+                                                                id="portal-project-general"
+                                                                class="portal-project-picker__input"
+                                                                value=""
+                                                                <?php if ($generalSelected) {
+                                                                    print_unescaped(' checked');
+                                                                } ?>>
+                                                            <span class="portal-project-picker__card">
+                                                                <span class="portal-project-picker__name"><?php p($l->t('general_request_no_project')); ?></span>
+                                                                <span class="portal-project-picker__meta helpdesk-text-muted"><?php p($l->t('general_request_help')); ?></span>
+                                                            </span>
+                                                        </label>
+                                                    </div>
+                                                <?php endif; ?>
                                                 <?php foreach ($activeProjects as $project): ?>
                                                     <?php
                                                     $projectId = (int)$project['id'];
@@ -179,14 +216,16 @@ if ($activeProjectCount === 1) {
                                                                 id="<?php p($inputId); ?>"
                                                                 class="portal-project-picker__input"
                                                                 value="<?php p($projectId); ?>"
-                                                                required
-                                                                aria-required="true"
+                                                                <?php if ($isGuestActor): ?>
+                                                                    required
+                                                                    aria-required="true"
+                                                                <?php endif; ?>
                                                                 <?php if ($isSelected) {
                                                                     print_unescaped(' checked');
                                                                 } ?>>
                                                             <span class="portal-project-picker__card">
                                                                 <span class="portal-project-picker__name"><?php p(trim((string)$project['name']) !== '' ? $project['name'] : '#' . (int)$project['id']); ?></span>
-                                                                <?php if (!empty($project['customer_name'])): ?>
+                                                                <?php if ($isGuestActor && !empty($project['customer_name'])): ?>
                                                                     <span class="portal-project-picker__meta helpdesk-text-muted"><?php p($project['customer_name']); ?></span>
                                                                 <?php endif; ?>
                                                             </span>
@@ -195,9 +234,9 @@ if ($activeProjectCount === 1) {
                                                 <?php endforeach; ?>
                                             </div>
                                         </fieldset>
-                                        <p class="helpdesk-form-help"><?php p($l->t('all_tickets_must_belong_project')); ?></p>
+                                        <p class="helpdesk-form-help"><?php p($isGuestActor ? $l->t('all_tickets_must_belong_project') : $l->t('portal_requester_project_help')); ?></p>
                                     <?php elseif ($portalProjectPickerMode === 'select'): ?>
-                                        <?php if (count($customerFilterOptions) > 1): ?>
+                                        <?php if ($isGuestActor && count($customerFilterOptions) > 1): ?>
                                             <div class="helpdesk-form-group tc-field">
                                                 <label for="customer_filter" class="helpdesk-form-label"><?php p($l->t('filter_by_customer')); ?></label>
                                                 <select id="customer_filter" class="helpdesk-form-control" aria-describedby="customer-filter-help">
@@ -210,15 +249,23 @@ if ($activeProjectCount === 1) {
                                             </div>
                                         <?php endif; ?>
                                         <div class="helpdesk-form-group tc-field">
-                                            <label for="project_id" class="helpdesk-form-label helpdesk-form-label--required"><?php p($l->t('project')); ?></label>
+                                            <label for="project_id" class="helpdesk-form-label<?php if ($isGuestActor): ?> helpdesk-form-label--required<?php endif; ?>"><?php p($l->t('project')); ?></label>
                                             <select id="project_id"
                                                 name="project_id"
                                                 class="helpdesk-form-control portal-project-select"
-                                                required
-                                                aria-required="true"
-                                                data-tc-required="1"
+                                                <?php if ($isGuestActor): ?>
+                                                    required
+                                                    aria-required="true"
+                                                    data-tc-required="1"
+                                                <?php endif; ?>
                                                 aria-describedby="portal-project-select-help">
-                                                <option value=""><?php p($l->t('select_a_project')); ?></option>
+                                                <?php if ($isGuestActor): ?>
+                                                    <option value=""><?php p($l->t('select_a_project')); ?></option>
+                                                <?php else: ?>
+                                                    <option value=""<?php if ($defaultProjectId <= 0) {
+                                                        print_unescaped(' selected');
+                                                    } ?>><?php p($l->t('general_request_no_project')); ?></option>
+                                                <?php endif; ?>
                                                 <?php foreach ($activeProjects as $project): ?>
                                                     <?php
                                                     $projectId = (int)$project['id'];
@@ -230,13 +277,13 @@ if ($activeProjectCount === 1) {
                                                             print_unescaped(' selected');
                                                         } ?>>
                                                         <?php p(trim((string)$project['name']) !== '' ? $project['name'] : '#' . (int)$project['id']); ?>
-                                                        <?php if (!empty($project['customer_name'])): ?>
+                                                        <?php if ($isGuestActor && !empty($project['customer_name'])): ?>
                                                             (<?php p($project['customer_name']); ?>)
                                                         <?php endif; ?>
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
-                                            <span id="portal-project-select-help" class="helpdesk-form-help"><?php p($l->t('all_tickets_must_belong_project')); ?></span>
+                                            <span id="portal-project-select-help" class="helpdesk-form-help"><?php p($isGuestActor ? $l->t('all_tickets_must_belong_project') : $l->t('portal_requester_project_help')); ?></span>
                                         </div>
                                     <?php endif; ?>
                                 </div>

@@ -74,6 +74,9 @@
         const previewList = document.getElementById('ticket-attachment-preview');
         const fileCountText = document.getElementById('file-count-text');
         const projectPickerMode = form.getAttribute('data-portal-project-mode') || 'none';
+        // Guests must pick a project; internal requesters may always choose
+        // the General-request option (spec requester-intake D-04/FM-05).
+        const actorIsGuest = form.getAttribute('data-actor-is-guest') !== '0';
         const projectSelect = document.getElementById('project_id');
         const customerFilter = document.getElementById('customer_filter');
         const projectRadioPicker = form.querySelector('.portal-project-picker');
@@ -464,7 +467,7 @@
                 fieldRequiredMessage: tSafe('field_required', 'This field is required.'),
             });
             let valid = result.valid;
-            if (projectPickerMode === 'radio' && getProjectIdValue() === '') {
+            if (actorIsGuest && projectPickerMode === 'radio' && getProjectIdValue() === '') {
                 valid = false;
                 markRadioProjectError();
                 const projectLabel = projectRadioPicker
