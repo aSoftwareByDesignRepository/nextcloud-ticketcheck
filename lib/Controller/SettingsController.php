@@ -2438,6 +2438,13 @@ class SettingsController extends Controller
     #[NoCSRFRequired]
     public function inboundMailReview(): Response
     {
+        // The review table is a tc-agent-table/tc-table--cards card-transform
+        // table (agent-access.css): without this sheet the ≤640px blanket
+        // .tc-table-wrap hide in app.css wins and the whole queue is
+        // display:none on phones (found by e2e seeded test at 320px,
+        // 2026-12-10 review fix). The agent-settings section already loads
+        // it the same way (agentSettingsExtras).
+        \OCP\Util::addStyle(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'agent-access');
         $l = $this->l10nFactory->get('ticketcheck');
         if (!$this->permissionService->canManageSettings()) {
             $response = $this->renderAppPage(

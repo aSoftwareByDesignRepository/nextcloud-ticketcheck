@@ -547,6 +547,7 @@ Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) TicketCheck'
 			<step>OCA\Ticketcheck\Repair\UninstallAgentTables</step>
 		</uninstall>
 		<pre-migration>
+			<step>OCA\Ticketcheck\Repair\VerifyDeployedTree</step>
 			<step>OCA\Ticketcheck\Repair\BackupBeforeUpdate</step>
 		</pre-migration>
 </repair-steps>

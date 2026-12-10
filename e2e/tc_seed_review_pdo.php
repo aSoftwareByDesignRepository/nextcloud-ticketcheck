@@ -1,0 +1,109 @@
+<?php
+/**
+ * Seed script for e2e/inbound-mail-review.spec.js seeded-rows test
+ * (MH-05/MH-06/NN-04, ticketcheck inbound-mail-review-queue spec).
+ *
+ * Recreates, durably in-repo, the one-off seed whose execution the
+ * 2026-12-10 matrix recorded but whose script never landed in the tree
+ * (independent review finding: the seeded test skipped everywhere
+ * because `tc_seed_review_pdo.php` did not exist).
+ *
+ * Usage (inside the dev container, where the app DB lives):
+ *   docker compose -f nextcloud/docker-compose.yml exec -T nextcloud \
+ *     php /var/www/html/custom_apps/ticketcheck/e2e/tc_seed_review_pdo.php
+ *   … tc_seed_review_pdo.php --cleanup   # delete the seed rows again
+ *
+ * Inserts two review-queue rows into the app inbound table (mailbox
+ * 'default' = InboundMailConfigService::MAILBOX_ID):
+ *   1. ignored_cap with a sender + an XSS payload subject (must render
+ *      as literal text, never as an element)
+ *   2. ignored_unauthorized with an empty sender (renders "Unknown sender")
+ * Idempotent: prior seed rows (by msg_hash) are deleted first.
+ * Credentials come from the instance config.php (dev container only) —
+ * no secrets are hardcoded or logged.
+ */
+declare(strict_types=1);
+
+$configPath = getenv('TC_NC_CONFIG') ?: '/var/www/html/config/config.php';
+if (!is_file($configPath)) {
+	fwrite(STDERR, "config.php not found at {$configPath} (set TC_NC_CONFIG) — run inside the dev container\n");
+	exit(2);
+}
+require $configPath; // defines $CONFIG
+/** @var array<string,string> $CONFIG */
+$prefix = $CONFIG['dbtableprefix'] ?? 'oc_';
+$pdo = new PDO(
+	'mysql:host=' . ($CONFIG['dbhost'] ?? 'mariadb') . ';dbname=' . ($CONFIG['db'] ?? $CONFIG['dbname'] ?? 'nextcloud'),
+	$CONFIG['dbuser'],
+	(string)$CONFIG['dbpassword'],
+	[PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+);
+$table = $prefix . 'helpdesk_inbound_msgs';
+$cleanup = in_array('--cleanup', $argv ?? [], true);
+
+$del = $pdo->prepare("DELETE FROM {$table} WHERE msg_hash LIKE 'e2e-review-seed%'");
+$del->execute();
+echo 'deleted ' . $del->rowCount() . " prior seed row(s)\n";
+if ($cleanup) {
+	exit(0);
+}
+
+$now = date('Y-m-d H:i:s');
+$ins = $pdo->prepare(
+	"INSERT INTO {$table}
+		(mailbox_id, uid, uidvalidity, msg_hash, message_id, from_addr, subject,
+		 channel, action, attempts, received_at, created_at, updated_at)
+	 VALUES
+		('default', 0, 0, :hash, :msgid, :from, :subject,
+		 'imap', :action, 0, :received, :created, :updated)"
+);
+$rows = [
+	[
+		'hash' => 'e2e-review-seed-cap',
+		'msgid' => 'e2e-seed-cap@example.invalid',
+		'from' => 'e2e-sender@example.com',
+		'subject' => '<img src=x onerror=alert(1)>E2E Review Seed One',
+		'action' => 'ignored_cap',
+	],
+	[
+		'hash' => 'e2e-review-seed-unauth',
+		'msgid' => 'e2e-seed-unauth@example.invalid',
+		'from' => '',
+		'subject' => 'E2E Review Seed Two',
+		'action' => 'ignored_unauthorized',
+	],
+];
+foreach ($rows as $r) {
+	$ins->execute([
+		':hash' => $r['hash'],
+		':msgid' => $r['msgid'],
+		':from' => $r['from'],
+		':subject' => $r['subject'],
+		':action' => $r['action'],
+		':received' => $now,
+		':created' => $now,
+		':updated' => $now,
+	]);
+	echo 'inserted ' . $pdo->lastInsertId() . ' (' . $r['hash'] . ", {$r['action']})\n";
+}
+
+// --seed-many: 51 extra ignored_cap rows (subjects "E2E Pagination Row NN")
+// so the pagination e2e can prove the >50-row Next/Previous leg against the
+// real DB. Same cleanup path (msg_hash LIKE 'e2e-review-seed%') removes them.
+if (in_array('--seed-many', $argv ?? [], true)) {
+	for ($i = 1; $i <= 51; $i++) {
+		$nn = str_pad((string)$i, 2, '0', STR_PAD_LEFT);
+		$ins->execute([
+			':hash' => "e2e-review-seed-many-{$nn}",
+			':msgid' => "e2e-seed-many-{$nn}@example.invalid",
+			':from' => 'e2e-sender@example.com',
+			':subject' => "E2E Pagination Row {$nn}",
+			':action' => 'ignored_cap',
+			':received' => $now,
+			':created' => $now,
+			':updated' => $now,
+		]);
+	}
+	echo "seeded 51 pagination rows\n";
+}
+echo "seeded — run the Playwright seeded test, then re-run with --cleanup\n";

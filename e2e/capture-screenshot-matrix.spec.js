@@ -67,6 +67,7 @@ const READY = {
 	'settings-access': { current: '.helpdesk-card, .tc-shell' },
 	'settings-access-requesters': { populated: '#app-access-helpdesk-requesters' },
 	'settings-inbound': { current: '.helpdesk-card, .tc-shell' },
+	'settings-inbound-review': { populated: '.tc-inbound-review-text, .helpdesk-table', empty: '.helpdesk-empty' },
 	'settings-categories': { populated: '.helpdesk-table, .tc-table-wrap, .helpdesk-card' },
 	'settings-resources': { populated: '#tc-resource-list li[data-key], .helpdesk-empty, .helpdesk-card' },
 	'portal': { populated: '.portal-home-tickets, .portal-shortcuts' },

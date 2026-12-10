@@ -55,7 +55,8 @@ $shownTo = $offset + count($items);
 									<p class="helpdesk-empty__text"><?php p($l->t('inbound_review_empty_desc')); ?></p>
 								</div>
 							<?php else: ?>
-								<div class="tc-table-wrap">
+								<!-- tc-agent-tablewrap: card-transform table (tc-table--cards + td[data-cell]) must stay painted ≤640px; the blanket .tc-table-wrap hide expects a .tc-list-cards mirror this page does not have (agent-access.css override). Without it the whole review queue is display:none on phones. -->
+								<div class="tc-table-wrap tc-agent-tablewrap">
 									<table class="helpdesk-table tc-agent-table tc-table--cards" aria-label="<?php p($l->t('inbound_review_table_label')); ?>">
 										<thead>
 											<tr>

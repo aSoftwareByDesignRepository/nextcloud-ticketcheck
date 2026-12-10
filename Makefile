@@ -53,6 +53,7 @@ release: clean
 		.
 	@echo "Created $(release_dir)/$(app_name).tar.gz"
 	@echo "Add appinfo/signature.json with: make sign"
+	@bash ../../../scripts/add-app-tree-manifest.sh . $(release_dir)/$(app_name).tar.gz
 
 sign:
 	@echo "Sign the app with: php /path/to/nextcloud/occ integrity:sign-app --privateKey=... --certificate=... --path=$(CURDIR)"

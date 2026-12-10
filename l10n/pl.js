@@ -466,7 +466,7 @@ OC.L10N.register(
 	"Choose a passphrase of at least 12 characters." : "Wybierz frazę o długości co najmniej 12 znaków.",
 	"Choose exactly" : "Wybierz dokładnie",
 	"Choose the status that existing tickets should receive." : "Wybierz status, który powinny otrzymać istniejące zgłoszenia.",
-	"Choose which people may use %1$s. Only assigned users can sign in from their companion device." : "Wybierz, kto może używać %1$s. Tylko przypisani użytkownicy mogą logować się ze urządzenia towarzyszącego.",
+	"Choose which people may use %1$s. Only assigned users can sign in from their companion device." : "Wybierz, kto może używać %1$s. Tylko przypisani użytkownicy mogą logować się ze swojego urządzenia towarzyszącego.",
 	"choose_appropriate_role" : "Wybierz odpowiednią rolę w oparciu o to, co użytkownik powinien być w stanie zrobić w tym projekcie",
 	"choose_guest_user" : "Wybierz użytkownika gościa...",
 	"choose_staff_members" : "Wybrać spośród pracowników (administratorów, agentów lub innych użytkowników). Użytkownicy korzystają z osobnego dostępu do projektu.",

@@ -31,6 +31,7 @@ use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCA\Ticketcheck\Repair\VerifyDeployedTree;
 
 /**
  * Class Application
@@ -51,6 +52,9 @@ class Application extends App implements IBootstrap
      */
     public function register(IRegistrationContext $context): void
     {
+        $context->registerService(VerifyDeployedTree::class, function ($c): VerifyDeployedTree {
+            return new VerifyDeployedTree();
+        });
         // Register security middleware.
         // afterException iterates middlewares in REVERSE registration order, so
         // the catch-all API envelope is registered FIRST = consulted LAST (every

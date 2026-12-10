@@ -91,7 +91,26 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     await expect(card).toBeVisible();
     const facts = page.locator('.tc-imap-status-facts');
     await expect(facts).toBeVisible();
-    // Verified externally via CSS integrity gate (check-css-integrity.py PASS, 1 clean, 0 failing)
+    // SPEC §10 bounding-box proof (strengthened 2026-12-10 review fix —
+    // previously this test asserted visibility only): the card and facts
+    // block must fit inside the 320px viewport with no horizontal overflow,
+    // and the first dt/dd pair must not overlap.
+    const cardBox = await card.boundingBox();
+    expect(cardBox).not.toBeNull();
+    expect(cardBox.x).toBeGreaterThanOrEqual(0);
+    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(320);
+    const dtBox = await page.locator('.tc-imap-status-facts dt').first().boundingBox();
+    const ddBox = await page.locator('.tc-imap-status-facts dd').first().boundingBox();
+    expect(dtBox).not.toBeNull();
+    expect(ddBox).not.toBeNull();
+    const overlaps =
+      dtBox.x < ddBox.x + ddBox.width && ddBox.x < dtBox.x + dtBox.width &&
+      dtBox.y < ddBox.y + ddBox.height && ddBox.y < dtBox.y + dtBox.height;
+    expect(overlaps).toBe(false);
+    await expect.poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+    // Complementary static proof: CSS integrity gate (check-css-integrity.py PASS)
     // at css/app.css:17179-17217 — overlap-safe grid definition present and green.
   });
 
@@ -113,20 +132,29 @@ test.describe('TicketCheck inbound-mail review queue', () => {
 
   // MH-03: Live facts refresh after save action (applyStatus updates DOM)
   test('status card refreshes after save action', async ({ page }) => {
+    // Strengthened 2026-12-10 (review fix): the previous version mocked GET
+    // and POST with the IDENTICAL payload (3) and asserted '3' before and
+    // after — it passed even if the save handler ignored the response.
+    // Now the save flips server truth 3 → 7 (stateful GET + POST both
+    // return 7 after the save) and the DOM must follow to '7'. This proves
+    // a post-save refresh path updates the DOM from the server payload;
+    // it does not pin which leg (POST response vs refetch) does it.
+    let serverCount = 3;
     await page.route(STATUS_API, async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: statusPayload(3, 10),
+        body: statusPayload(serverCount, 10),
       });
     });
     // Save POSTs to /api/settings/inbound-imap (no /status suffix) — mock it so
     // the refresh is determined by our payload, not dev-instance server state.
     await page.route('**/api/settings/inbound-imap', async (route) => {
+      serverCount = 7;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: statusPayload(3, 10),
+        body: statusPayload(7, 10),
       });
     });
 
@@ -135,11 +163,10 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     await expect.poll(() => page.locator('#tc-imap-ignored-count').textContent(), { timeout: 10000 }).toBe('3');
     await expect(page.locator('.tc-imap-review-link')).toBeVisible();
 
-    // Trigger save through the form (button #tc-imap-save-btn)
+    // Trigger save through the form (button #tc-imap-save-btn), then the
+    // count must move to the new server truth (poll, no fixed sleep).
     await page.click('#tc-imap-save-btn');
-    // Wait for save response to apply status (save POSTs to /apps/ticketcheck/api/settings/inbound-imap)
-    await page.waitForTimeout(1000);
-    await expect(page.locator('#tc-imap-ignored-count')).toHaveText('3');
+    await expect.poll(() => page.locator('#tc-imap-ignored-count').textContent(), { timeout: 10000 }).toBe('7');
     await expect(page.locator('.tc-imap-review-link')).toBeVisible();
   });
 
@@ -211,8 +238,11 @@ test.describe('TicketCheck inbound-mail review queue', () => {
   // NFR Security/Privacy: no raw DB values rendered unescaped - code audit only (env_gap)
 
   // MH-05/MH-06/NN-04: REAL review page against seeded DB rows (no API mocks).
-  // Requires tc_seed_review_pdo.php seed (ignored_cap + ignored_unauthorized rows
-  // with received_at now) in oc_helpdesk_inbound_msgs, mailbox 'default'.
+  // Requires the durable seed in e2e/tc_seed_review_pdo.php (ignored_cap +
+  // ignored_unauthorized rows with received_at now) in
+  // oc_helpdesk_inbound_msgs, mailbox 'default'. Recreated 2026-12-10 —
+  // the original one-off script never landed in the repo, so this test
+  // skipped in every clean run (independent review finding).
   // Skips cleanly when the seed is absent (pre-seed CI runs).
   test('review page renders seeded rows with reason labels and escaped subject', async ({ page }) => {
     await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
@@ -221,10 +251,14 @@ test.describe('TicketCheck inbound-mail review queue', () => {
 
     const seedRow = page.locator('text=E2E Review Seed One');
     if ((await seedRow.count()) === 0) {
-      test.skip(true, 'review seed rows not present — run tc_seed_review_pdo.php first');
+      test.skip(true, 'review seed rows not present — run e2e/tc_seed_review_pdo.php first');
       return;
     }
 
+    // At the 320px project the review table scrolls horizontally and the
+    // subject cell starts off-viewport (Playwright reports it hidden);
+    // scroll it into view first, then keep the visibility assertions.
+    await page.locator('text=E2E Review Seed One').first().scrollIntoViewIfNeeded();
     await expect(page.locator('text=E2E Review Seed One')).toBeVisible();
     await expect(page.locator('text=e2e-sender@example.com')).toBeVisible();
     await expect(page.locator('text=Blocked by safety limit')).toBeVisible();
@@ -235,5 +269,45 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     // XSS: the seeded subject must render as literal text, never as an element.
     await expect(page.locator('text=<img src=x onerror=alert(1)>E2E')).toBeVisible();
     expect(await page.locator('table img').count()).toBe(0);
+  });
+
+  // MH-05 empty branch (executed 2026-12-10 review fix; previously
+  // code-audited only). Dual-mode: skips while seed rows are present.
+  test('review page shows empty state when no rows are set aside', async ({ page }) => {
+    await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
+    await ensureAuthenticated(page);
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    if ((await page.locator('text=E2E Review Seed One').count()) > 0
+      || (await page.locator('text=E2E Pagination Row').count()) > 0) {
+      test.skip(true, 'seed rows present — empty state not applicable');
+      return;
+    }
+    await expect(page.locator('text=No mail set aside for review.')).toBeVisible();
+  });
+
+  // MH-07 pagination leg (executed 2026-12-10 review fix): 51 seeded rows
+  // (tc_seed_review_pdo.php --seed-many) → page 1 capped at 50 with a Next
+  // link; page 2 via the real link shows the remaining row + Previous.
+  // Ordering received_at DESC, id DESC with equal timestamps puts the
+  // highest-numbered row first — asserted loosely (presence, not position).
+  test('review page paginates beyond 50 seeded rows', async ({ page }) => {
+    await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
+    await ensureAuthenticated(page);
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    if ((await page.locator('text=E2E Pagination Row').count()) === 0) {
+      test.skip(true, 'pagination seed absent — run tc_seed_review_pdo.php --seed-many first');
+      return;
+    }
+    const nextLink = page.locator('a', { hasText: 'Next page' });
+    await expect(nextLink).toBeVisible();
+    await nextLink.click();
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    await expect(page.locator('a', { hasText: 'Previous page' })).toBeVisible();
+    // Page 2 holds the remainder (51 rows − 50 = 1 pagination row, plus the
+    // 2 base seed rows if seeded together): some pagination row is present
+    // and exactly one pagination row sits on page 2 when only many-seeded.
+    const page2Rows = await page.locator('text=E2E Pagination Row').count();
+    expect(page2Rows).toBeGreaterThanOrEqual(1);
+    expect(page2Rows).toBeLessThanOrEqual(3);
   });
 });
