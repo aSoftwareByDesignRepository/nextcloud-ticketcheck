@@ -55,6 +55,10 @@ final class TimeCaptureWireAuthorityIntegrationTest extends TestCase
 			$this->markTestSkipped('admin user required');
 		}
 		$user = $users->get(self::ADMIN);
+		// Incognito mode (left on by AppAccessGateIntegrationTest teardown)
+		// suppresses getUser() even after setUser — clear it first, same
+		// pattern as AppAccessGateIntegrationTest::loginAsTestUser().
+		\OC_User::setIncognitoMode(false);
 		\OC::$server->get(IUserSession::class)->setUser($user);
 		\OC_User::setUserId(self::ADMIN);
 		$this->tickets = \OC::$server->get(TicketMapper::class);
@@ -115,6 +119,9 @@ final class TimeCaptureWireAuthorityIntegrationTest extends TestCase
 		}
 		try {
 			\OC::$server->get(IUserSession::class)->setUser(null);
+			// Restore CLI boot default so later tests in the same process are
+			// not order-dependent on this class (reviewer nit, 2026-12-11).
+			\OC_User::setIncognitoMode(true);
 		} catch (\Throwable) {
 		}
 		parent::tearDown();

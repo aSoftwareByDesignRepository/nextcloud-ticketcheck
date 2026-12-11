@@ -45,12 +45,16 @@ class FacadeSignatureContractTest extends TestCase
 
 	public function testCrmHelpdeskWriteFacadeSignatureFrozen(): void
 	{
+		// SU-FM-03: v2 adds createTicket() + optional ticket seams (additive;
+		// existing three-arg constructions keep working via defaults).
 		self::assertSame(
-			"__construct(OCA\Ticketcheck\Service\ProjectService \$projectService, OCA\Ticketcheck\Db\HelpdeskCustomerMapper \$customerMapper, OCP\IGroupManager \$groupManager)\n"
+			"__construct(OCA\Ticketcheck\Service\ProjectService \$projectService, OCA\Ticketcheck\Db\HelpdeskCustomerMapper \$customerMapper, OCP\IGroupManager \$groupManager, ?OCA\Ticketcheck\Service\TicketService \$ticketService = NULL, ?OCP\IUserSession \$userSession = NULL, ?OCP\IUserManager \$userManager = NULL, ?Psr\Log\LoggerInterface \$logger = NULL)\n"
 			. "createCustomer(OCA\Ticketcheck\Public\CrmHelpdeskWriteRequest \$req): OCA\Ticketcheck\Public\FacadeResult\n"
+			. "createTicket(OCA\Ticketcheck\Public\CrmHelpdeskTicketCreateRequest \$req): OCA\Ticketcheck\Public\FacadeResult\n"
 			. "ensureLink(OCA\Ticketcheck\Public\CrmHelpdeskWriteRequest \$req): OCA\Ticketcheck\Public\FacadeResult",
 			$this->signature(new ReflectionClass(CrmHelpdeskWriteFacade::class)),
 		);
+		self::assertSame(2, CrmHelpdeskWriteFacade::FACADE_VERSION);
 	}
 
 	public function testDefectReportWriteFacadeSignatureFrozen(): void

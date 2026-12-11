@@ -178,6 +178,30 @@ class EmailService
     }
 
     /**
+     * Append the configured sender brand as a footer line to both bodies
+     * (whitelabel Tier-1, MH-01). Idempotent: a body already ending with
+     * the brand line is left untouched. HTML fragments without </body>
+     * get the line appended plainly.
+     *
+     * @return array{0:string,1:string} [htmlBody, textBody]
+     */
+    private function appendBrandFooter(string $htmlBody, string $textBody): array
+    {
+        $brand = $this->getAppNameForSubject();
+        if (!str_ends_with(rtrim($textBody), $brand)) {
+            $textBody = rtrim($textBody) . "\n\n" . $brand . "\n";
+        }
+        $line = '<p style="text-align:center;color:#666;font-size:12px;">'
+            . htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') . '</p>';
+        if (!str_contains($htmlBody, $line)) {
+            $htmlBody = str_contains($htmlBody, '</body>')
+                ? str_replace('</body>', $line . '</body>', $htmlBody)
+                : $htmlBody . $line;
+        }
+        return [$htmlBody, $textBody];
+    }
+
+    /**
      * Send ticket created notification
      *
      * @param Ticket $ticket
@@ -498,6 +522,13 @@ class EmailService
             $this->logger->info('Email notifications are disabled');
             return false;
         }
+
+        // Whitelabel Tier-1 brand line (suite/whitelabel-2026-11 MH-01):
+        // every mail leaving this choke point carries the configured sender
+        // brand (`email_from_name`, sanitized) as its footer — customer-
+        // facing mail must never brand itself with the product name. The
+        // per-template l10n footers are vendor-neutral since 2026-12-11.
+        [$htmlBody, $textBody] = $this->appendBrandFooter($htmlBody, $textBody);
 
         // Thread anchor for inbound replies (NH-04) — customer-bound ticket
         // mail only; staff-bound mail keeps a random Message-ID.

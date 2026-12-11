@@ -326,6 +326,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IUserManager::class),
                 $c->get(\OCP\EventDispatcher\IEventDispatcher::class),
                 $c->get(\OCA\Ticketcheck\Service\TimerStateMachine::class),
+                $c->get(\OCA\Ticketcheck\Service\TicketStatusService::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\TicketService::class, function ($c) {
@@ -486,6 +487,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Db\HelpdeskCustomerMapper::class),
                 $c->get(\OCA\Ticketcheck\Db\TicketMapper::class),
                 $c->get(\OCP\IURLGenerator::class),
+                $c->get(\OCA\Ticketcheck\Service\TicketStatusService::class),
             );
         });
         // Companion CRM-app write-link — server-side only.
@@ -494,6 +496,10 @@ class Application extends App implements IBootstrap
                 $c->get('ProjectService'),
                 $c->get(\OCA\Ticketcheck\Db\HelpdeskCustomerMapper::class),
                 $c->get(\OCP\IGroupManager::class),
+                $c->get(\OCA\Ticketcheck\Service\TicketService::class),
+                $c->get(\OCP\IUserSession::class),
+                $c->get(\OCP\IUserManager::class),
+                $c->get(\Psr\Log\LoggerInterface::class),
             );
         });
         // FC-WCHK-EXPORT — one-way escalation export for whistlecheck;
@@ -531,7 +537,8 @@ class Application extends App implements IBootstrap
         $context->registerService(\OCA\Ticketcheck\Db\TicketMapper::class, function ($c) {
             return new \OCA\Ticketcheck\Db\TicketMapper(
                 $c->get(\OCP\IDBConnection::class),
-                $c->get(\OCA\Ticketcheck\Db\TicketAssigneeMapper::class)
+                $c->get(\OCA\Ticketcheck\Db\TicketAssigneeMapper::class),
+                $c->get(\OCA\Ticketcheck\Service\TicketStatusService::class),
             );
         });
 
@@ -636,7 +643,12 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IAppConfig::class),
                 $c->get(\OCP\IConfig::class),
                 $c->get(\OCP\Security\ICrypto::class),
-                $c->get(\OCP\L10N\IFactory::class)->get(self::APP_ID)
+                $c->get(\OCP\L10N\IFactory::class)->get(self::APP_ID),
+                // 5th arg is load-bearing: ignoredReviewCount() (status card
+                // review count, FM-02) returns 0 when the mapper is absent.
+                // Omitting it here shipped a permanently-zero counter on real
+                // instances while unit tests (mapper injected) stayed green.
+                $c->get(\OCA\Ticketcheck\Db\InboundMessageMapper::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\InboundMailAuthService::class, function ($c) {

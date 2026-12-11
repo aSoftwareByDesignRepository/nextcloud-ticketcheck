@@ -17,6 +17,7 @@ namespace OCA\Ticketcheck\Service;
 use OCA\Ticketcheck\Db\MailOutbox;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Db\PortalOtpMapper;
+use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\Mail\IMailer;
 use OCP\L10N\IFactory;
@@ -40,6 +41,11 @@ class GuestMailOutboxService
         private readonly IFactory $l10nFactory,
         private readonly IDBConnection $db,
         private readonly LoggerInterface $logger,
+        // Required (no default — ticketcheck DI lesson 2026-12-11): the
+        // whitelabel brand footer (MH-01) reads the configured sender brand
+        // from here; an optional param could be silently omitted by a
+        // factory and the footer would vanish without error.
+        private readonly IConfig $config,
     ) {
     }
 
@@ -132,6 +138,21 @@ class GuestMailOutboxService
     private function render(string $template, array $payload, string $locale): array
     {
         $l = $this->l10nFactory->get('ticketcheck', $locale !== '' ? $locale : null);
+        [$subject, $body] = $this->renderTemplate($template, $payload, $l);
+        // Whitelabel Tier-1 brand line (suite/whitelabel-2026-11 MH-01):
+        // guest mail is the most customer-facing mail there is — when the
+        // instance configured a sender brand, it signs the mail. Unset →
+        // body unchanged (stock installs see no difference).
+        $brand = trim(str_replace(["\r", "\n"], '', (string)($this->config->getAppValue('ticketcheck', 'email_from_name', '') ?? '')));
+        if ($brand !== '' && !str_ends_with(rtrim($body), $brand)) {
+            $body = rtrim($body) . "\n\n" . $brand . "\n";
+        }
+        return [$subject, $body];
+    }
+
+    /** @return array{0:string,1:string} */
+    private function renderTemplate(string $template, array $payload, \OCP\IL10N $l): array
+    {
         return match ($template) {
             self::TPL_OTP => [
                 $l->t('portal_otp_subject'),

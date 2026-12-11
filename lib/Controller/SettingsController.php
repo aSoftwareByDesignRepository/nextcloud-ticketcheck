@@ -2419,10 +2419,11 @@ class SettingsController extends Controller
         if (!$this->permissionService->canManageSettings()) {
             return new JSONResponse(['error' => $l->t('access_denied')], 403);
         }
-        if ($this->inboundMailConfig === null) {
+        if (!$this->inboundMailReady()) {
             return new JSONResponse(['error' => $l->t('inbound_err_unavailable')], 500);
         }
 
+        assert($this->inboundMailConfig !== null);
         $this->inboundMailConfig->setIgnoredReviewDismissedAt((new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DateTimeInterface::ATOM));
 
         return new JSONResponse([
@@ -2493,8 +2494,15 @@ class SettingsController extends Controller
             // The review page lists every set-aside row. The dismiss timestamp
             // only silences the status-card notice (FM-07); it must not hide
             // evidence from the admin who deliberately opens this page.
-            $rows = $this->inboundMessageMapper->findReviewItems(InboundMailConfigService::MAILBOX_ID, $actions, $limit, $offset);
             $total = $this->inboundMessageMapper->countReviewItems(InboundMailConfigService::MAILBOX_ID, $actions);
+            // A hand-edited offset beyond the last page would otherwise render
+            // an inverted "Showing 10000–9999 of N" head count over a misleading
+            // empty state. Clamp to the last page start so the count the admin
+            // reads stays truthful (spec FM-04: invalid offset normalizes).
+            if ($total > 0 && $offset >= $total) {
+                $offset = intdiv($total - 1, $limit) * $limit;
+            }
+            $rows = $this->inboundMessageMapper->findReviewItems(InboundMailConfigService::MAILBOX_ID, $actions, $limit, $offset);
             $items = array_map(function (\OCA\Ticketcheck\Db\InboundMessage $row) use ($l): array {
                 return [
                     'id' => (int)$row->getId(),
@@ -2508,6 +2516,19 @@ class SettingsController extends Controller
         } catch (\Throwable $e) {
             $this->logger->error('Inbound mail review query failed: ' . $e->getMessage(), ['exception' => $e]);
             $reviewError = $l->t('inbound_review_error');
+        }
+
+        // Compact summary for the page head (FM-05): configured mailbox
+        // address + last check. Same manager-gated surface as the settings
+        // card, so no new exposure; empty values render as a dash.
+        $reviewMailboxAddress = '';
+        $reviewLastSyncAt = '';
+        try {
+            $reviewStatus = $this->inboundMailConfig->status();
+            $reviewMailboxAddress = (string)($reviewStatus['address'] ?? '');
+            $reviewLastSyncAt = (string)($reviewStatus['last_sync_at'] ?? '');
+        } catch (\Throwable $e) {
+            $this->logger->error('Inbound mail review summary failed: ' . $e->getMessage(), ['exception' => $e]);
         }
 
         $nextOffset = $offset + $limit;
@@ -2524,6 +2545,8 @@ class SettingsController extends Controller
             'reviewPrevUrl' => $reviewUrl . '?limit=' . $limit . '&offset=' . max(0, $offset - $limit),
             'reviewNextUrl' => $reviewUrl . '?limit=' . $limit . '&offset=' . $nextOffset,
             'reviewError' => $reviewError,
+            'reviewMailboxAddress' => $reviewMailboxAddress,
+            'reviewLastSyncAt' => $reviewLastSyncAt,
             'reviewBackUrl' => $this->urlGenerator->linkToRoute('ticketcheck.settings.section', ['section' => 'inbound-mail']),
             'breadcrumbParent' => [
                 'label' => $l->t('inbound_mail_settings_title'),

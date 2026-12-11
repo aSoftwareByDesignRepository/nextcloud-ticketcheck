@@ -30,6 +30,7 @@ final class GuestMailOutboxServiceTest extends TestCase
             $this->createMock(IFactory::class),
             $this->createMock(IDBConnection::class),
             $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCP\IConfig::class),
         );
     }
 
@@ -130,6 +131,7 @@ final class GuestMailOutboxServiceTest extends TestCase
             $this->createMock(IFactory::class),
             $this->createMock(IDBConnection::class),
             $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCP\IConfig::class),
         );
         $result = $svc->drainDue();
         self::assertSame(['sent' => 0, 'failed' => 0, 'deferred' => 0], $result);
@@ -155,6 +157,7 @@ final class GuestMailOutboxServiceTest extends TestCase
             $mapper, $this->createMock(PortalOtpMapper::class), $mailer,
             $l10n, $this->createMock(IDBConnection::class),
             $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCP\IConfig::class),
         );
         $result = $svc->drainDue();
         self::assertSame(1, $result['sent']);
@@ -180,8 +183,39 @@ final class GuestMailOutboxServiceTest extends TestCase
             $mapper, $this->createMock(PortalOtpMapper::class), $mailer,
             $l10n, $this->createMock(IDBConnection::class),
             $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCP\IConfig::class),
         );
         $result = $svc->drainDue();
         self::assertSame(1, $result['deferred']);
+    }
+
+    /** Whitelabel Tier-1 (suite/whitelabel-2026-11 MH-01): a configured
+     *  sender brand signs guest mail; CR/LF in the stored brand is stripped. */
+    public function testDrainAppendsConfiguredBrandFooter(): void
+    {
+        $l = $this->createMock(\OCP\IL10N::class);
+        $l->method('t')->willReturnArgument(0);
+        $l10n = $this->createMock(IFactory::class);
+        $l10n->method('get')->willReturn($l);
+        $message = $this->createMock(\OCP\Mail\IMessage::class);
+        $message->expects($this->once())->method('setPlainBody')->with(
+            self::callback(static fn (string $b): bool => str_ends_with(rtrim($b), 'Acme Kanzlei'))
+        );
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->method('dueBatch')->willReturn([$this->outboxRow(9, 0)]);
+        $mapper->method('claim')->willReturn(true);
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects($this->once())->method('send');
+        $config = $this->createMock(\OCP\IConfig::class);
+        $config->method('getAppValue')->willReturn("Acme Kanzlei\r\n");
+        $svc = new GuestMailOutboxService(
+            $mapper, $this->createMock(PortalOtpMapper::class), $mailer,
+            $l10n, $this->createMock(IDBConnection::class),
+            $this->createMock(LoggerInterface::class),
+            $config,
+        );
+        $result = $svc->drainDue();
+        self::assertSame(1, $result['sent']);
     }
 }

@@ -686,6 +686,52 @@ class EmailServiceWorkflowTest extends TestCase
         return $m->invoke($service, $ticketId, $customerEmail);
     }
 
+    /** Whitelabel Tier-1 (suite/whitelabel-2026-11 MH-01): every mail out
+     *  of the sendEmail choke point carries the configured sender brand as
+     *  footer in both bodies — never the vendor product name. */
+    public function testSendEmailAppendsConfiguredBrandFooterToBothBodies(): void
+    {
+        $mailer = $this->createMock(IMailer::class);
+        $message = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::once())->method('send')->with($message);
+        $message->expects(self::once())->method('setPlainBody')->with(
+            self::callback(static fn (string $b): bool => str_ends_with(rtrim($b), 'Acme Kanzlei'))
+        );
+        $message->expects(self::once())->method('setHtmlBody')->with(
+            self::callback(static fn (string $b): bool => str_contains($b, 'Acme Kanzlei')
+                && !str_contains($b, 'TicketCheck system'))
+        );
+
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $default = ''): string {
+                return match ($key) {
+                    'email_notifications_enabled' => 'yes',
+                    'email_from_name' => 'Acme Kanzlei',
+                    default => $default,
+                };
+            }
+        );
+        $config->method('getSystemValue')->willReturnCallback(
+            static function (string $key, mixed $default = null): mixed {
+                return match ($key) {
+                    'mail_from_address' => 'noreply',
+                    'mail_domain' => 'example.com',
+                    default => $default,
+                };
+            }
+        );
+
+        $service = $this->buildService($mailer, $config);
+        $result = $service->sendDigestEmail(
+            'agent@example.com', 'Agent', 'Subject',
+            '<html><body><p>x</p></body></html>', 'x'
+        );
+
+        self::assertTrue($result);
+    }
+
     private function buildService(
         IMailer $mailer,
         IConfig $config,

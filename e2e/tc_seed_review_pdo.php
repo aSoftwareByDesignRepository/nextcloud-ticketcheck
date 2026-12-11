@@ -87,6 +87,51 @@ foreach ($rows as $r) {
 	echo 'inserted ' . $pdo->lastInsertId() . ' (' . $r['hash'] . ", {$r['action']})\n";
 }
 
+// --seed-ordered: 3 ignored_cap rows with DISTINCT received_at values
+// (2026-12-01/02/03) so the e2e ordering test can assert received_at DESC
+// *position* (newest first), which the equal-timestamp --seed-many rows
+// cannot prove. Subjects: "E2E Order Oldest|Middle|Newest".
+if (in_array('--seed-ordered', $argv ?? [], true)) {
+	$ordered = [
+		['hash' => 'e2e-review-seed-order-oldest', 'subject' => 'E2E Order Oldest', 'received' => '2026-12-01 10:00:00'],
+		['hash' => 'e2e-review-seed-order-middle', 'subject' => 'E2E Order Middle', 'received' => '2026-12-02 10:00:00'],
+		['hash' => 'e2e-review-seed-order-newest', 'subject' => 'E2E Order Newest', 'received' => '2026-12-03 10:00:00'],
+	];
+	foreach ($ordered as $r) {
+		$ins->execute([
+			':hash' => $r['hash'],
+			':msgid' => $r['hash'] . '@example.invalid',
+			':from' => 'e2e-order-sender@example.com',
+			':subject' => $r['subject'],
+			':action' => 'ignored_cap',
+			':received' => $r['received'],
+			':created' => $now,
+			':updated' => $now,
+		]);
+	}
+	echo "seeded 3 ordering rows (distinct received_at)\n";
+}
+
+// --seed-clamp: 105 extra ignored_cap rows so the e2e clamp test can prove
+// the server-side limit cap (limit=9999 renders exactly 100 rows, never
+// more) and invalid limit/offset normalization against the real DB.
+if (in_array('--seed-clamp', $argv ?? [], true)) {
+	for ($i = 1; $i <= 105; $i++) {
+		$nn = str_pad((string)$i, 3, '0', STR_PAD_LEFT);
+		$ins->execute([
+			':hash' => "e2e-review-seed-clamp-{$nn}",
+			':msgid' => "e2e-seed-clamp-{$nn}@example.invalid",
+			':from' => 'e2e-sender@example.com',
+			':subject' => "E2E Clamp Row {$nn}",
+			':action' => 'ignored_cap',
+			':received' => $now,
+			':created' => $now,
+			':updated' => $now,
+		]);
+	}
+	echo "seeded 105 clamp rows\n";
+}
+
 // --seed-many: 51 extra ignored_cap rows (subjects "E2E Pagination Row NN")
 // so the pagination e2e can prove the >50-row Next/Previous leg against the
 // real DB. Same cleanup path (msg_hash LIKE 'e2e-review-seed%') removes them.

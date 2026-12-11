@@ -2944,9 +2944,17 @@ class TicketController extends Controller
             return new JSONResponse(['error' => $l->t('access_denied')], 403);
         }
 
-        // Limit API response to avoid loading too many tickets at once
+        // Limit API response to avoid loading too many tickets at once.
+        // Additive picker fields (MemoCheck refcard lookup, 2026-12-11):
+        // entities serialize id-only here, so map the label fields clients
+        // need to search/display without per-ticket apiShow round-trips.
         $tickets = $this->ticketMapper->findAll(1000, 0);
-        return new JSONResponse($tickets);
+        return new JSONResponse(array_map(static fn ($t) => [
+            'id' => $t->getId(),
+            'ticket_number' => $t->getTicketNumber(),
+            'title' => $t->getTitle(),
+            'status' => $t->getStatus(),
+        ], $tickets));
     }
 
     /**

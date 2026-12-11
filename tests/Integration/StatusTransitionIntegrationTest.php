@@ -6,16 +6,17 @@ namespace OCA\Ticketcheck\Tests\Integration;
 
 use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketMapper;
-use OCA\Ticketcheck\Exception\IllegalStatusTransitionException;
 use OCA\Ticketcheck\Service\TicketService;
 use Test\TestCase;
 
 /**
- * Transition-graph enforcement against the real service + DB
- * (spec status-workflow-state-machine): the graph must hold at the
- * service choke points (changeStatus / updateTicket status path), not
- * only in the entity helper — a done ticket cannot be reset to new or
- * waiting, and reopening must clear closed_at.
+ * Transition-graph enforcement against the real service + DB.
+ * Authoritative rule (workflow-statuses spec, shipped): enabled
+ * non-closed statuses move anywhere; closed statuses reopen to ANY
+ * enabled non-closed target (deliberate generalization of the legacy
+ * done->in_progress-only rule) and reopening clears closed_at. The
+ * legacy entity graph (done->new/waiting illegal) is no longer
+ * authoritative once TicketStatusService is wired into TicketService.
  */
 class StatusTransitionIntegrationTest extends TestCase
 {
@@ -66,29 +67,29 @@ class StatusTransitionIntegrationTest extends TestCase
 		return $saved;
 	}
 
-	public function testDoneToNewIsRejectedViaChangeStatus(): void
+	public function testDoneToNewReopensViaChangeStatus(): void
 	{
 		$ticket = $this->makeTicket(Ticket::STATUS_DONE);
+		$ticket->setClosedAt(new \DateTime());
+		$this->tickets->update($ticket);
 
-		try {
-			$this->ticketService->changeStatus((int)$ticket->getId(), Ticket::STATUS_NEW);
-			$this->fail('done->new must throw');
-		} catch (IllegalStatusTransitionException $e) {
-			$this->assertSame(Ticket::STATUS_DONE, $e->getFromStatus());
-			$this->assertSame(Ticket::STATUS_NEW, $e->getToStatus());
-		}
+		$reopened = $this->ticketService->changeStatus((int)$ticket->getId(), Ticket::STATUS_NEW);
 
-		// Unchanged in storage.
-		$fresh = $this->tickets->find((int)$ticket->getId());
-		$this->assertSame(Ticket::STATUS_DONE, $fresh->getStatus());
+		$this->assertSame(Ticket::STATUS_NEW, $reopened->getStatus());
+		$this->assertNull($reopened->getClosedAt(), 'reopen to new must clear closed_at');
+		$this->assertSame(Ticket::STATUS_NEW, $this->tickets->find((int)$ticket->getId())->getStatus());
 	}
 
-	public function testDoneToWaitingIsRejectedViaChangeStatus(): void
+	public function testDoneToWaitingReopensViaChangeStatus(): void
 	{
 		$ticket = $this->makeTicket(Ticket::STATUS_DONE);
+		$ticket->setClosedAt(new \DateTime());
+		$this->tickets->update($ticket);
 
-		$this->expectException(IllegalStatusTransitionException::class);
-		$this->ticketService->changeStatus((int)$ticket->getId(), Ticket::STATUS_WAITING);
+		$reopened = $this->ticketService->changeStatus((int)$ticket->getId(), Ticket::STATUS_WAITING);
+
+		$this->assertSame(Ticket::STATUS_WAITING, $reopened->getStatus());
+		$this->assertNull($reopened->getClosedAt(), 'reopen to waiting must clear closed_at');
 	}
 
 	public function testDoneToInProgressReopensAndClearsClosedAt(): void
@@ -104,14 +105,28 @@ class StatusTransitionIntegrationTest extends TestCase
 		$this->assertNull($reopened->getClosedAt(), 'reopen must clear closed_at');
 	}
 
-	public function testIllegalTransitionViaUpdateTicketDataPath(): void
+	public function testReopenViaUpdateTicketDataPath(): void
 	{
 		$ticket = $this->makeTicket(Ticket::STATUS_DONE);
+		$ticket->setClosedAt(new \DateTime());
+		$this->tickets->update($ticket);
 
-		$this->expectException(IllegalStatusTransitionException::class);
 		$this->ticketService->updateTicket((int)$ticket->getId(), [
 			'status' => Ticket::STATUS_WAITING,
 		]);
+
+		$fresh = $this->tickets->find((int)$ticket->getId());
+		$this->assertSame(Ticket::STATUS_WAITING, $fresh->getStatus());
+		$this->assertNull($fresh->getClosedAt(), 'reopen via updateTicket must clear closed_at');
+	}
+
+	public function testUnknownStatusTargetIsRejected(): void
+	{
+		$ticket = $this->makeTicket(Ticket::STATUS_DONE);
+
+		$this->expectException(\Exception::class);
+		$this->expectExceptionMessage('invalid_status');
+		$this->ticketService->changeStatus((int)$ticket->getId(), 'no-such-status');
 	}
 
 	public function testNewToDoneClosesAndSetsClosedAt(): void

@@ -31,7 +31,7 @@ $shownTo = $offset + count($items);
 
 				<div class="helpdesk-card">
 					<div class="helpdesk-card__body">
-						<h2 class="helpdesk-card__title"><?php p($l->t('inbound_review_page_title')); ?></h2>
+						<h2 id="tc-inbound-review-title" class="helpdesk-card__title"><?php p($l->t('inbound_review_page_title')); ?></h2>
 						<p class="helpdesk-text-muted"><?php p($l->t('inbound_review_page_intro')); ?></p>
 						<p class="helpdesk-text-muted"><?php p($l->t('inbound_review_next_step')); ?></p>
 
@@ -46,6 +46,10 @@ $shownTo = $offset + count($items);
 							</div>
 						<?php else: ?>
 							<p class="helpdesk-text-muted">
+								<?php p($l->t('inbound_address_label')); ?>: <?php p(trim((string)($_['reviewMailboxAddress'] ?? '')) !== '' ? (string)$_['reviewMailboxAddress'] : '—'); ?>
+								· <?php p($l->t('inbound_status_last_sync')); ?>: <?php p(trim((string)($_['reviewLastSyncAt'] ?? '')) !== '' ? (string)$_['reviewLastSyncAt'] : '—'); ?>
+							</p>
+							<p class="helpdesk-text-muted">
 								<?php p($l->t('inbound_review_showing_count', [(string)$shownFrom, (string)$shownTo, (string)$total])); ?>
 							</p>
 
@@ -56,7 +60,7 @@ $shownTo = $offset + count($items);
 								</div>
 							<?php else: ?>
 								<!-- tc-agent-tablewrap: card-transform table (tc-table--cards + td[data-cell]) must stay painted ≤640px; the blanket .tc-table-wrap hide expects a .tc-list-cards mirror this page does not have (agent-access.css override). Without it the whole review queue is display:none on phones. -->
-								<div class="tc-table-wrap tc-agent-tablewrap">
+								<div class="tc-table-wrap tc-agent-tablewrap" role="region" tabindex="0" aria-labelledby="tc-inbound-review-title">
 									<table class="helpdesk-table tc-agent-table tc-table--cards" aria-label="<?php p($l->t('inbound_review_table_label')); ?>">
 										<thead>
 											<tr>

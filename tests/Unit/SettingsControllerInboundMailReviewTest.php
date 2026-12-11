@@ -185,4 +185,53 @@ class SettingsControllerInboundMailReviewTest extends TestCase
 		$r = $this->controller()->inboundMailReview();
 		self::assertSame(403, $r->getStatus());
 	}
+
+	public function testDismissIgnoredRequiresInboundMailReady(): void
+	{
+		$c = $this->controller();
+		$prop = new \ReflectionProperty(SettingsController::class, 'inboundMailDetect');
+		$prop->setAccessible(true);
+		$prop->setValue($c, null);
+		$r = $c->inboundImapDismissIgnored();
+		self::assertSame(500, $r->getStatus());
+		self::assertSame('', $this->store['inbound_imap_ignored_review_dismissed_at'] ?? '');
+	}
+
+	public function testReviewPageClampsOffsetBeyondLastPage(): void
+	{
+		$c = $this->controller();
+		$this->request->method('getParam')->willReturnCallback(
+			static fn (string $k, $d = null) => match ($k) {
+				'offset' => 9999,
+				'limit' => 50,
+				default => $d,
+			}
+		);
+		$this->inboundMessageMapper->method('countReviewItems')->willReturn(51);
+		// 51 rows at limit 50: page starts are 0 and 50 — offset 9999 must
+		// clamp to the last page start (50), never query beyond the total.
+		$this->inboundMessageMapper->expects(self::once())
+			->method('findReviewItems')
+			->with('default', self::isType('array'), 50, 50)
+			->willReturn([]);
+		$r = $c->inboundMailReview();
+		$params = $r->getParams();
+		self::assertSame(50, $params['reviewOffset'] ?? null);
+		self::assertSame(51, $params['reviewTotal'] ?? null);
+	}
+
+	public function testReviewPageRendersErrorStateWhenQueryFails(): void
+	{
+		$c = $this->controller();
+		$this->inboundMessageMapper->method('findReviewItems')
+			->willThrowException(new \RuntimeException('boom'));
+		$r = $c->inboundMailReview();
+		self::assertSame(500, $r->getStatus());
+		$params = $r->getParams();
+		self::assertSame('inbound_review_error', $params['reviewError'] ?? null);
+		// Summary params are always supplied so the template head renders
+		// mailbox address / last check without undefined-index warnings.
+		self::assertArrayHasKey('reviewMailboxAddress', $params);
+		self::assertArrayHasKey('reviewLastSyncAt', $params);
+	}
 }

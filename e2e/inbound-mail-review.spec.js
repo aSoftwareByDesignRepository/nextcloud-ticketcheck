@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const AxeBuilder = require('@axe-core/playwright').default;
 const { ensureAuthenticated } = require('./helpers/auth-guard');
 
 const BASE_URL = 'http://127.0.0.1:8081';
@@ -112,6 +113,32 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     ).toBeLessThanOrEqual(320);
     // Complementary static proof: CSS integrity gate (check-css-integrity.py PASS)
     // at css/app.css:17179-17217 — overlap-safe grid definition present and green.
+  });
+
+  // MH-01 intermediate band: at 520–768px the facts stay two-column while
+  // the container is narrow (long DE label territory) — the minmax(0,...)
+  // shrink must keep dt/dd non-overlapping there too, not only at ≤520px
+  // single-column or 1280px.
+  test('status facts do not overlap at 600px viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 800 });
+    await page.waitForLoadState('domcontentloaded');
+    const card = page.locator('#tc-imap-status-card');
+    await expect(card).toBeVisible();
+    const cardBox = await card.boundingBox();
+    expect(cardBox).not.toBeNull();
+    expect(cardBox.x).toBeGreaterThanOrEqual(0);
+    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(600);
+    const dtBox = await page.locator('.tc-imap-status-facts dt').first().boundingBox();
+    const ddBox = await page.locator('.tc-imap-status-facts dd').first().boundingBox();
+    expect(dtBox).not.toBeNull();
+    expect(ddBox).not.toBeNull();
+    const overlaps =
+      dtBox.x < ddBox.x + ddBox.width && ddBox.x < dtBox.x + dtBox.width &&
+      dtBox.y < ddBox.y + ddBox.height && ddBox.y < dtBox.y + dtBox.height;
+    expect(overlaps).toBe(false);
+    await expect.poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(600);
   });
 
   // MH-02: Actionable review link appears when ignored_review_count > 0
@@ -260,15 +287,46 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     // scroll it into view first, then keep the visibility assertions.
     await page.locator('text=E2E Review Seed One').first().scrollIntoViewIfNeeded();
     await expect(page.locator('text=E2E Review Seed One')).toBeVisible();
-    await expect(page.locator('text=e2e-sender@example.com')).toBeVisible();
-    await expect(page.locator('text=Blocked by safety limit')).toBeVisible();
+    await expect(page.locator('text=e2e-sender@example.com').first()).toBeVisible();
+    await expect(page.locator('text=Blocked by safety limit').first()).toBeVisible();
     await expect(page.locator('text=Sender not authorized')).toBeVisible();
     await expect(page.locator('text=Unknown sender')).toBeVisible();
     await expect(page.locator('text=Unread in mailbox — review in your mail client').first()).toBeVisible();
+    // FM-05 compact summary head: mailbox address label + last-check label.
+    await expect(page.locator('#tc-inbound-mail-review-page').getByText(/Support address/)).toBeVisible();
+    await expect(page.locator('#tc-inbound-mail-review-page').getByText(/Last check/)).toBeVisible();
 
     // XSS: the seeded subject must render as literal text, never as an element.
     await expect(page.locator('text=<img src=x onerror=alert(1)>E2E')).toBeVisible();
     expect(await page.locator('table img').count()).toBe(0);
+    // AC-17a page-level reflow: the review page itself must not scroll
+    // horizontally at either project viewport (internal card/table wrap
+    // scrolling is the app pattern; document-level overflow is not).
+    const vw = page.viewportSize().width;
+    await expect.poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(vw);
+  });
+
+  // FM-02 REAL-COUNT regression (found 2026-12-11 re-verification): the DI
+  // factory for InboundMailConfigService omitted the mapper arg, so the
+  // production status payload always reported ignored_review_count=0 and
+  // the review link never rendered on a real instance — while every
+  // mocked-API test above stayed green. This leg uses NO route mocks: with
+  // the base seed (2 review rows, no dismiss timestamp) the server-rendered
+  // status card must show count 2 and the review link.
+  test('status card shows real seeded review count without mocks', async ({ page }) => {
+    await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
+    await ensureAuthenticated(page);
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    if ((await page.locator('text=E2E Review Seed One').count()) === 0) {
+      test.skip(true, 'review seed rows not present — run e2e/tc_seed_review_pdo.php first');
+      return;
+    }
+    await page.goto(BASE_URL + SETTINGS_PAGE, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#settings-inbound-mail-heading', { timeout: 30_000 });
+    await expect.poll(() => page.locator('#tc-imap-ignored-count').textContent(), { timeout: 15_000 }).toBe('2');
+    await expect(page.locator('.tc-imap-review-link')).toBeVisible();
   });
 
   // MH-05 empty branch (executed 2026-12-10 review fix; previously
@@ -309,5 +367,85 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     const page2Rows = await page.locator('text=E2E Pagination Row').count();
     expect(page2Rows).toBeGreaterThanOrEqual(1);
     expect(page2Rows).toBeLessThanOrEqual(3);
+  });
+
+  // MH-04 ordering-position leg (was DEVIATED: equal seeded timestamps
+  // allowed presence-only assertions). --seed-ordered inserts rows with
+  // distinct received_at; assert newest-first DOM position.
+  test('review page orders rows newest first by received_at', async ({ page }) => {
+    await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
+    await ensureAuthenticated(page);
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    if ((await page.locator('text=E2E Order Newest').count()) === 0) {
+      test.skip(true, 'ordering seed absent — run tc_seed_review_pdo.php --seed-ordered first');
+      return;
+    }
+    const subjects = await page.locator('tbody td[data-cell="Subject"]').allInnerTexts();
+    const idx = (needle) => subjects.findIndex((t) => t.includes(needle));
+    expect(idx('E2E Order Newest')).toBeGreaterThanOrEqual(0);
+    expect(idx('E2E Order Newest')).toBeLessThan(idx('E2E Order Middle'));
+    expect(idx('E2E Order Middle')).toBeLessThan(idx('E2E Order Oldest'));
+  });
+
+  // MH-04/MH-07 clamp leg (was source-read only). --seed-clamp inserts 105
+  // rows (+2 base = 107): limit=9999 must render exactly the 100-row cap,
+  // and invalid limit/offset must normalize to the defaults (50/0).
+  test('review page clamps limit to 100 and normalizes invalid params', async ({ page }) => {
+    await page.goto(BASE_URL + REVIEW_PAGE + '?limit=9999&offset=0', { waitUntil: 'domcontentloaded' });
+    await ensureAuthenticated(page);
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    if ((await page.locator('text=E2E Clamp Row').count()) === 0) {
+      test.skip(true, 'clamp seed absent — run tc_seed_review_pdo.php --seed-clamp first');
+      return;
+    }
+    expect(await page.locator('#tc-inbound-mail-review-page tbody tr').count()).toBe(100);
+
+    await page.goto(BASE_URL + REVIEW_PAGE + '?limit=abc&offset=-5', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    expect(await page.locator('#tc-inbound-mail-review-page tbody tr').count()).toBe(50);
+  });
+
+  // MH-04/MH-05 huge-offset leg: offset beyond the last page must clamp
+  // server-side to the last page (truthful head count, rows rendered,
+  // Previous available) instead of an inverted "Showing 10000–9999 of N"
+  // over a misleading empty state. Runs in the --seed-clamp phase
+  // (105 clamp rows + 2 base rows = 107).
+  test('review page clamps offset beyond last page', async ({ page }) => {
+    await page.goto(BASE_URL + REVIEW_PAGE + '?limit=50&offset=9999', { waitUntil: 'domcontentloaded' });
+    await ensureAuthenticated(page);
+    await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
+    if ((await page.locator('text=E2E Clamp Row').count()) === 0) {
+      test.skip(true, 'clamp seed absent — run tc_seed_review_pdo.php --seed-clamp first');
+      return;
+    }
+    const rowCount = await page.locator('#tc-inbound-mail-review-page tbody tr').count();
+    expect(rowCount).toBeGreaterThan(0);
+    expect(rowCount).toBeLessThan(50);
+    await expect(page.locator('#tc-inbound-mail-review-page')).toContainText('of 107');
+    await expect(page.locator('#tc-inbound-mail-review-page')).not.toContainText('10000');
+    await expect(page.locator('a', { hasText: 'Previous page' })).toBeVisible();
+  });
+
+  // NFR Accessibility leg (2026-12-11 re-verification): axe scoped to the
+  // feature subtrees. Page-level runs additionally flag NC-core markup
+  // (#unified-search-trigger aria-allowed-attr) and pre-existing app-shell
+  // landmarks (region) — outside this feature's fence. The in-scope bar is
+  // zero critical/serious violations. Regression guard for the 2026-12-11
+  // fix: the scrollable review table-wrap must stay focusable as a labelled
+  // region (role="region" tabindex="0" aria-labelledby), matching the app's
+  // established tc-table-wrap pattern.
+  test('axe: no critical/serious violations inside feature surfaces', async ({ page }) => {
+    const surfaces = [
+      [REVIEW_PAGE, '#tc-page-title', '#tc-inbound-mail-review-page'],
+      [SETTINGS_PAGE, '#settings-inbound-mail-heading', '#tc-imap-status-card'],
+    ];
+    for (const [path, readySel, scopeSel] of surfaces) {
+      await page.goto(BASE_URL + path, { waitUntil: 'domcontentloaded' });
+      await ensureAuthenticated(page);
+      await page.waitForSelector(readySel, { timeout: 30_000 });
+      const results = await new AxeBuilder({ page }).include(scopeSel).analyze();
+      const blocking = results.violations.filter((v) => ['critical', 'serious'].includes(v.impact));
+      expect(blocking, `${path}: ${JSON.stringify(blocking.map((v) => [v.id, v.impact]))}`).toEqual([]);
+    }
   });
 });
