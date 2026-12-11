@@ -45,9 +45,9 @@ $shownTo = $offset + count($items);
 								</a>
 							</div>
 						<?php else: ?>
-							<p class="helpdesk-text-muted">
-								<?php p($l->t('inbound_address_label')); ?>: <?php p(trim((string)($_['reviewMailboxAddress'] ?? '')) !== '' ? (string)$_['reviewMailboxAddress'] : '—'); ?>
-								· <?php p($l->t('inbound_status_last_sync')); ?>: <?php p(trim((string)($_['reviewLastSyncAt'] ?? '')) !== '' ? (string)$_['reviewLastSyncAt'] : '—'); ?>
+							<p class="helpdesk-text-muted tc-inbound-review-mailbox-summary">
+								<span class="tc-inbound-review-mailbox-address-label"><?php p($l->t('inbound_address_label')); ?></span>: <?php p(trim((string)($_['reviewMailboxAddress'] ?? '')) !== '' ? (string)$_['reviewMailboxAddress'] : '—'); ?>
+								· <span class="tc-inbound-review-last-sync-label"><?php p($l->t('inbound_status_last_sync')); ?></span>: <?php p(trim((string)($_['reviewLastSyncAt'] ?? '')) !== '' ? (string)$_['reviewLastSyncAt'] : '—'); ?>
 							</p>
 							<p class="helpdesk-text-muted">
 								<?php p($l->t('inbound_review_showing_count', [(string)$shownFrom, (string)$shownTo, (string)$total])); ?>

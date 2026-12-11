@@ -483,6 +483,7 @@ OC.L10N.register(
 	"clear_name_identify_project" : "Ein klarer Name zur Identifizierung dieses Projekts",
 	"clear_search" : "Suche löschen",
 	"clear_selection" : "Auswahl löschen",
+	"Click to choose a transfer file" : "Wählen Sie eine Transferdatei aus",
 	"Click to choose files" : "Klicken Sie, um Dateien auszuwählen",
 	"click_here_if_not_redirected" : "Klicken Sie hier, wenn Sie nicht automatisch weitergeleitet werden",
 	"click_to_choose" : "Klicken zum Auswählen...",
@@ -2084,6 +2085,7 @@ OC.L10N.register(
 	"operation_failed" : "Vorgang fehlgeschlagen",
 	"optional" : "Freiwillig",
 	"or drag and drop here" : "oder hierher ziehen",
+	"or drag and drop the .nctransfer file here" : "oder ziehen Sie die .nctransfer-Datei hierher",
 	"or_drag_drop_here" : "oder hierher ziehen",
 	"Organisation license" : "Organisationslizenz",
 	"organization_or_individual" : "Organisations- oder Einzelname (wird überall angezeigt)",
@@ -3230,6 +3232,6 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} Anhangsplätze verbleibend",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} Buchungen in diesem Zeitraum. Wählen Sie einen Kalendermonat, um einen einzelnen Monat zu fokussieren.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} Buchungen im Hauptbuch für {monthLabel}.",
-	"{used} of {total} seats used" : "{used} von {total} Plätzen belegt"
+	"{used} of {total} seats used" : "{used} von {total} Plätzen genutzt"
 	}
 );

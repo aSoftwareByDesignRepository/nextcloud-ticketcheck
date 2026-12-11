@@ -554,6 +554,7 @@
 		"clear_name_identify_project": "A clear name to identify this project",
 		"clear_search": "Clear search",
 		"clear_selection": "Clear selection",
+		"Click to choose a transfer file": "Click to choose a transfer file",
 		"Click to choose files": "Click to choose files",
 		"click_here_if_not_redirected": "Click here if not redirected automatically",
 		"click_to_choose": "Click to choose...",
@@ -2155,6 +2156,7 @@
 		"operation_failed": "Operation failed",
 		"optional": "Optional",
 		"or drag and drop here": "or drag and drop here",
+		"or drag and drop the .nctransfer file here": "or drag and drop the .nctransfer file here",
 		"or_drag_drop_here": "or drag and drop here",
 		"Organisation license": "Organisation license",
 		"organization_or_individual": "Organization or individual name (this will be shown everywhere)",
@@ -3302,5 +3304,6 @@
 		"{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} bookings fall into this date range. Pick a calendar month to focus one month.",
 		"{count} bookings in the ledger for {monthLabel}.": "{count} bookings in the ledger for {monthLabel}.",
 		"{used} of {total} seats used": "{used} of {total} seats used"
-	}
+	},
+	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

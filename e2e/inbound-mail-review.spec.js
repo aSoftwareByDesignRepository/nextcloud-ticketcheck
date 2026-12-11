@@ -293,8 +293,8 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     await expect(page.locator('text=Unknown sender')).toBeVisible();
     await expect(page.locator('text=Unread in mailbox — review in your mail client').first()).toBeVisible();
     // FM-05 compact summary head: mailbox address label + last-check label.
-    await expect(page.locator('#tc-inbound-mail-review-page').getByText(/Support address/)).toBeVisible();
-    await expect(page.locator('#tc-inbound-mail-review-page').getByText(/Last check/)).toBeVisible();
+    await expect(page.locator('#tc-inbound-mail-review-page .tc-inbound-review-mailbox-address-label')).toBeVisible();
+    await expect(page.locator('#tc-inbound-mail-review-page .tc-inbound-review-last-sync-label')).toBeVisible();
 
     // XSS: the seeded subject must render as literal text, never as an element.
     await expect(page.locator('text=<img src=x onerror=alert(1)>E2E')).toBeVisible();
