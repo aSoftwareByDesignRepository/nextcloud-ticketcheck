@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Changed (whitelabel Tier-1, suite/whitelabel-2026-11 — 2026-12-11)
+### Changed (whitelabel Tier-1, suite/whitelabel-2026-11-05 — 2026-12-11)
 
 - **Mail brand footer + vendor-neutral footers:** every outgoing mail now carries the configured sender brand (`email_from_name`) as footer line in text and HTML bodies (`EmailService` choke point; guest-portal mail via `GuestMailOutboxService`, which now takes a required `IConfig`). The `email_*_footer` l10n strings no longer name the product in any locale (clause removed, translations otherwise untouched). Stock installs without a configured brand are unaffected in guest mail; staff mail defaults to the existing `Helpdesk` sender name.
 

@@ -523,7 +523,7 @@ class EmailService
             return false;
         }
 
-        // Whitelabel Tier-1 brand line (suite/whitelabel-2026-11 MH-01):
+        // Whitelabel Tier-1 brand line (suite/whitelabel-2026-11-05 MH-01):
         // every mail leaving this choke point carries the configured sender
         // brand (`email_from_name`, sanitized) as its footer — customer-
         // facing mail must never brand itself with the product name. The

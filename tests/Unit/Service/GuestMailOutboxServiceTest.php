@@ -189,7 +189,7 @@ final class GuestMailOutboxServiceTest extends TestCase
         self::assertSame(1, $result['deferred']);
     }
 
-    /** Whitelabel Tier-1 (suite/whitelabel-2026-11 MH-01): a configured
+    /** Whitelabel Tier-1 (suite/whitelabel-2026-11-05 MH-01): a configured
      *  sender brand signs guest mail; CR/LF in the stored brand is stripped. */
     public function testDrainAppendsConfiguredBrandFooter(): void
     {

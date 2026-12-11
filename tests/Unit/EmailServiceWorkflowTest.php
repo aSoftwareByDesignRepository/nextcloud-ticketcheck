@@ -686,7 +686,7 @@ class EmailServiceWorkflowTest extends TestCase
         return $m->invoke($service, $ticketId, $customerEmail);
     }
 
-    /** Whitelabel Tier-1 (suite/whitelabel-2026-11 MH-01): every mail out
+    /** Whitelabel Tier-1 (suite/whitelabel-2026-11-05 MH-01): every mail out
      *  of the sendEmail choke point carries the configured sender brand as
      *  footer in both bodies — never the vendor product name. */
     public function testSendEmailAppendsConfiguredBrandFooterToBothBodies(): void

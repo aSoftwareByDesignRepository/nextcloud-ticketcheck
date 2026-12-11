@@ -139,7 +139,7 @@ class GuestMailOutboxService
     {
         $l = $this->l10nFactory->get('ticketcheck', $locale !== '' ? $locale : null);
         [$subject, $body] = $this->renderTemplate($template, $payload, $l);
-        // Whitelabel Tier-1 brand line (suite/whitelabel-2026-11 MH-01):
+        // Whitelabel Tier-1 brand line (suite/whitelabel-2026-11-05 MH-01):
         // guest mail is the most customer-facing mail there is — when the
         // instance configured a sender brand, it signs the mail. Unset →
         // body unchanged (stock installs see no difference).
