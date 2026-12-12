@@ -1,5 +1,9 @@
 {
 	"translations": {
+		"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_": [
+			"Current status: %n active Nextcloud guest account. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
+			"Current status: %n active Nextcloud guest accounts. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s."
+		],
 		"%1$d of %2$d device slots in use.": "%1$d of %2$d device slots in use.",
 		"%1$d of %2$d seats assigned": "%1$d of %2$d seats assigned",
 		"%1$s (%2$s)": "%1$s (%2$s)",
@@ -1430,7 +1434,8 @@
 		"guest_users_page_title": "Guest Users",
 		"guest_users_subtitle": "Give customers access to view and create tickets",
 		"guest_users_title": "Guest Users",
-		"guest_visibility_current_settings": "Current status: %s active Nextcloud guest account(s). New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
+		"guest_visibility_current_settings": "Current status: %n active Nextcloud guest account. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
+		"guest_visibility_current_settings_plural": "Current status: %n active Nextcloud guest accounts. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
 		"guest_visibility_green": "New guests use portal-link access and no active Nextcloud guest accounts were found. This avoids the TicketCheck guest visibility issue for new guests.",
 		"guest_visibility_heading": "Guest visibility and sharing",
 		"guest_visibility_identity_with_legacy_nc": "New guests use portal-link access (no Nextcloud account). Some existing Nextcloud guest accounts are still present and may still appear in Nextcloud Contacts/file sharing depending on this server's sharing settings.",

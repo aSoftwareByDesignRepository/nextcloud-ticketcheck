@@ -1,6 +1,7 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Aktueller Status: %n aktives Nextcloud-Gastkonto. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.","Aktueller Status: %n aktive Nextcloud-Gastkonten. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s."],
 	"%1$d of %2$d device slots in use." : "%1$d von %2$d Geräteplätzen belegt.",
 	"%1$d of %2$d seats assigned" : "%1$d von %2$d Plätzen belegt",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -1359,7 +1360,8 @@ OC.L10N.register(
 	"guest_users_page_title" : "Gastbenutzer",
 	"guest_users_subtitle" : "Geben Sie Kunden Zugriff zum Anzeigen und Erstellen von Tickets",
 	"guest_users_title" : "Gastbenutzer",
-	"guest_visibility_current_settings" : "Aktueller Status: %s aktive Nextcloud-Gastkonto(en). Modus für neue Gäste: %s. Autovervollständigung auf gleiche Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.",
+	"guest_visibility_current_settings" : "Aktueller Status: %n aktives Nextcloud-Gastkonto. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.",
+	"guest_visibility_current_settings_plural" : "Aktueller Status: %n aktive Nextcloud-Gastkonten. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.",
 	"guest_visibility_green" : "Neue Gäste nutzen Portal-Link-Zugang und es wurden keine aktiven Nextcloud-Gastkonten gefunden. Dadurch wird das Sichtbarkeitsproblem für neue TicketCheck-Gäste vermieden.",
 	"guest_visibility_heading" : "Gast-Sichtbarkeit und Freigaben",
 	"guest_visibility_identity_with_legacy_nc" : "Neue Gäste nutzen Portal-Link-Zugang (kein Nextcloud-Konto). Es sind noch bestehende Nextcloud-Gastkonten vorhanden, die je nach Freigabe-Einstellungen dieses Servers weiterhin in Nextcloud-Kontakten\/Datei-Freigaben erscheinen können.",

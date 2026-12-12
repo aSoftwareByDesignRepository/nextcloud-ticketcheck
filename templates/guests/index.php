@@ -77,8 +77,7 @@ $formatGuestDate = static function ($raw) use ($localeFormat, $l): string {
                             <li><?php p($l->t('guest_visibility_recommend_no_global_mutation')); ?></li>
                         </ul>
                         <p class="helpdesk-form-help" style="margin-top: 0.5rem;">
-                            <?php p($l->t('guest_visibility_current_settings', [
-                                $gvNcGuests,
+                            <?php p($l->n('guest_visibility_current_settings', 'guest_visibility_current_settings_plural', $gvNcGuests, [
                                 $gvEffective === 'identity' ? $l->t('guest_provisioning_mode_identity') : $l->t('guest_provisioning_mode_nc'),
                                 $gvRestrictEnum ? $l->t('enabled') : $l->t('disabled'),
                                 $gvShareGroupOnly ? $l->t('enabled') : $l->t('disabled'),
