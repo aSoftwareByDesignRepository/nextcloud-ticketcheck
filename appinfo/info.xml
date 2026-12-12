@@ -18,6 +18,9 @@
 	<summary lang="nb">Helpdesk med gjesteportal: saker, Kanban, SLA-varsler, kunnskapsbase og toveis e-post i Nextcloud-en deres</summary>
 	<summary lang="pt">Helpdesk com portal de convidados: tickets, Kanban, alertas SLA, base de conhecimento e e-mail bidirecional no vosso Nextcloud</summary>
 	<summary lang="tr">Misafir portalli destek masası: talepler, Kanban, SLA uyarıları, bilgi tabanı ve Nextcloud'unuzda çift yönlü e-posta</summary>
+	<summary lang="ru">Хелпдеск с гостевым порталом: тикеты, Kanban, SLA-оповещения, база знаний и двусторонняя почта на вашем Nextcloud</summary>
+	<summary lang="zh-hans">带访客门户的客服台：工单、看板、SLA 告警、知识库与双向邮件，尽在您的 Nextcloud</summary>
+	<summary lang="zh-hant">帶訪客入口的客服台：工單、看板、SLA 告警、知識庫與雙向郵件，盡在您的 Nextcloud</summary>
 	<description><![CDATA[# TicketCheck: the helpdesk that lives where your data does
 
 Full customer support inside your own Nextcloud: tickets with priorities, categories and assignments, a Kanban board, SLA clocks with breach alerts and escalations, a searchable knowledge base, and a guest portal your customers sign in to without a Nextcloud account.
@@ -453,6 +456,120 @@ Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) TicketCheck'
 - Nextcloud 32–35
 - PHP 8.2–8.5
 - MySQL/MariaDB veya PostgreSQL]]></description>
+	<description lang="zh-hant"><![CDATA[
+# TicketCheck: 長在資料所在地的客服台
+
+在您自己的 Nextcloud 內提供完整客戶支援：帶優先級、分類和指派的工單，看板檢視，帶違約告警和升級的 SLA 時鐘，可搜尋的知識庫，以及您的客戶無需 Nextcloud 帳戶即可登入的訪客入口。
+
+不按坐席計價。沒有 SaaS 中間商。支援對話不離開您的伺服器。
+
+## 團隊為什麼安裝它
+
+- **一切都在一個佇列裡**：清單與看板檢視、快捷篩選、批次操作、帶圖片預覽的附件
+- **訪客真正會用的入口**：客戶獲得僅限客服台的登入：開工單、跟進進度、瀏覽知識庫；其他一律不可達
+- **動真格的 SLA 時鐘**：按專案設目標，違約告警和升級在期限溜走之前觸發
+- **雙向郵件**：來信經 IMAP 變成工單；回覆和每日摘要經 SMTP 發出
+- **能攔工單的知識庫**：分類下的富文字文章，直接在入口中連結
+- **為多客戶而生**：專案把每個客戶的工單、聯絡人和入口用戶乾淨分隔
+- **需要時的數字**：圖表和 CSV 匯出
+- **介面支援 13 種語言**
+
+## 明確邊界
+
+- 入站郵件按計畫輪詢，非即時推送。
+- 稽核條目僅附加。
+- 聲明的資料庫：MySQL/MariaDB 和 PostgreSQL。
+
+## 歡迎回饋
+
+有粗糙之處或缺少功能？請在 GitHub 提 issue（https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues）或致信 info@software-by-design.de。來自真實客服台的報告決定下一步構建什麼。
+
+## 資助聲明
+
+TicketCheck（資助專案 NEXTICK）由德國聯邦研究、技術與航太部（BMFTR）透過 Prototype Fund 計畫（https://www.prototypefund.de/）資助，資助措施「Software Sprint」（第二批），2026 年 6 月至 11 月（資助編號：16IS26S24）。完整原始碼以 AGPL-3.0-or-later 授權作為自由開源軟體發佈。
+
+## 環境需求
+
+- Nextcloud 32–35
+- PHP 8.2–8.5
+- MySQL/MariaDB 或 PostgreSQL
+	]]></description>
+	<description lang="zh-hans"><![CDATA[
+# TicketCheck: 长在数据所在地的客服台
+
+在您自己的 Nextcloud 内提供完整客户支持：带优先级、分类和指派的工单，看板视图，带违约告警和升级的 SLA 时钟，可搜索的知识库，以及您的客户无需 Nextcloud 账户即可登录的访客门户。
+
+不按坐席计价。没有 SaaS 中间商。支持对话不离开您的服务器。
+
+## 团队为什么安装它
+
+- **一切都在一个队列里**：列表与看板视图、快捷筛选、批量操作、带图片预览的附件
+- **访客真正会用的门户**：客户获得仅限客服台的登录：开工单、跟进进度、浏览知识库；其他一律不可达
+- **动真格的 SLA 时钟**：按项目设目标，违约告警和升级在期限溜走之前触发
+- **双向邮件**：来信经 IMAP 变成工单；回复和每日摘要经 SMTP 发出
+- **能拦工单的知识库**：分类下的富文本文章，直接在门户中链接
+- **为多客户而生**：项目把每个客户的工单、联系人和门户用户干净分隔
+- **需要时的数字**：图表和 CSV 导出
+- **界面支持 13 种语言**
+
+## 明确边界
+
+- 入站邮件按计划轮询，非实时推送。
+- 审计条目仅追加。
+- 声明的数据库：MySQL/MariaDB 和 PostgreSQL。
+
+## 欢迎反馈
+
+有粗糙之处或缺少功能？请在 GitHub 提 issue（https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues）或致信 info@software-by-design.de。来自真实客服台的报告决定下一步构建什么。
+
+## 资助声明
+
+TicketCheck（资助项目 NEXTICK）由德国联邦研究、技术与航天部（BMFTR）通过 Prototype Fund 计划（https://www.prototypefund.de/）资助，资助措施"Software Sprint"（第二批），2026 年 6 月至 11 月（资助编号：16IS26S24）。完整源代码以 AGPL-3.0-or-later 许可作为自由开源软件发布。
+
+## 环境要求
+
+- Nextcloud 32–35
+- PHP 8.2–8.5
+- MySQL/MariaDB 或 PostgreSQL
+	]]></description>
+	<description lang="ru"><![CDATA[
+# TicketCheck: хелпдеск там, где лежат ваши данные
+
+Полноценная поддержка клиентов внутри вашего собственного Nextcloud: тикеты с приоритетами, категориями и назначениями, доска Kanban, SLA-часы с оповещениями о нарушениях и эскалациями, поисковая база знаний и гостевой портал, куда ваши клиенты входят без аккаунта Nextcloud.
+
+Без цены за агента. Без SaaS-посредника. Никакие разговоры с клиентами не покидают ваш сервер.
+
+## Почему команды её ставят
+
+- **Всё в одной очереди**: списковый и канбан-виды, быстрые фильтры, массовые действия, вложения с предпросмотром картинок
+- **Портал, которым гости реально пользуются**: клиенты получают вход только в хелпдеск: открыть тикет, следить за ходом, листать базу знаний; больше ничего недоступно
+- **SLA-часы, которые всерьёз**: цели на проект, оповещения о нарушениях и эскалации до того, как сроки сорвутся
+- **Почта в обе стороны**: входящие письма становятся тикетами через IMAP; ответы и ежедневный дайджест уходят через SMTP
+- **База знаний, которая отбивает тикеты**: rich-text статьи в категориях, ссылки прямо в портале
+- **Построена под нескольких клиентов**: проекты держат тикеты, контакты и портальных пользователей каждого клиента чисто разделёнными
+- **Цифры когда нужны**: графики и CSV-экспорт
+- **Интерфейс на 13 языках**
+
+## Чёткие границы
+
+- Входящая почта опрашивается по расписанию, не real-time push.
+- Записи аудита: append-only.
+- Заявленные базы данных: MySQL/MariaDB и PostgreSQL.
+
+## Обратная связь приветствуется
+
+Что-то шероховато, чего-то не хватает? Откройте issue на GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) или напишите на info@software-by-design.de. Отчёты из реальных хелпдесков определяют, что строится дальше.
+
+## Финансирование
+
+TicketCheck (грантовый проект NEXTICK) финансируется Федеральным министерством исследований, технологий и космоса Германии (BMFTR) в рамках программы Prototype Fund (https://www.prototypefund.de/), мера «Software Sprint» (второй поток), с июня по ноябрь 2026 (Förderkennzeichen: 16IS26S24). Полный исходный код опубликован как свободное ПО с открытым кодом под лицензией AGPL-3.0-or-later.
+
+## Требования
+
+- Nextcloud 32–35
+- PHP 8.2–8.5
+- MySQL/MariaDB или PostgreSQL
+	]]></description>
 
 	<version>2.7.1</version>
 	<licence>agpl</licence>
