@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Aktualny status: %n aktywne konto gościa Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.","Aktualny status: %n aktywne konta gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.","Aktualny status: %n aktywnych kont gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s."],
 	"%1$d of %2$d device slots in use." : "Użyto %1$d z %2$d miejsc dla urządzeń.",
 	"%1$d of %2$d seats assigned" : "%1$d z %2$d miejsc przypisanych",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 pilne zgłoszenie bez aktualizacji przez ponad 2 dni wymaga natychmiastowej uwagi!","%n pilne zgłoszenia bez aktualizacji przez ponad 2 dni wymagają natychmiastowej uwagi!","%n pilnych zgłoszeń bez aktualizacji przez ponad 2 dni wymaga natychmiastowej uwagi!"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Ten komentarz ma %n załącznik. Zostanie on trwale usunięty.","Ten komentarz ma %n załączniki. Zostaną one trwale usunięte.","Ten komentarz ma %n załączników. Zostaną one trwale usunięte."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Usunąć ten zasób? Zostanie usunięty z 1 powiązanego zgłoszenia.","Usunąć ten zasób? Zostanie usunięty z %n powiązanych zgłoszeń.","Usunąć ten zasób? Zostanie usunięty z %n powiązanych zgłoszeń."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Aktualny status: %n aktywne konto gościa Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.","Aktualny status: %n aktywne konta gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.","Aktualny status: %n aktywnych kont gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["Przenieś %n element…","Przenieś %n elementy…","Przenieś %n elementów…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n załącznik","%n załączniki","%n załączników"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n komentarz","%n komentarze","%n komentarzy"],

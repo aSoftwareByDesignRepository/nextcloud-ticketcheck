@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["当前状态：%n 个活跃的 Nextcloud 访客账户。新访客模式：%s。自动补全限制为同组：%s。共享限制为群组成员：%s。"],
 	"%1$d of %2$d device slots in use." : "已使用 %2$d 个设备名额中的 %1$d 个。",
 	"%1$d of %2$d seats assigned" : "已指派 %2$d 个席位中的 %1$d 个",
 	"%1$s (%2$s)" : "%1$s（%2$s）",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["%n 个紧急工单超过 2 天未更新，需要立即处理"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["此评论有 %n 个附件，将被永久删除。"],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["删除此资源？它将从 %n 个关联工单中移除。"],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["当前状态：%n 个活跃的 Nextcloud 访客账户。新访客模式：%s。自动补全限制为同组：%s。共享限制为群组成员：%s。"],
 	"_move_items_button_::_move_items_button_plural_" : ["移动 %n 个项目…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n 个附件"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n 条评论"],

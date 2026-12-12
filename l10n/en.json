@@ -1,9 +1,5 @@
 {
 	"translations": {
-		"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_": [
-			"Current status: %n active Nextcloud guest account. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
-			"Current status: %n active Nextcloud guest accounts. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s."
-		],
 		"%1$d of %2$d device slots in use.": "%1$d of %2$d device slots in use.",
 		"%1$d of %2$d seats assigned": "%1$d of %2$d seats assigned",
 		"%1$s (%2$s)": "%1$s (%2$s)",
@@ -98,6 +94,10 @@
 		"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._": [
 			"Delete this resource? It will be removed from 1 linked ticket.",
 			"Delete this resource? It will be removed from %n linked tickets."
+		],
+		"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_": [
+			"Current status: %n active Nextcloud guest account. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s.",
+			"Current status: %n active Nextcloud guest accounts. New guest mode: %s. Autocomplete limited to same groups: %s. Sharing limited to group members: %s."
 		],
 		"_move_items_button_::_move_items_button_plural_": [
 			"Move %n item…",

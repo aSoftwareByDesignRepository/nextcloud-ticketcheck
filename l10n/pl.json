@@ -1,10 +1,5 @@
 {
 	"translations": {
-		"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_": [
-			"Aktualny status: %n aktywne konto gościa Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.",
-			"Aktualny status: %n aktywne konta gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.",
-			"Aktualny status: %n aktywnych kont gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s."
-		],
 		"%1$d of %2$d device slots in use.": "Użyto %1$d z %2$d miejsc dla urządzeń.",
 		"%1$d of %2$d seats assigned": "%1$d z %2$d miejsc przypisanych",
 		"%1$s (%2$s)": "%1$s (%2$s)",
@@ -114,6 +109,11 @@
 			"Usunąć ten zasób? Zostanie usunięty z 1 powiązanego zgłoszenia.",
 			"Usunąć ten zasób? Zostanie usunięty z %n powiązanych zgłoszeń.",
 			"Usunąć ten zasób? Zostanie usunięty z %n powiązanych zgłoszeń."
+		],
+		"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_": [
+			"Aktualny status: %n aktywne konto gościa Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.",
+			"Aktualny status: %n aktywne konta gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s.",
+			"Aktualny status: %n aktywnych kont gości Nextcloud. Nowy tryb gościa: %s. Autouzupełnianie ograniczone do tych samych grup: %s. Udostępnianie ograniczone do członków grupy: %s."
 		],
 		"_move_items_button_::_move_items_button_plural_": [
 			"Przenieś %n element…",

@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Stato attuale: %n account ospite Nextcloud attivo. Nuova modalità ospite: %s. Completamento automatico limitato agli stessi gruppi: %s. Condivisione limitata ai membri del gruppo: %s.","Stato attuale: %n account guest Nextcloud attivi. Nuova modalità ospite: %s. Completamento automatico limitato agli stessi gruppi: %s. Condivisione limitata ai membri del gruppo: %s."],
 	"%1$d of %2$d device slots in use." : "%1$d slot dispositivo su %2$d in uso.",
 	"%1$d of %2$d seats assigned" : "%1$d di %2$d posti assegnati",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 ticket urgente senza aggiornamenti da più di 2 giorni richiede attenzione immediata!","%n ticket urgenti senza aggiornamenti da più di 2 giorni richiedono attenzione immediata!"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Questo commento ha %n allegato. Verrà eliminato definitivamente.","Questo commento ha %n allegati. Verranno eliminati definitivamente."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Eliminare questa risorsa? Verrà rimossa da 1 ticket collegato.","Eliminare questa risorsa? Verrà rimossa da %n ticket collegati."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Stato attuale: %n account ospite Nextcloud attivo. Nuova modalità ospite: %s. Completamento automatico limitato agli stessi gruppi: %s. Condivisione limitata ai membri del gruppo: %s.","Stato attuale: %n account guest Nextcloud attivi. Nuova modalità ospite: %s. Completamento automatico limitato agli stessi gruppi: %s. Condivisione limitata ai membri del gruppo: %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["Sposta %n elemento…","Sposta %n elementi…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n allegato","%n allegati"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n commento","%n commenti"],

@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Aktueller Status: %n aktives Nextcloud-Gastkonto. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.","Aktueller Status: %n aktive Nextcloud-Gastkonten. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s."],
 	"%1$d of %2$d device slots in use." : "%1$d von %2$d Geräteplätzen belegt.",
 	"%1$d of %2$d seats assigned" : "%1$d von %2$d Plätzen belegt",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 dringendes Ticket ohne Updates seit 2+ Tagen benötigt sofortige Aufmerksamkeit!","%n dringende Tickets ohne Updates seit 2+ Tagen benötigen sofortige Aufmerksamkeit!"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Dieser Kommentar hat %n Anhang. Er wird endgültig gelöscht.","Dieser Kommentar hat %n Anhänge. Diese werden endgültig gelöscht."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Diese Ressource löschen? Sie wird aus 1 verknüpften Ticket entfernt.","Diese Ressource löschen? Sie wird aus %n verknüpften Tickets entfernt."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Aktueller Status: %n aktives Nextcloud-Gastkonto. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s.","Aktueller Status: %n aktive Nextcloud-Gastkonten. Neuer Gastmodus: %s. Autovervollständigung auf dieselben Gruppen beschränkt: %s. Teilen auf Gruppenmitglieder beschränkt: %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["%n Element verschieben…","%n Elemente verschieben…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n Anhang","%n Anhänge"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n Kommentar","%n Kommentare"],

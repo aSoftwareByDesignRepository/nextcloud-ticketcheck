@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Nuværende status: %n aktiv Nextcloud-gæstekonto. Ny gæstetilstand: %s. Automatisk udfyldning begrænset til de samme grupper: %s. Deling begrænset til gruppemedlemmer: %s.","Nuværende status: %n aktive Nextcloud-gæstekonti. Ny gæstetilstand: %s. Automatisk udfyldning begrænset til de samme grupper: %s. Deling begrænset til gruppemedlemmer: %s."],
 	"%1$d of %2$d device slots in use." : "%1$d af %2$d enhedspladser i brug.",
 	"%1$d of %2$d seats assigned" : "%1$d af %2$d pladser tildelt",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 akut sag uden opdateringer i 2+ dage kræver øjeblikkelig opmærksomhed!","%n akutte sager uden opdateringer i 2+ dage kræver øjeblikkelig opmærksomhed!"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Denne kommentar har %n vedhæftelse. Den slettes permanent.","Denne kommentar har %n vedhæftelser. De slettes permanent."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Slet denne ressource? Den fjernes fra 1 tilknyttet sag.","Slet denne ressource? Den fjernes fra %n tilknyttede sager."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Nuværende status: %n aktiv Nextcloud-gæstekonto. Ny gæstetilstand: %s. Automatisk udfyldning begrænset til de samme grupper: %s. Deling begrænset til gruppemedlemmer: %s.","Nuværende status: %n aktive Nextcloud-gæstekonti. Ny gæstetilstand: %s. Automatisk udfyldning begrænset til de samme grupper: %s. Deling begrænset til gruppemedlemmer: %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["Flyt %n element…","Flyt %n elementer…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n vedhæftelse","%n vedhæftelser"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n kommentar","%n kommentarer"],

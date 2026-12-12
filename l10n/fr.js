@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Statut actuel : %n compte invité Nextcloud actif. Nouveau mode invité : %s. Saisie automatique limitée aux mêmes groupes : %s. Partage limité aux membres du groupe : %s.","Statut actuel : %n comptes invités Nextcloud actifs. Nouveau mode invité : %s. Saisie automatique limitée aux mêmes groupes : %s. Partage limité aux membres du groupe : %s."],
 	"%1$d of %2$d device slots in use." : "%1$d emplacements d’appareil sur %2$d utilisés.",
 	"%1$d of %2$d seats assigned" : "%1$d sur %2$d places attribuées",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 ticket urgent sans mise à jour depuis plus de 2 jours nécessite une attention immédiate !","%n tickets urgents sans mise à jour depuis plus de 2 jours nécessitent une attention immédiate !"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Ce commentaire a %n pièce jointe. Elle sera définitivement supprimée.","Ce commentaire a %n pièces jointes. Elles seront définitivement supprimées."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Supprimer cette ressource ? Elle sera retirée de 1 ticket lié.","Supprimer cette ressource ? Elle sera retirée de %n tickets liés."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Statut actuel : %n compte invité Nextcloud actif. Nouveau mode invité : %s. Saisie automatique limitée aux mêmes groupes : %s. Partage limité aux membres du groupe : %s.","Statut actuel : %n comptes invités Nextcloud actifs. Nouveau mode invité : %s. Saisie automatique limitée aux mêmes groupes : %s. Partage limité aux membres du groupe : %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["Déplacer %n élément…","Déplacer %n éléments…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n pièce jointe","%n pièces jointes"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n commentaire","%n commentaires"],

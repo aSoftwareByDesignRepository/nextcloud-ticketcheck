@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Estado atual: %n conta de convidado Nextcloud ativa. Novo modo de convidado: %s. Preenchimento automático limitado aos mesmos grupos: %s. Partilha limitada aos membros do grupo: %s.","Estado atual: %n contas de convidado Nextcloud ativas. Novo modo de convidado: %s. Preenchimento automático limitado aos mesmos grupos: %s. Partilha limitada aos membros do grupo: %s."],
 	"%1$d of %2$d device slots in use." : "%1$d de %2$d lugares para dispositivos em uso.",
 	"%1$d of %2$d seats assigned" : "%1$d de %2$d lugares atribuídos",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 ticket urgente sem atualizações há mais de 2 dias exige atenção imediata!","%n tickets urgentes sem atualizações há mais de 2 dias exigem atenção imediata!"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Este comentário tem %n anexo. Será eliminado permanentemente.","Este comentário tem %n anexos. Serão eliminados permanentemente."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Eliminar este recurso? Será removido de 1 ticket ligado.","Eliminar este recurso? Será removido de %n tickets ligados."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Estado atual: %n conta de convidado Nextcloud ativa. Novo modo de convidado: %s. Preenchimento automático limitado aos mesmos grupos: %s. Partilha limitada aos membros do grupo: %s.","Estado atual: %n contas de convidado Nextcloud ativas. Novo modo de convidado: %s. Preenchimento automático limitado aos mesmos grupos: %s. Partilha limitada aos membros do grupo: %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["Mover %n item…","Mover %n itens…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n anexo","%n anexos"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n comentário","%n comentários"],

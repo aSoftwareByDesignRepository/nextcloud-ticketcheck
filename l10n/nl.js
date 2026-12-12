@@ -1,7 +1,6 @@
 OC.L10N.register(
 	"ticketcheck",
 	{
-	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Huidige status: %n actief Nextcloud-gastaccount. Nieuwe gastmodus: %s. Automatisch aanvullen beperkt tot dezelfde groepen: %s. Delen beperkt tot groepsleden: %s.","Huidige status: %n actieve Nextcloud-gastaccounts. Nieuwe gastmodus: %s. Automatisch aanvullen beperkt tot dezelfde groepen: %s. Delen beperkt tot groepsleden: %s."],
 	"%1$d of %2$d device slots in use." : "%1$d van %2$d apparaatplaatsen in gebruik.",
 	"%1$d of %2$d seats assigned" : "%1$d van %2$d plaatsen toegewezen",
 	"%1$s (%2$s)" : "%1$s (%2$s)",
@@ -52,6 +51,7 @@ OC.L10N.register(
 	"_1 urgent ticket with no updates for 2+ days requires immediate attention!_::_%n urgent tickets with no updates for 2+ days require immediate attention!_" : ["1 dringend ticket zonder updates sinds 2+ dagen vereist onmiddellijke aandacht!","%n dringende tickets zonder updates sinds 2+ dagen vereisen onmiddellijke aandacht!"],
 	"_comment_delete_attachments_warning_::_comment_delete_attachments_warning_plural_" : ["Deze reactie heeft %n bijlage. Deze wordt definitief verwijderd.","Deze reactie heeft %n bijlagen. Deze worden definitief verwijderd."],
 	"_Delete this resource? It will be removed from 1 linked ticket._::_Delete this resource? It will be removed from %n linked tickets._" : ["Deze resource verwijderen? Hij wordt uit 1 gekoppeld ticket verwijderd.","Deze resource verwijderen? Hij wordt uit %n gekoppelde tickets verwijderd."],
+	"_guest_visibility_current_settings_::_guest_visibility_current_settings_plural_" : ["Huidige status: %n actief Nextcloud-gastaccount. Nieuwe gastmodus: %s. Automatisch aanvullen beperkt tot dezelfde groepen: %s. Delen beperkt tot groepsleden: %s.","Huidige status: %n actieve Nextcloud-gastaccounts. Nieuwe gastmodus: %s. Automatisch aanvullen beperkt tot dezelfde groepen: %s. Delen beperkt tot groepsleden: %s."],
 	"_move_items_button_::_move_items_button_plural_" : ["%n item verplaatsen…","%n items verplaatsen…"],
 	"_move_line_count_attachments_::_move_line_count_attachments_plural_" : ["%n bijlage","%n bijlagen"],
 	"_move_line_count_comments_::_move_line_count_comments_plural_" : ["%n reactie","%n reacties"],
