@@ -20,7 +20,6 @@ class InboundMessageMapperReviewTest extends TestCase
 	{
 		$mapper = $this->mapper();
 		$method = new \ReflectionMethod(InboundMessageMapper::class, 'sanitizeReviewActions');
-		$method->setAccessible(true);
 
 		$allowed = $method->invoke($mapper, [
 			InboundMessage::ACTION_IGNORED_CAP,
@@ -53,7 +52,6 @@ class InboundMessageMapperReviewTest extends TestCase
 	{
 		$mapper = $this->mapper();
 		$method = new \ReflectionMethod(InboundMessageMapper::class, 'sanitizeReviewActions');
-		$method->setAccessible(true);
 
 		$allowed = $method->invoke($mapper, [
 			InboundMessage::ACTION_IGNORED_CAP,

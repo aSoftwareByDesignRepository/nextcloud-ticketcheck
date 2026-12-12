@@ -769,6 +769,34 @@ final class InboundMailConfigService
 		}
 	}
 
+	public function reviewStorageAvailable(): bool
+	{
+		return $this->inboundMessageMapper !== null;
+	}
+
+	/**
+	 * @param list<string> $actions
+	 */
+	public function countReviewItems(array $actions): int
+	{
+		if ($this->inboundMessageMapper === null) {
+			return 0;
+		}
+		return $this->inboundMessageMapper->countReviewItems(self::MAILBOX_ID, $actions);
+	}
+
+	/**
+	 * @param list<string> $actions
+	 * @return list<\OCA\Ticketcheck\Db\InboundMessage>
+	 */
+	public function findReviewItems(array $actions, int $limit, int $offset): array
+	{
+		if ($this->inboundMessageMapper === null) {
+			return [];
+		}
+		return $this->inboundMessageMapper->findReviewItems(self::MAILBOX_ID, $actions, $limit, $offset);
+	}
+
 	public function setUnseenBacklog(int $n): void
 	{
 		$this->setKey('unseen_backlog', (string)max(0, $n));

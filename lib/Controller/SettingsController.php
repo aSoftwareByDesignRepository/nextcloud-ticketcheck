@@ -100,7 +100,6 @@ class SettingsController extends Controller
     private ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts;
     private ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings;
     private ?TcTimeCaptureMapper $timeCaptureMapper;
-    private ?\OCA\Ticketcheck\Db\InboundMessageMapper $inboundMessageMapper;
 
     public function __construct(
         string $appName,
@@ -134,7 +133,6 @@ class SettingsController extends Controller
         ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts = null,
         ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings = null,
         ?TcTimeCaptureMapper $timeCaptureMapper = null,
-        ?\OCA\Ticketcheck\Db\InboundMessageMapper $inboundMessageMapper = null,
     ) {
         parent::__construct($appName, $request);
         $this->permissionService = $permissionService;
@@ -166,7 +164,6 @@ class SettingsController extends Controller
         $this->transferReceipts = $transferReceipts;
         $this->agentSettings = $agentSettings;
         $this->timeCaptureMapper = $timeCaptureMapper;
-        $this->inboundMessageMapper = $inboundMessageMapper;
     }
 
     protected function getFrontEndAssetService(): FrontEndAssetService
@@ -2461,7 +2458,7 @@ class SettingsController extends Controller
             $response->setStatus(Http::STATUS_FORBIDDEN);
             return $this->configureCSPWithNonce($response, 'settings');
         }
-        if ($this->inboundMailConfig === null || $this->inboundMessageMapper === null) {
+        if ($this->inboundMailConfig === null || !$this->inboundMailConfig->reviewStorageAvailable()) {
             $response = $this->renderAppPage(
                 'error',
                 [
@@ -2494,7 +2491,7 @@ class SettingsController extends Controller
             // The review page lists every set-aside row. The dismiss timestamp
             // only silences the status-card notice (FM-07); it must not hide
             // evidence from the admin who deliberately opens this page.
-            $total = $this->inboundMessageMapper->countReviewItems(InboundMailConfigService::MAILBOX_ID, $actions);
+            $total = $this->inboundMailConfig->countReviewItems($actions);
             // A hand-edited offset beyond the last page would otherwise render
             // an inverted "Showing 10000–9999 of N" head count over a misleading
             // empty state. Clamp to the last page start so the count the admin
@@ -2502,7 +2499,7 @@ class SettingsController extends Controller
             if ($total > 0 && $offset >= $total) {
                 $offset = intdiv($total - 1, $limit) * $limit;
             }
-            $rows = $this->inboundMessageMapper->findReviewItems(InboundMailConfigService::MAILBOX_ID, $actions, $limit, $offset);
+            $rows = $this->inboundMailConfig->findReviewItems($actions, $limit, $offset);
             $items = array_map(function (\OCA\Ticketcheck\Db\InboundMessage $row) use ($l): array {
                 return [
                     'id' => (int)$row->getId(),

@@ -121,7 +121,6 @@ class SettingsControllerInboundMailReviewTest extends TestCase
 			null,
 			null,
 			null,
-			$this->inboundMessageMapper,
 		);
 	}
 
@@ -190,7 +189,6 @@ class SettingsControllerInboundMailReviewTest extends TestCase
 	{
 		$c = $this->controller();
 		$prop = new \ReflectionProperty(SettingsController::class, 'inboundMailDetect');
-		$prop->setAccessible(true);
 		$prop->setValue($c, null);
 		$r = $c->inboundImapDismissIgnored();
 		self::assertSame(500, $r->getStatus());
