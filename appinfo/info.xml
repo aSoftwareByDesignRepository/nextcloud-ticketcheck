@@ -8,6 +8,16 @@
 	<name>TicketCheck</name>
 	<summary>Helpdesk with a guest portal: tickets, Kanban, SLA alerts, knowledge base and two-way email on your Nextcloud</summary>
 	<summary lang="de">Helpdesk mit Gästeportal: Tickets, Kanban, SLA-Warnungen, Wissensdatenbank und E-Mail-Anbindung in Ihrer Nextcloud</summary>
+	<summary lang="fr">Helpdesk avec portail invité : tickets, Kanban, alertes SLA, base de connaissances et e-mail bidirectionnel dans votre Nextcloud</summary>
+	<summary lang="es">Helpdesk con portal de invitados: tickets, Kanban, alertas SLA, base de conocimientos y correo bidireccional en su Nextcloud</summary>
+	<summary lang="da">Helpdesk med gæsteportal: sager, Kanban, SLA-alarmer, vidensbase og tovejs-e-mail i jeres Nextcloud</summary>
+	<summary lang="nl">Helpdesk met gastenportaal: tickets, Kanban, SLA-meldingen, kennisbank en e-mail in twee richtingen in uw Nextcloud</summary>
+	<summary lang="it">Helpdesk con portale per gli ospiti: ticket, Kanban, avvisi SLA, knowledge base ed e-mail bidirezionale nel vostro Nextcloud</summary>
+	<summary lang="pl">Helpdesk z portalem gościnnym: zgłoszenia, Kanban, alerty SLA, baza wiedzy i dwukierunkowa poczta w Państwa Nextcloud</summary>
+	<summary lang="sv">Helpdesk med gästportal: ärenden, Kanban, SLA-larm, kunskapsbas och tvåvägs-e-post i er Nextcloud</summary>
+	<summary lang="nb">Helpdesk med gjesteportal: saker, Kanban, SLA-varsler, kunnskapsbase og toveis e-post i Nextcloud-en deres</summary>
+	<summary lang="pt">Helpdesk com portal de convidados: tickets, Kanban, alertas SLA, base de conhecimento e e-mail bidirecional no vosso Nextcloud</summary>
+	<summary lang="tr">Misafir portalli destek masası: talepler, Kanban, SLA uyarıları, bilgi tabanı ve Nextcloud'unuzda çift yönlü e-posta</summary>
 	<description><![CDATA[# TicketCheck: the helpdesk that lives where your data does
 
 Full customer support inside your own Nextcloud: tickets with priorities, categories and assignments, a Kanban board, SLA clocks with breach alerts and escalations, a searchable knowledge base, and a guest portal your customers sign in to without a Nextcloud account.
