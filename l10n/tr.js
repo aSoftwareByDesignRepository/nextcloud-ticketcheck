@@ -2448,7 +2448,7 @@ OC.L10N.register(
 	"request_template_inactive" : "Etkin değil",
 	"request_template_last_updated" : "Son güncelleme: {date}",
 	"request_template_more_options" : "Daha fazla seçenek",
-	"request_template_name" : "Name",
+	"request_template_name" : "Ad",
 	"request_template_priority" : "Öncelik",
 	"request_template_priority_none" : "Öncelik yok",
 	"request_template_save" : "Kaydet",

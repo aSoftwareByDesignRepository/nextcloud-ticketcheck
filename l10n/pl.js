@@ -2448,7 +2448,7 @@ OC.L10N.register(
 	"request_template_inactive" : "Nieaktywny",
 	"request_template_last_updated" : "Ostatnia aktualizacja: {date}",
 	"request_template_more_options" : "Więcej opcji",
-	"request_template_name" : "Name",
+	"request_template_name" : "Nazwa",
 	"request_template_priority" : "Priorytet",
 	"request_template_priority_none" : "Bez priorytetu",
 	"request_template_save" : "Zapisz",

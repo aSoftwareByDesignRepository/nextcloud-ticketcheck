@@ -2497,7 +2497,7 @@
 		"request_template_inactive": "未启用",
 		"request_template_last_updated": "最后更新：{date}",
 		"request_template_more_options": "更多选项",
-		"request_template_name": "Name",
+		"request_template_name": "名称",
 		"request_template_priority": "优先级",
 		"request_template_priority_none": "无优先级",
 		"request_template_save": "保存",
