@@ -19,6 +19,7 @@ return [
         ['name' => 'myRequests#index', 'url' => '/my-requests', 'verb' => 'GET'],
         ['name' => 'requesterCompanion#index', 'url' => '/companion/api/v1/requester/tickets', 'verb' => 'GET'],
         ['name' => 'requesterCompanion#create', 'url' => '/companion/api/v1/requester/tickets', 'verb' => 'POST'],
+        ['name' => 'requesterCompanion#createOptions', 'url' => '/companion/api/v1/requester/create-options', 'verb' => 'GET'],
         ['name' => 'requesterCompanion#show', 'url' => '/companion/api/v1/requester/tickets/{id}', 'verb' => 'GET', 'requirements' => ['id' => '\\d+']],
         ['name' => 'requesterCompanion#reply', 'url' => '/companion/api/v1/requester/tickets/{id}/reply', 'verb' => 'POST', 'requirements' => ['id' => '\\d+']],
         ['name' => 'requesterCompanion#download', 'url' => '/companion/api/v1/requester/tickets/{id}/attachments/{attachmentId}', 'verb' => 'GET', 'requirements' => ['id' => '\\d+', 'attachmentId' => '\\d+']],

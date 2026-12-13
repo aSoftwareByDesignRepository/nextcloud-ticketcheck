@@ -5,8 +5,8 @@
  "contracts": [
   {
    "id": "requester-create-fields",
-   "param": "title+description",
-   "description": "Requester create uses server-owned NC identity and no project. Both clients collect title and description; companion requires an automatically generated idempotency header.",
+   "param": "title+description+project_id+category+priority",
+   "description": "Requester create uses server-owned NC identity. Title and description are required; project_id/category/priority are optional editable fields on web and companion, with project choice limited server-side to requester-submittable projects. Companion requires an automatically generated idempotency header.",
    "errorCodes": [
     "request_failed",
     "idempotency_key_required"
@@ -17,6 +17,9 @@
      "needles": [
       "getParam('title'",
       "getParam('description'",
+      "getParam('project_id'",
+      "getParam('category'",
+      "getParam('priority'",
       "title_is_required",
       "description_is_required"
      ]
@@ -25,6 +28,7 @@
      "file": "lib/Controller/RequesterCompanionController.php",
      "needles": [
       "storeTicket()",
+      "createOptions()",
       "requester.create",
       "idempotency_key_required"
      ]
@@ -47,6 +51,8 @@
       "field('description'",
       "create.titleRequired",
       "create.descriptionRequired",
+      "requester.project.general",
+      "requester.template.general",
       "createRequesterTicket(",
       "newIdempotencyKey()"
      ]
@@ -54,7 +60,9 @@
     {
      "file": "src/api/requester.ts",
      "needles": [
-      "JSON.stringify({ title, description",
+      "fetchRequesterCreateOptions",
+      "body.project_id",
+      "body.category",
       "X-TC-Idempotency-Key"
      ]
     }

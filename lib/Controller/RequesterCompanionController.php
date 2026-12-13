@@ -7,6 +7,7 @@ namespace OCA\Ticketcheck\Controller;
 use OCA\Ticketcheck\Exception\CompanionConflictException;
 use OCA\Ticketcheck\Exception\CompanionNotFoundException;
 use OCA\Ticketcheck\Exception\CompanionValidationException;
+use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Exception\RoleDeniedException;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\IdempotencyService;
@@ -14,6 +15,7 @@ use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\RequestTemplateService;
 use OCA\Ticketcheck\Service\RequesterTicketService;
+use OCA\Ticketcheck\Service\TicketCategoryService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -36,6 +38,7 @@ class RequesterCompanionController extends Controller
         private readonly ?RequestTemplateService $templateService = null,
         private readonly ?PermissionService $permissions = null,
         private readonly ?ProjectService $projects = null,
+        private readonly ?TicketCategoryService $ticketCategories = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -106,6 +109,67 @@ class RequesterCompanionController extends Controller
                 throw new CompanionNotFoundException('NOT_FOUND');
             }
             return $result['response'];
+        });
+    }
+
+    /**
+     * Requester create options: exactly the active projects this uid may
+     * submit into, plus the enabled category/priority vocabulary needed to
+     * keep every prefilled template field editable on the companion.
+     * Project lookup failures fail closed to an empty project list — the
+     * general no-project request remains legal and no existence detail is
+     * exposed. Additive read contract; no idempotency key.
+     */
+    #[NoAdminRequired]
+    #[PublicPage]  // agent tokens never create a session — requireUid() is the auth gate
+    #[NoCSRFRequired]
+    public function createOptions(): Response
+    {
+        return $this->respond(function (): Response {
+            $uid = $this->tickets->requireUid();
+            $projects = [];
+            if ($this->permissions !== null && $this->projects !== null) {
+                try {
+                    foreach ($this->permissions->getRequesterSubmittableProjectIds($uid) as $projectId) {
+                        $project = $this->projects->getProject((int)$projectId);
+                        if ($project !== null
+                            && (int)($project['active'] ?? 0) === 1
+                            && (int)($project['id'] ?? 0) > 0
+                            && trim((string)($project['name'] ?? '')) !== '') {
+                            $projects[] = [
+                                'id' => (int)$project['id'],
+                                'name' => (string)$project['name'],
+                            ];
+                        }
+                    }
+                    usort($projects, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Requester companion create options: project list failed', ['exception' => $e, 'app' => 'ticketcheck']);
+                    $projects = [];
+                }
+            }
+
+            $categories = [];
+            try {
+                if ($this->ticketCategories !== null) {
+                    $categories = $this->ticketCategories->options();
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('Requester companion create options: category list failed', ['exception' => $e, 'app' => 'ticketcheck']);
+            }
+            if ($categories === []) {
+                foreach (Ticket::getCategories() as $key) {
+                    $categories[] = ['key' => $key, 'label' => $key];
+                }
+            }
+
+            return new JSONResponse([
+                'ok' => true,
+                'projects' => $projects,
+                'priorities' => Ticket::getPriorities(),
+                'categories' => $categories,
+                'defaultCategory' => $this->ticketCategories?->defaultKey() ?? Ticket::CATEGORY_GENERAL,
+            ]);
         });
     }
 
