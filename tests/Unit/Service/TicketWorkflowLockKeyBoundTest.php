@@ -92,4 +92,55 @@ final class TicketWorkflowLockKeyBoundTest extends TestCase
 
 		$this->assertSame('inner', $inner);
 	}
+
+	public function testAcquireExclusiveKeysReleasesPartialAcquisitionsOnContention(): void
+	{
+		$released = [];
+		$provider = $this->createMock(ILockingProvider::class);
+		$provider->method('acquireLock')->willReturnCallback(function (string $key): void {
+			if ($key === 'k2') {
+				throw new \OCP\Lock\LockedException('k2');
+			}
+		});
+		$provider->method('releaseLock')->willReturnCallback(function (string $key) use (&$released): void {
+			$released[] = $key;
+		});
+		$lock = new TicketWorkflowLock($provider, $this->createMock(LoggerInterface::class));
+
+		try {
+			$lock->acquireExclusiveKeys(['k1', 'k2', 'k3']);
+			$this->fail('contention on k2 must surface');
+		} catch (\InvalidArgumentException $e) {
+			$this->assertStringContainsString('already in progress', $e->getMessage());
+		}
+		$this->assertSame(['k1'], $released, 'partial acquisition rolled back — no leaked lock');
+
+		// The failed call left no depth behind: k1 can be acquired plainly.
+		$provider2Lock = new TicketWorkflowLock($provider, $this->createMock(LoggerInterface::class));
+		$provider2Lock->acquireExclusiveKeys(['k1']);
+		$provider2Lock->releaseExclusiveKeys(['k1']);
+	}
+
+	public function testAcquireReleaseExclusiveKeysAreDepthAware(): void
+	{
+		$acquired = [];
+		$released = [];
+		$provider = $this->createMock(ILockingProvider::class);
+		$provider->method('acquireLock')->willReturnCallback(function (string $key) use (&$acquired): void {
+			$acquired[] = $key;
+		});
+		$provider->method('releaseLock')->willReturnCallback(function (string $key) use (&$released): void {
+			$released[] = $key;
+		});
+		$lock = new TicketWorkflowLock($provider, $this->createMock(LoggerInterface::class));
+
+		$outer = $lock->withExclusiveKey('shared', function () use ($lock): string {
+			$lock->acquireExclusiveKeys(['shared']);
+			$lock->releaseExclusiveKeys(['shared']);
+			return 'inner';
+		});
+		$this->assertSame('inner', $outer);
+		$this->assertSame(['shared'], $acquired, 'nested acquire deepened instead of re-acquiring');
+		$this->assertSame(['shared'], $released, 'provider lock released exactly once, by the outermost release');
+	}
 }

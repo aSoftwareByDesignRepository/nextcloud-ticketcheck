@@ -301,6 +301,20 @@ final class TransferManifest extends AbstractTransferManifest
 				'fk' => ['project_id' => 'helpdesk_projects'], 'depends_on' => ['helpdesk_projects'],
 				'uid_ref' => ['added_by'],
 				'gid_ref' => ['group_id']],
+			// Request templates (spec request-templates-2026-12-12 FM-07).
+			// Natural key (project_id,name) is the hd_rqt_unique anchor;
+			// ids are instance-bound and never trusted across instances.
+			// created_by is provenance only (like tickets.created_by) and
+			// carries verbatim — no uid_ref, so a fresh-instance import
+			// lands the templates even when the authoring uid does not
+			// exist on the target (FM-07 AC-3). Import runs the same
+			// validators as the online write path and the planner applies
+			// the cumulative 25-per-project cap — no invariant bypass.
+			'hd_req_templates' => ['class' => 'business', 'strategy' => 'upsert-natural-key',
+				'natural_key' => ['project_id', 'name'],
+				'fk' => ['project_id' => 'helpdesk_projects'], 'depends_on' => ['helpdesk_projects', 'helpdesk_ticket_categories'],
+				'row_validator' => 'request_templates',
+				'max_rows_per_group' => ['column' => 'project_id', 'limit' => 25]],
 
 			// ══ time capture ledger ══
 			// Work-time rows are user-owned business history and transfer in

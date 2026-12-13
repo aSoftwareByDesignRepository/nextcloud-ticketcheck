@@ -15,6 +15,8 @@ declare(strict_types=1);
  *    paths apply (SettingsController::normalizeYesNo, GuestAuthConfig
  *    enums + clamps, SlaPolicyService formats, the cat_key slug, CSV
  *    group lists — import grants no bypass, NN-08).
+ *  - validateTableRow() applies the request-template service's own
+ *    validators to hd_req_templates rows (import grants no bypass).
  *  - securityRelevantKeys/settingsSectionForKey delegate to the manifest
  *    so the wire contract stays the single source of truth.
  *  - createSafetySnapshot delegates to UpgradeBackupService (FS-2).
@@ -27,7 +29,9 @@ namespace OCA\Ticketcheck\ConfigTransfer;
 use OCA\Ticketcheck\Exception\PermissionDeniedException;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
 use OCA\Ticketcheck\Service\PermissionService;
+use OCA\Ticketcheck\Service\RequestTemplateService;
 use OCA\Ticketcheck\Service\SlaPolicyService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Service\UpgradeBackupService;
 use Psr\Log\LoggerInterface;
 
@@ -76,12 +80,17 @@ final class TransferHooks implements ConfigTransferHooks
 	private const MAX_VALUE_LENGTH = 65536;
 	private const MAX_HOLIDAYS = 366;
 
+	/** @var array<string,true> normalized template names seen in the current plan */
+	private array $seenTransferTemplateNames = [];
+
 	public function __construct(
 		private readonly PermissionService $permissions,
 		private readonly TransferManifest $manifest,
 		private readonly UpgradeBackupService $backups,
 		private readonly EmailHeaderSanitizer $headerSanitizer,
 		private readonly LoggerInterface $logger,
+		private readonly ?RequestTemplateService $requestTemplates = null,
+		private readonly ?TicketWorkflowLock $workflowLock = null,
 	) {
 	}
 
@@ -113,6 +122,185 @@ final class TransferHooks implements ConfigTransferHooks
 		} catch (\Throwable) {
 			return $value; // validateValue already rejected bad input
 		}
+	}
+
+	/**
+	 * Optional engine seam: called at the start of every buildPlan() so
+	 * per-plan duplicate tracking cannot leak into a later dry-run/apply
+	 * in the same process.
+	 */
+	public function resetTableRowValidation(): void
+	{
+		$this->seenTransferTemplateNames = [];
+	}
+
+	/**
+	 * Semantic row validation for manifest rows with a `row_validator`.
+	 * Returns an error code (reported + skipped by the planner) or null.
+	 * Fails closed when no validator service is wired.
+	 *
+	 * @param array<string,mixed> $row DB-shaped source row
+	 * @param array<string,mixed> $context planner context (lookup/mode/actor)
+	 */
+	public function validateTableRow(string $table, string $validator, array $row, array $context = []): ?string
+	{
+		if ($table !== 'hd_req_templates' || $validator !== 'request_templates') {
+			return 'unknown_validator';
+		}
+		if ($this->requestTemplates === null) {
+			return 'validator_unavailable';
+		}
+
+		$lookup = is_array($context['lookup'] ?? null) ? $context['lookup'] : [];
+		$targetProjectId = $lookup['project_id'] ?? $row['project_id'] ?? null;
+		$mode = (string)($context['mode'] ?? TransferService::MODE_MERGE);
+		$phase = (string)($context['phase'] ?? 'plan');
+		$isInsert = ($context['targetId'] ?? null) === null;
+		$bundleTables = is_array($context['bundleTables'] ?? null) ? $context['bundleTables'] : [];
+		$error = $this->requestTemplates->validateTransferRow(
+			$row,
+			is_int($targetProjectId) || is_string($targetProjectId) ? $targetProjectId : null,
+			$mode === TransferService::MODE_MERGE,
+			$this->bundleCategoryKeys($bundleTables),
+			$phase === 'apply' && $isInsert,
+		);
+		if ($error !== null) {
+			return $error;
+		}
+
+		// Apply-time backstop (SF2): the planner counted the cap at plan
+		// time — recount committed state now (the members lock acquired
+		// via acquireTableApplyLocks keeps online writers out of this
+		// window, and this validation runs inside the apply transaction).
+		if ($phase === 'apply' && $isInsert) {
+			$targetInt = is_string($targetProjectId) && preg_match('/^\d+$/', trim($targetProjectId)) === 1
+				? (int)trim($targetProjectId)
+				: $targetProjectId;
+			if (is_int($targetInt) && $this->requestTemplates->transferCapReached($targetInt)) {
+				return 'template_limit_reached';
+			}
+		}
+
+		// SF-1: apply-phase merge-update target identity. The planner
+		// targeted a specific row by natural key at plan time; a rename
+		// or delete between plan and apply must abort, not silently
+		// write onto the wrong row (or 0 rows). Runs under the members
+		// lock the engine acquired for this table.
+		if ($phase === 'apply' && !$isInsert) {
+			$targetId = $context['targetId'] ?? null;
+			if (is_array($targetId)) {
+				$identityError = $this->requestTemplates->assertTransferMergeTargetIdentity(
+					$targetId,
+					$row,
+					$targetProjectId,
+				);
+				if ($identityError !== null) {
+					return $identityError;
+				}
+			}
+		}
+
+		// Bundle-internal duplicate tracking is a PLAN-phase guard; at
+		// apply the same row would false-positive against its own plan
+		// entry. Apply-phase clashes are covered by the DB checks above.
+		if ($phase === 'apply') {
+			return null;
+		}
+		$group = is_int($targetProjectId) || is_string($targetProjectId) ? (string)$targetProjectId : 'invalid';
+		$key = $group . '|' . $this->requestTemplates->transferNameKey((string)$row['name']);
+		if (isset($this->seenTransferTemplateNames[$key])) {
+			return 'template_name_exists';
+		}
+		$this->seenTransferTemplateNames[$key] = true;
+		return null;
+	}
+
+	/**
+	 * Category keys carried by this bundle's own
+	 * `helpdesk_ticket_categories` rows (SF3): a fresh-instance import
+	 * creates the category and a template referencing it in the same
+	 * bundle, but at plan time the target registry does not know the
+	 * key yet. The category rows themselves are validated when their
+	 * table applies; accepting the key here grants no shape bypass.
+	 *
+	 * SF-5: keys are shape-validated (slug pattern, ≤100 chars matching
+	 * the `category_key` VARCHAR(100) column) so a malformed bundle row
+	 * cannot smuggle an oversize/invalid key past template validation
+	 * only to fail loudly at insert or dangle.
+	 *
+	 * @param array<string,mixed> $bundleTables
+	 * @return list<string>
+	 */
+	private function bundleCategoryKeys(array $bundleTables): array
+	{
+		$categories = $bundleTables['helpdesk_ticket_categories'] ?? null;
+		$rows = is_array($categories) ? ($categories['rows'] ?? null) : null;
+		if (!is_array($rows)) {
+			return [];
+		}
+		$keys = [];
+		foreach ($rows as $row) {
+			if (!is_array($row) || !isset($row['cat_key']) || !is_string($row['cat_key'])) {
+				continue;
+			}
+			$key = $row['cat_key'];
+			// Shape bound mirroring category validation: non-empty slug,
+			// ≤100 chars (column width). Overlong/invalid keys are simply
+			// not "known" — a template referencing one fails validation
+			// at plan time instead of aborting at insert.
+			if ($key === '' || strlen($key) > 100) {
+				continue;
+			}
+			if (preg_match('/^[a-z0-9]([a-z0-9-]{0,98}[a-z0-9])?$/', $key) !== 1) {
+				continue;
+			}
+			$keys[] = $key;
+		}
+		return $keys;
+	}
+
+	/**
+	 * Engine hook (duck-typed, called by TransferService::applyTablePlan):
+	 * hold the same project-members locks the online template write path
+	 * uses for the whole hd_req_templates apply window, so a concurrent
+	 * online create cannot slip between cap counting and our inserts
+	 * (SF2). Parent id maps are resolved by apply time, so target
+	 * project ids are known here. Returns the release callable, or null
+	 * when this table needs no app locks / no lock service is wired.
+	 *
+	 * @param list<array<string,mixed>> $rows planned row outcomes
+	 * @param array<string,array<int|string,int|string>> $idMaps sourceId => targetId per table
+	 */
+	public function acquireTableApplyLocks(string $table, array $rows, array $idMaps, string $mode): ?callable
+	{
+		if ($table !== 'hd_req_templates' || $this->workflowLock === null) {
+			return null;
+		}
+		$projectIds = [];
+		foreach ($rows as $rowPlan) {
+			if (($rowPlan['action'] ?? 'skip') === 'skip') {
+				continue;
+			}
+			$sourceProjectId = $rowPlan['row']['project_id'] ?? null;
+			$mapped = $sourceProjectId !== null ? ($idMaps['helpdesk_projects'][$sourceProjectId] ?? null) : null;
+			if ($mapped === null && isset($rowPlan['targetId']['project_id'])) {
+				$mapped = $rowPlan['targetId']['project_id'];
+			}
+			$id = is_int($mapped) ? $mapped : (is_string($mapped) && preg_match('/^\d+$/', trim($mapped)) === 1 ? (int)trim($mapped) : 0);
+			if ($id > 0) {
+				$projectIds[$id] = $id;
+			}
+		}
+		if ($projectIds === []) {
+			return null;
+		}
+		$projectIds = array_values($projectIds);
+		sort($projectIds, SORT_NUMERIC);
+		$keys = array_map(static fn (int $id): string => RequestTemplateService::projectMembersLockKey($id), $projectIds);
+		$this->workflowLock->acquireExclusiveKeys($keys, 'config transfer apply');
+		return function () use ($keys): void {
+			$this->workflowLock->releaseExclusiveKeys($keys);
+		};
 	}
 
 	private function normalize(string $key, string $value): string

@@ -13,6 +13,8 @@ use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\ProjectMemberService;
 use OCA\Ticketcheck\Service\ProjectGroupService;
 use OCA\Ticketcheck\Service\ProjectRequesterIntakeService;
+use OCA\Ticketcheck\Service\RequestTemplateService;
+use OCA\Ticketcheck\Service\TicketCategoryService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\SafeInternalRedirect;
 use OCA\Ticketcheck\Service\DeletionService;
@@ -62,6 +64,8 @@ class ProjectController extends Controller
     private FrontEndAssetService $frontEndAssets;
     private ?ProjectGroupService $projectGroupService;
     private ?ProjectRequesterIntakeService $projectIntakeService;
+    private ?RequestTemplateService $requestTemplateService;
+    private ?TicketCategoryService $ticketCategoryService;
 
     public function __construct(
         string $appName,
@@ -83,6 +87,8 @@ class ProjectController extends Controller
         FrontEndAssetService $frontEndAssets,
         ?ProjectGroupService $projectGroupService = null,
         ?ProjectRequesterIntakeService $projectIntakeService = null,
+        ?RequestTemplateService $requestTemplateService = null,
+        ?TicketCategoryService $ticketCategoryService = null,
     ) {
         parent::__construct($appName, $request);
         $this->projectService = $projectService;
@@ -102,6 +108,8 @@ class ProjectController extends Controller
         $this->frontEndAssets = $frontEndAssets;
         $this->projectGroupService = $projectGroupService;
         $this->projectIntakeService = $projectIntakeService;
+        $this->requestTemplateService = $requestTemplateService;
+        $this->ticketCategoryService = $ticketCategoryService;
     }
 
     /**
@@ -351,6 +359,35 @@ class ProjectController extends Controller
             $accessSettings = $this->permissionService->getAppAccessSettings();
             $requesterAccessGloballyEnabled = !empty($accessSettings['allow_helpdesk_requesters']);
 
+            // Request templates (spec request-templates-2026-12-12 FM-05).
+            // Manager-only card data; read failures degrade to an empty
+            // list (mid-upgrade the table may not exist yet).
+            $requestTemplates = [];
+            $requestTemplateCategories = [];
+            $requestTemplatePriorities = [];
+            if ($canManage && $this->requestTemplateService !== null) {
+                try {
+                    $requestTemplates = $this->requestTemplateService->listForProjectAdmin($id);
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Failed to load project request templates', [
+                        'project_id' => $id,
+                        'exception' => $e,
+                    ]);
+                }
+            }
+            if ($canManage && $this->ticketCategoryService !== null) {
+                try {
+                    $requestTemplateCategories = $this->ticketCategoryService->options(null, true);
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Failed to load categories for request template dialog', [
+                        'exception' => $e,
+                    ]);
+                }
+            }
+            if ($canManage) {
+                $requestTemplatePriorities = \OCA\Ticketcheck\Db\Ticket::getPriorities();
+            }
+
             $response = $this->renderAppPage(
                 'projects/detail',
                 [
@@ -363,6 +400,9 @@ class ProjectController extends Controller
                     'requesterIntakeMode' => $requesterIntakeMode,
                     'requesterIntakeLinks' => $requesterIntakeLinks,
                     'requesterAccessGloballyEnabled' => $requesterAccessGloballyEnabled,
+                    'requestTemplates' => $requestTemplates,
+                    'requestTemplateCategories' => $requestTemplateCategories,
+                    'requestTemplatePriorities' => $requestTemplatePriorities,
                     'availableUsers' => $availableUsers,
                     'guests' => $guests,
                     'allGuests' => $allGuests,

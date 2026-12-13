@@ -18,6 +18,10 @@ $defaultProjectId = isset($_['defaultProjectId']) ? (int)$_['defaultProjectId'] 
 $priorities = is_array($_['priorities'] ?? null) ? $_['priorities'] : ['low', 'normal', 'high', 'urgent'];
 // {key,label} pairs resolved server-side via TicketCategoryService.
 $categories = is_array($_['categories'] ?? null) ? $_['categories'] : [];
+// Request templates (spec FM-06): {projectId => [{id,name,hint,...}]} for
+// exactly the picker projects. Embedded as JSON; the picker JS assigns
+// values via .value/textContent only (NN-03).
+$requestTemplatesByProject = is_array($_['requestTemplatesByProject'] ?? null) ? $_['requestTemplatesByProject'] : [];
 
 $customerFilterOptions = [];
 $seenCustomerIds = [];
@@ -130,6 +134,10 @@ if ($isGuestActor) {
                         data-i18n-project-search-placeholder="<?php p($l->t('project_search_placeholder')); ?>"
                         data-i18n-project-search-help="<?php p($l->t('project_search_help')); ?>"
                         data-i18n-project-search-results-count="<?php p($l->t('project_search_results_count')); ?>"
+                        data-i18n-request-type="<?php p($l->t('request_type')); ?>"
+                        data-i18n-template-general="<?php p($l->t('general_request')); ?>"
+                        data-i18n-template-applied="<?php p($l->t('template_applied')); ?>"
+                        data-i18n-template-not-applied="<?php p($l->t('template_not_applied')); ?>"
                         data-i18n-project-search-no-results="<?php p($l->t('project_search_no_results')); ?>"
                                 data-i18n-select-project="<?php p($l->t('select_a_project')); ?>"
                                 data-portal-project-mode="<?php p($portalProjectPickerMode); ?>">
@@ -300,6 +308,12 @@ if ($isGuestActor) {
                                         <p class="helpdesk-alert__text"><?php p($l->t('portal_create_intro')); ?></p>
                                     </div>
                                 </div>
+
+                                <?php if ($canCreateTicket): ?>
+                                    <div id="tc-request-template-picker"></div>
+                                    <p id="tc-request-template-live" class="tc-sr-only" aria-live="polite"></p>
+                                    <script type="application/json" id="tc-request-templates-data"><?php print_unescaped(json_encode($requestTemplatesByProject, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)); ?></script>
+                                <?php endif; ?>
 
                                 <div class="helpdesk-form-group tc-field tc-field--full-width">
                                     <label for="title" class="helpdesk-form-label helpdesk-form-label--required"><?php p($l->t('title')); ?></label>

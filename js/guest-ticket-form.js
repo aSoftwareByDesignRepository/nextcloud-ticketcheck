@@ -209,6 +209,7 @@
         function filterProjectsByCustomer() {
             const customerId = customerFilter && customerFilter.value ? customerFilter.value : '';
             if (projectPickerMode === 'radio') {
+                let clearedRadio = null;
                 form.querySelectorAll('.portal-project-picker__item').forEach(function (item) {
                     const itemCustomerId = item.getAttribute('data-customer-id') || '';
                     const visible = customerId === '' || itemCustomerId === customerId;
@@ -217,12 +218,19 @@
                         const radio = item.querySelector('input[type="radio"]');
                         if (radio && radio.checked) {
                             radio.checked = false;
+                            clearedRadio = radio;
                         }
                     }
                 });
+                // Notify listeners (template picker) that the project
+                // selection was cleared by the customer filter.
+                if (clearedRadio) {
+                    clearedRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                }
                 return;
             }
             if (projectPickerMode === 'select' && projectSelect) {
+                let clearedSelection = false;
                 Array.from(projectSelect.options).forEach(function (option, index) {
                     if (index === 0) {
                         return;
@@ -233,8 +241,12 @@
                     option.disabled = !visible;
                     if (!visible && option.selected) {
                         projectSelect.value = '';
+                        clearedSelection = true;
                     }
                 });
+                if (clearedSelection) {
+                    projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                }
             }
         }
 
@@ -297,6 +309,15 @@
             draftPromptBox = null;
         }
 
+        function selectHasOptionValue(selectEl, value) {
+            if (!selectEl || !selectEl.options || value === '' || value === null || value === undefined) {
+                return false;
+            }
+            return Array.from(selectEl.options).some(function (option) {
+                return String(option.value) === String(value);
+            });
+        }
+
         function applyDraft(draft) {
             const titleEl = document.getElementById('title');
             const descEl = document.getElementById('description');
@@ -308,13 +329,17 @@
             if (descEl) {
                 descEl.value = draft.description || '';
             }
-            if (catEl) {
-                catEl.value = draft.category || catEl.value;
+            // Stale drafts may carry since-removed options — assigning an
+            // unknown value would silently blank the control. Keep the
+            // current selection instead (fail soft, like the picker).
+            if (catEl && selectHasOptionValue(catEl, draft.category)) {
+                catEl.value = draft.category;
             }
-            if (priEl) {
-                priEl.value = draft.priority || priEl.value;
+            if (priEl && selectHasOptionValue(priEl, draft.priority)) {
+                priEl.value = draft.priority;
             }
             setProjectIdValue(draft.project_id || '');
+            form.dispatchEvent(new Event('tc:portal-draft-applied', { bubbles: true }));
         }
 
         function showDraftPrompt(draft) {
@@ -790,6 +815,9 @@
             hideSubmitStatus();
 
             const formData = new FormData(form);
+            // Client-side prefill only (NN-04): the template picker is
+            // not part of the write contract — never submit its value.
+            formData.delete('request_template');
             selectedFiles.forEach(function (file) {
                 formData.append('attachments[]', file);
             });

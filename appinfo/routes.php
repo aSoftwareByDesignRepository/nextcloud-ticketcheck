@@ -22,6 +22,8 @@ return [
         ['name' => 'requesterCompanion#show', 'url' => '/companion/api/v1/requester/tickets/{id}', 'verb' => 'GET', 'requirements' => ['id' => '\\d+']],
         ['name' => 'requesterCompanion#reply', 'url' => '/companion/api/v1/requester/tickets/{id}/reply', 'verb' => 'POST', 'requirements' => ['id' => '\\d+']],
         ['name' => 'requesterCompanion#download', 'url' => '/companion/api/v1/requester/tickets/{id}/attachments/{attachmentId}', 'verb' => 'GET', 'requirements' => ['id' => '\\d+', 'attachmentId' => '\\d+']],
+        // Per-project request templates, companion read (spec: request-templates-2026-12-12 FM-08).
+        ['name' => 'requesterCompanion#templates', 'url' => '/companion/api/v1/requester/projects/{projectId}/templates', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
 
         // Dashboard routes
         ['name' => 'dashboard#index', 'url' => '/dashboard', 'verb' => 'GET'],
@@ -255,6 +257,12 @@ return [
         ['name' => 'projectRequesterIntake#listRequesterGroups', 'url' => '/api/projects/{projectId}/requester-groups', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
         ['name' => 'projectRequesterIntake#linkRequesterGroup', 'url' => '/api/projects/{projectId}/requester-groups', 'verb' => 'POST', 'requirements' => ['projectId' => '\\d+']],
         ['name' => 'projectRequesterIntake#unlinkRequesterGroup', 'url' => '/api/projects/{projectId}/requester-groups/{groupId}', 'verb' => 'DELETE', 'requirements' => ['projectId' => '\\d+']],
+
+        // Per-project request templates (spec: request-templates-2026-12-12 FM-04).
+        ['name' => 'projectRequestTemplate#listTemplates', 'url' => '/api/projects/{projectId}/request-templates', 'verb' => 'GET', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectRequestTemplate#createTemplate', 'url' => '/api/projects/{projectId}/request-templates', 'verb' => 'POST', 'requirements' => ['projectId' => '\\d+']],
+        ['name' => 'projectRequestTemplate#updateTemplate', 'url' => '/api/projects/{projectId}/request-templates/{templateId}', 'verb' => 'PUT', 'requirements' => ['projectId' => '\\d+', 'templateId' => '\\d+']],
+        ['name' => 'projectRequestTemplate#deleteTemplate', 'url' => '/api/projects/{projectId}/request-templates/{templateId}', 'verb' => 'DELETE', 'requirements' => ['projectId' => '\\d+', 'templateId' => '\\d+']],
 
         // Customer Management routes
         ['name' => 'customer#index', 'url' => '/customers', 'verb' => 'GET'],

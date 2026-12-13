@@ -97,6 +97,85 @@ class TicketWorkflowLock
 	}
 
 	/**
+	 * Acquire exclusive locks without a callback (long-running operations
+	 * that cannot wrap their whole body in one call — e.g. config-transfer
+	 * apply). Pair with releaseExclusiveKeys(). Shares heldDepth with
+	 * withExclusiveKey(s), so nesting in either style stays consistent.
+	 * On contention every key acquired by this call is released again
+	 * before the exception propagates — no partial lock leaks.
+	 *
+	 * @param list<string> $keys
+	 * @throws \InvalidArgumentException when another workflow holds a needed lock
+	 */
+	public function acquireExclusiveKeys(array $keys, string $label = 'TicketCheck gate'): void
+	{
+		$keys = array_values(array_unique(array_map(self::boundLockKey(...), $keys)));
+		$this->assertNoDownwardTicketLockExpansion($keys);
+
+		/** @var list<string> $acquiredInThisCall */
+		$acquiredInThisCall = [];
+		try {
+			foreach ($keys as $key) {
+				if (($this->heldDepth[$key] ?? 0) > 0) {
+					$this->heldDepth[$key]++;
+					$acquiredInThisCall[] = $key;
+					continue;
+				}
+
+				try {
+					$this->locking->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE, $label);
+				} catch (LockedException $e) {
+					throw new \InvalidArgumentException(
+						'Another ticket workflow involving one of these tickets is already in progress. Please try again.',
+						0,
+						$e
+					);
+				}
+				$this->heldDepth[$key] = 1;
+				$acquiredInThisCall[] = $key;
+			}
+		} catch (\Throwable $e) {
+			$this->releaseAcquiredKeys($acquiredInThisCall);
+			throw $e;
+		}
+	}
+
+	/**
+	 * Release keys acquired via acquireExclusiveKeys() (reverse order,
+	 * depth-aware — keys deepened by this call are only handed back to
+	 * the outer holder).
+	 *
+	 * @param list<string> $keys
+	 */
+	public function releaseExclusiveKeys(array $keys): void
+	{
+		$keys = array_map(self::boundLockKey(...), $keys);
+		$this->releaseAcquiredKeys($keys);
+	}
+
+	/** @param list<string> $keys */
+	private function releaseAcquiredKeys(array $keys): void
+	{
+		foreach (array_reverse($keys) as $key) {
+			$depth = ($this->heldDepth[$key] ?? 1) - 1;
+			if ($depth > 0) {
+				$this->heldDepth[$key] = $depth;
+				continue;
+			}
+
+			unset($this->heldDepth[$key]);
+			try {
+				$this->locking->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+			} catch (\Throwable $e) {
+				$this->logger->warning('Failed to release ticket workflow lock', [
+					'lock' => $key,
+					'exception' => $e,
+				]);
+			}
+		}
+	}
+
+	/**
 	 * @template T
 	 * @param list<string> $keys
 	 * @param callable(): T $callback

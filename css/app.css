@@ -2867,6 +2867,62 @@ a.tc-btn--primary:hover {
     box-shadow: var(--helpdesk-shadow-md);
 }
 
+/* NC core inputs.css repaints EVERY button on :focus with
+ * --color-primary-element-light-hover at (0,2,1) specificity, which
+ * silently beats the bare-class primary rule above: white text on a
+ * near-white fill (contrast 1.3:1) for any focused primary button —
+ * e.g. after a dialog returns focus to its opener. Pin the fill here
+ * (ties core specificity; app.css loads later and wins). The
+ * :focus-visible outline comes from the shared rule above. */
+.helpdesk-btn--primary:focus,
+button.helpdesk-btn--primary:focus,
+a.helpdesk-btn--primary:focus,
+.tc-btn--primary:focus,
+button.tc-btn--primary:focus,
+a.tc-btn--primary:focus {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text, var(--color-primary-text));
+    border-color: var(--color-primary-element);
+}
+
+/* Same NC core :focus repaint beats the bare-class rules for every
+ * filled variant (Lens 3+4 MF-1): danger white-on-near-white loses its
+ * red fill, ghost/secondary fills shift. Pin each variant's fill at
+ * (0,2,1) so :focus keeps the resting colours; the shared
+ * :focus-visible outline still signals keyboard focus. */
+.helpdesk-btn--danger:focus,
+button.helpdesk-btn--danger:focus,
+a.helpdesk-btn--danger:focus,
+.tc-btn--danger:focus,
+button.tc-btn--danger:focus,
+a.tc-btn--danger:focus {
+    background: var(--tc-error-element);
+    color: var(--color-primary-element-text, var(--color-primary-text));
+    border-color: var(--tc-error-element);
+}
+
+.helpdesk-btn--secondary:focus,
+button.helpdesk-btn--secondary:focus,
+a.helpdesk-btn--secondary:focus,
+.tc-btn--secondary:focus,
+button.tc-btn--secondary:focus,
+a.tc-btn--secondary:focus {
+    background: var(--color-background-hover);
+    color: var(--color-main-text);
+    border-color: var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
+}
+
+.helpdesk-btn--ghost:focus,
+button.helpdesk-btn--ghost:focus,
+a.helpdesk-btn--ghost:focus,
+.tc-btn--ghost:focus,
+button.tc-btn--ghost:focus,
+a.tc-btn--ghost:focus {
+    background: transparent;
+    color: var(--color-main-text);
+    border-color: transparent;
+}
+
 .helpdesk-btn--secondary,
 button.helpdesk-btn--secondary,
 a.helpdesk-btn--secondary,
@@ -3006,6 +3062,12 @@ a.helpdesk-btn--small {
     min-width: var(--tc-touch-min, var(--helpdesk-touch-target, 44px));
     padding: 0 var(--helpdesk-spacing-sm);
     font-size: var(--helpdesk-text-sm);
+}
+
+/* Request-template delete is a destructive primary-adjacent target: 48px floor (FM-05). */
+.tc-request-templates [data-tc-template-delete] {
+    min-height: var(--helpdesk-touch-target-lg, 48px);
+    min-width: var(--helpdesk-touch-target-lg, 48px);
 }
 
 .helpdesk-btn--lg,
@@ -8783,6 +8845,7 @@ body.guest-user #app-content.tc-app--portal-create .tc-ticket-form-card .helpdes
     font-weight: 600;
     line-height: 1.35;
     color: var(--color-main-text);
+    overflow-wrap: anywhere;
 }
 
 #app-content.tc-app--portal-create .portal-project-picker__meta {

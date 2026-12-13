@@ -97,10 +97,13 @@ const gates = [
 		// license-page.php is exempt: it is a canonical _shared pack file
 		// synced into ~15 apps, most of which have no icons.js/IconCatalog,
 		// so inline SVG is its only portable icon mechanism.
+		// parts/settings/transfer.php is exempt for the same reason: it is
+		// rendered from the shared config-transfer template into every
+		// consumer app, several of which ship no icons pack.
 		name: 'no inline <svg> in templates',
 		pattern: '<svg\\b',
 		glob: 'templates',
-		extraArgs: '--glob "!templates/layout.guest.php" --glob "!templates/common/license-page.php"',
+		extraArgs: '--glob "!templates/layout.guest.php" --glob "!templates/common/license-page.php" --glob "!templates/parts/settings/transfer.php"',
 	},
 	{
 		// Guest portal must rely on `tc-*` body/html classes (set by

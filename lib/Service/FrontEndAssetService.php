@@ -227,6 +227,18 @@ class FrontEndAssetService
 			// (spec requester-intake-2026-12-09 FM-04). Additive to the
 			// staff group plane above.
 			Util::addScript(Application::APP_ID, 'project-intake');
+			// Focus preservation across list rebuilds (shared pack,
+			// installed by request-templates.js with prefix 'tc').
+			Util::addScript(Application::APP_ID, 'common/focus-preservation');
+			// Request-templates admin card (spec request-templates-2026-12-12
+			// FM-05). Additive to the intake card above.
+			Util::addScript(Application::APP_ID, 'request-templates');
+		}
+
+		if ($pageScript === 'portal-create') {
+			// Template picker + prefill (FM-06); loads after
+			// guest-ticket-form (the resolved page script above).
+			Util::addScript(Application::APP_ID, 'request-template-picker');
 		}
 
 		if ($pageScript === 'ticket-form') {

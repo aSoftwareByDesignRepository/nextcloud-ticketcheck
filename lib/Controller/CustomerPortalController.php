@@ -100,6 +100,7 @@ class CustomerPortalController extends Controller
     private ?\OCA\Ticketcheck\Db\GuestIdentityMapper $guestIdentities = null;
     private ?\OCA\Ticketcheck\Service\TicketNotificationDispatcher $notificationDispatcher = null;
     private ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null;
+    private ?\OCA\Ticketcheck\Service\RequestTemplateService $requestTemplates = null;
 
     /** Maximum tickets loaded for guest list pages (email-scoped). */
     private const PORTAL_TICKET_LIST_LIMIT = 500;
@@ -141,7 +142,9 @@ class CustomerPortalController extends Controller
         ?\OCA\Ticketcheck\Service\TicketNotificationDispatcher $notificationDispatcher = null,
         ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
         ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentityService = null,
+        ?\OCA\Ticketcheck\Service\RequestTemplateService $requestTemplates = null,
     ) {
+        $this->requestTemplates = $requestTemplates;
         $this->notificationDispatcher = $notificationDispatcher;
         $this->filesAttachments = $filesAttachments;
         $this->guestIdentityService = $guestIdentityService;
@@ -498,7 +501,7 @@ class CustomerPortalController extends Controller
                 foreach ($this->permissionService->getRequesterSubmittableProjectIds($userId) as $submittableId) {
                     $submittableProject = $this->projectService->getProject((int)$submittableId);
                     if ($submittableProject !== null
-                        && (!isset($submittableProject['active']) || (int)$submittableProject['active'] === 1)) {
+                        && (int)($submittableProject['active'] ?? 0) === 1) {
                         $projects[] = $submittableProject;
                     }
                 }
@@ -517,6 +520,26 @@ class CustomerPortalController extends Controller
             ? ($this->navigationContext->canGuestCreateTicket() && $hasActiveProjects)
             : true;
         $l = $this->l10nFactory->get($this->appName);
+
+        // Request templates (FM-06): delivered ONLY for the exact
+        // projects already in the picker above (guest-granted ∪
+        // intake-submittable, active only). Mode `none` (no projects)
+        // yields an empty payload — NN-02 exposure rule.
+        $requestTemplatesByProject = [];
+        if ($this->requestTemplates !== null && $projects !== []) {
+            try {
+                $templateProjectIds = [];
+                foreach ($projects as $templateProject) {
+                    if ((int)($templateProject['active'] ?? 0) === 1) {
+                        $templateProjectIds[] = (int)$templateProject['id'];
+                    }
+                }
+                $requestTemplatesByProject = $this->requestTemplates->listForSubmittableProjects($templateProjectIds);
+            } catch (\Throwable $e) {
+                $this->logger->warning('Failed to load request templates for portal create', ['exception' => $e]);
+                $requestTemplatesByProject = [];
+            }
+        }
 
         $defaultProjectId = null;
         $activeProjectRows = array_values(array_filter($projects, static function (array $project): bool {
@@ -539,6 +562,7 @@ class CustomerPortalController extends Controller
                 'hasActiveProjects' => $hasActiveProjects,
                 'canCreateTicket' => $canCreateTicket,
                 'canAttachFromFiles' => $canCreateTicket && $this->filesAttachments !== null && $this->permissionService->canUsePortalFilesPicker(),
+                'requestTemplatesByProject' => $requestTemplatesByProject,
             ],
             $l->t('create_new_ticket'),
             $l->t('portal_create_lead'),

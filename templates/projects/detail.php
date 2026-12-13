@@ -23,6 +23,10 @@ if (!in_array($requesterIntakeMode, ['closed', 'all', 'groups'], true)) {
     $requesterIntakeMode = 'closed';
 }
 $requesterIntakeLinks = is_array($_['requesterIntakeLinks'] ?? null) ? $_['requesterIntakeLinks'] : [];
+$requestTemplates = is_array($_['requestTemplates'] ?? null) ? $_['requestTemplates'] : [];
+$requestTemplateCategories = is_array($_['requestTemplateCategories'] ?? null) ? $_['requestTemplateCategories'] : [];
+$requestTemplatePriorities = is_array($_['requestTemplatePriorities'] ?? null) ? $_['requestTemplatePriorities'] : [];
+$requestTemplatesEmpty = $requestTemplates === [];
 $requesterAccessGloballyEnabled = !empty($_['requesterAccessGloballyEnabled']);
 $requesterIntakeEmpty = $requesterIntakeLinks === [];
 $requesterIntakeAllMissing = !$requesterIntakeEmpty;
@@ -595,6 +599,69 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                         </div>
                     </div>
 
+                    <?php if (!empty($_['canManage'])): ?>
+                    <div class="helpdesk-card tc-request-templates" aria-labelledby="tc-request-templates-title" id="tc-request-templates-card" data-project-id="<?php p($pid); ?>" data-can-manage="1">
+                        <div class="helpdesk-card__header tc-project-groups__header">
+                            <h3 id="tc-request-templates-title" class="helpdesk-card__title helpdesk-project-detail-card-title"><?php p($l->t('request_templates_title')); ?></h3>
+                            <button type="button" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm" data-tc-template-add>
+                                <?php p($l->t('request_template_add')); ?>
+                            </button>
+                        </div>
+                        <div class="helpdesk-card__body">
+                            <p class="helpdesk-text-muted tc-project-groups__lead"><?php p($l->t('request_templates_lead')); ?></p>
+                            <p class="helpdesk-text-muted"><?php p($l->t('request_templates_guest_disclosure')); ?></p>
+                            <div class="helpdesk-empty" data-tc-templates-empty<?php if (!$requestTemplatesEmpty): ?> hidden<?php endif; ?>>
+                                <h4 class="helpdesk-empty__title"><?php p($l->t('request_templates_empty')); ?></h4>
+                                <p class="helpdesk-empty__text"><?php p($l->t('request_templates_empty_hint')); ?></p>
+                                <button type="button" class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--sm" data-tc-template-add>
+                                    <?php p($l->t('request_template_add')); ?>
+                                </button>
+                            </div>
+                            <ul class="tc-project-groups-list" data-tc-templates-list<?php if ($requestTemplatesEmpty): ?> hidden<?php endif; ?>>
+                                <?php foreach ($requestTemplates as $requestTemplate): ?>
+                                    <?php $tplId = (int)($requestTemplate['id'] ?? 0); ?>
+                                    <li class="helpdesk-member-card helpdesk-project-detail-member-card tc-request-template-row" data-template-id="<?php p($tplId); ?>" data-template-name="<?php p((string)($requestTemplate['name'] ?? '')); ?>" data-sort-order="<?php p((int)($requestTemplate['sort_order'] ?? 0)); ?>">
+                                        <div class="helpdesk-member-card__info">
+                                            <div class="helpdesk-member-text">
+                                                <div class="helpdesk-member-topline">
+                                                    <span class="helpdesk-member-name"><?php p((string)($requestTemplate['name'] ?? '')); ?></span>
+                                                    <?php if (empty($requestTemplate['is_active'])): ?>
+                                                        <span class="tc-badge tc-badge--warning"><?php p($l->t('request_template_inactive')); ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php if (!empty($requestTemplate['hint'])): ?>
+                                                    <div class="helpdesk-member-email" title="<?php p((string)$requestTemplate['hint']); ?>"><?php p((string)$requestTemplate['hint']); ?></div>
+                                                <?php endif; ?>
+                                                <?php if (!empty($requestTemplate['updated_at'])): ?>
+                                                    <?php $tcUpdatedText = strtr($l->t('request_template_last_updated'), ['{date}' => $formatDate((string)$requestTemplate['updated_at'])]); ?>
+                                                    <div class="helpdesk-member-email helpdesk-text-muted" title="<?php p($tcUpdatedText); ?>"><?php p($tcUpdatedText); ?></div>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                        <div class="helpdesk-member-actions">
+                                            <label class="helpdesk-form-checkbox">
+                                                <input type="checkbox" data-tc-template-active-toggle data-template-id="<?php p($tplId); ?>"
+                                                    <?php if (!empty($requestTemplate['is_active'])) { print_unescaped(' checked'); } ?>
+                                                    aria-label="<?php p(strtr($l->t('request_template_active_for'), ['{name}' => (string)($requestTemplate['name'] ?? '')])); ?>">
+                                                <span><?php p($l->t('request_template_active')); ?></span>
+                                            </label>
+                                            <button type="button" class="helpdesk-btn helpdesk-btn--sm" data-tc-template-edit data-template-id="<?php p($tplId); ?>"
+                                                aria-label="<?php p(strtr($l->t('request_template_edit_for'), ['{name}' => (string)($requestTemplate['name'] ?? '')])); ?>">
+                                                <?php p($l->t('edit')); ?>
+                                            </button>
+                                            <button type="button" class="helpdesk-btn helpdesk-btn--sm helpdesk-btn--danger helpdesk-btn--icon"
+                                                data-tc-template-delete data-template-id="<?php p($tplId); ?>"
+                                                aria-label="<?php p(strtr($l->t('request_template_delete_for'), ['{name}' => (string)($requestTemplate['name'] ?? '')])); ?>">
+                                                <?php print_unescaped(IconCatalog::render('x')); ?>
+                                            </button>
+                                        </div>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
                     <?php if (!empty($_['canManage']) && !empty($availableUsers)): ?>
                         <div class="helpdesk-card tc-project-detail-team__add" aria-labelledby="add-member-title">
                             <div class="helpdesk-card__header">
@@ -724,6 +791,96 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                             <button type="submit" class="helpdesk-btn helpdesk-btn--primary" id="intake-group-submit" disabled><?php p($l->t('intake_link_group')); ?></button>
                         </div>
                     </form>
+                </dialog>
+
+                <dialog id="tc-request-template-dialog" class="helpdesk-dialog ticket-detail-dialog" aria-labelledby="tc-request-template-dialog-title">
+                    <h2 id="tc-request-template-dialog-title" class="helpdesk-dialog__title"><?php p($l->t('request_template_add')); ?></h2>
+                    <form id="tc-request-template-form" class="tc-form" method="dialog" novalidate>
+                        <input type="hidden" id="tc-template-id" value="">
+                        <div class="helpdesk-form-group">
+                            <label for="tc-template-name" class="helpdesk-form-label helpdesk-form-label--required"><?php p($l->t('request_template_name')); ?></label>
+                            <input type="text" id="tc-template-name" class="helpdesk-form-control" required maxlength="100" autocomplete="off" aria-describedby="tc-template-name-error">
+                            <div class="tc-field-error" id="tc-template-name-error" data-tc-template-error="name" hidden></div>
+                        </div>
+                        <div class="helpdesk-form-group">
+                            <label for="tc-template-body" class="helpdesk-form-label"><?php p($l->t('request_template_body')); ?></label>
+                            <textarea id="tc-template-body" class="helpdesk-form-control" rows="6" aria-describedby="tc-template-body-error"></textarea>
+                            <div class="tc-field-error" id="tc-template-body-error" data-tc-template-error="body" hidden></div>
+                        </div>
+                        <details>
+                            <summary><?php p($l->t('request_template_more_options')); ?></summary>
+                            <div class="helpdesk-form-group">
+                                <label for="tc-template-hint" class="helpdesk-form-label"><?php p($l->t('request_template_hint')); ?></label>
+                                <input type="text" id="tc-template-hint" class="helpdesk-form-control" maxlength="255" autocomplete="off" aria-describedby="tc-template-hint-error">
+                                <div class="tc-field-error" id="tc-template-hint-error" data-tc-template-error="hint" hidden></div>
+                            </div>
+                            <div class="helpdesk-form-group">
+                                <label for="tc-template-subject" class="helpdesk-form-label"><?php p($l->t('request_template_subject')); ?></label>
+                                <input type="text" id="tc-template-subject" class="helpdesk-form-control" maxlength="255" autocomplete="off" aria-describedby="tc-template-subject-error">
+                                <div class="tc-field-error" id="tc-template-subject-error" data-tc-template-error="subject" hidden></div>
+                            </div>
+                            <div class="helpdesk-form-group">
+                                <label for="tc-template-category-search" class="helpdesk-form-label"><?php p($l->t('request_template_category')); ?></label>
+                                <div class="tc-select-combobox" id="tc-template-category-combobox">
+                                    <input type="text" id="tc-template-category-search" class="helpdesk-form-control" role="combobox"
+                                        aria-expanded="false" aria-autocomplete="list" aria-controls="tc-template-category-results"
+                                        aria-describedby="tc-template-category_key-error" autocomplete="off" spellcheck="false">
+                                    <select id="tc-template-category" class="tc-select-combobox__native" tabindex="-1" aria-hidden="true">
+                                        <option value=""><?php p($l->t('request_template_category_none')); ?></option>
+                                        <?php foreach ($requestTemplateCategories as $tplCategory): ?>
+                                            <option value="<?php p((string)($tplCategory['key'] ?? '')); ?>"><?php p((string)($tplCategory['label'] ?? '')); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div id="tc-template-category-results" class="tc-select-combobox__results" role="listbox" hidden></div>
+                                    <div id="tc-template-category-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                                </div>
+                                <div class="tc-field-error" id="tc-template-category_key-error" data-tc-template-error="category_key" hidden></div>
+                            </div>
+                            <div class="helpdesk-form-group">
+                                <label for="tc-template-priority-search" class="helpdesk-form-label"><?php p($l->t('request_template_priority')); ?></label>
+                                <div class="tc-select-combobox" id="tc-template-priority-combobox">
+                                    <input type="text" id="tc-template-priority-search" class="helpdesk-form-control" role="combobox"
+                                        aria-expanded="false" aria-autocomplete="list" aria-controls="tc-template-priority-results"
+                                        aria-describedby="tc-template-priority-error" autocomplete="off" spellcheck="false">
+                                    <select id="tc-template-priority" class="tc-select-combobox__native" tabindex="-1" aria-hidden="true">
+                                        <option value=""><?php p($l->t('request_template_priority_none')); ?></option>
+                                        <?php foreach ($requestTemplatePriorities as $tplPriority): ?>
+                                            <option value="<?php p((string)$tplPriority); ?>"><?php p($l->t('priority_' . $tplPriority)); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div id="tc-template-priority-results" class="tc-select-combobox__results" role="listbox" hidden></div>
+                                    <div id="tc-template-priority-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                                </div>
+                                <div class="tc-field-error" id="tc-template-priority-error" data-tc-template-error="priority" hidden></div>
+                            </div>
+                            <div class="helpdesk-form-group">
+                                <label for="tc-template-sort-order" class="helpdesk-form-label"><?php p($l->t('request_template_sort_order')); ?></label>
+                                <input type="number" id="tc-template-sort-order" class="helpdesk-form-control" min="0" max="9999" step="1" value="0" aria-describedby="tc-template-sort_order-error">
+                                <div class="tc-field-error" id="tc-template-sort_order-error" data-tc-template-error="sort_order" hidden></div>
+                            </div>
+                            <div class="helpdesk-form-group">
+                                <label class="helpdesk-form-checkbox" for="tc-template-is-active">
+                                    <input type="checkbox" id="tc-template-is-active" checked aria-describedby="tc-template-is_active-error">
+                                    <span><?php p($l->t('request_template_active')); ?></span>
+                                </label>
+                                <div class="tc-field-error" id="tc-template-is_active-error" data-tc-template-error="is_active" hidden></div>
+                            </div>
+                        </details>
+                        <div id="tc-template-form-status" class="helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                        <div class="helpdesk-form-actions ticket-detail-dialog-actions">
+                            <button type="button" class="helpdesk-btn helpdesk-btn--ghost" id="tc-template-cancel"><?php p($l->t('cancel_button')); ?></button>
+                            <button type="submit" class="helpdesk-btn helpdesk-btn--primary" id="tc-template-submit"><?php p($l->t('request_template_save')); ?></button>
+                        </div>
+                    </form>
+                </dialog>
+
+                <dialog id="tc-request-template-delete-dialog" class="helpdesk-dialog ticket-detail-dialog" aria-labelledby="tc-request-template-delete-title" aria-describedby="tc-request-template-delete-desc">
+                    <h2 id="tc-request-template-delete-title" class="helpdesk-dialog__title"><?php p($l->t('request_template_delete')); ?></h2>
+                    <p id="tc-request-template-delete-desc" class="helpdesk-text-muted ticket-detail-dialog-desc"></p>
+                    <div class="helpdesk-form-actions ticket-detail-dialog-actions">
+                        <button type="button" class="helpdesk-btn helpdesk-btn--ghost" id="tc-template-delete-cancel"><?php p($l->t('cancel_button')); ?></button>
+                        <button type="button" class="helpdesk-btn helpdesk-btn--danger" id="tc-template-delete-confirm"><?php p($l->t('request_template_delete')); ?></button>
+                    </div>
                 </dialog>
                 <?php endif; ?>
             </section>

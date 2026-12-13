@@ -10,6 +10,9 @@ use OCA\Ticketcheck\Exception\CompanionValidationException;
 use OCA\Ticketcheck\Exception\RoleDeniedException;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\IdempotencyService;
+use OCA\Ticketcheck\Service\PermissionService;
+use OCA\Ticketcheck\Service\ProjectService;
+use OCA\Ticketcheck\Service\RequestTemplateService;
 use OCA\Ticketcheck\Service\RequesterTicketService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -30,6 +33,9 @@ class RequesterCompanionController extends Controller
         private readonly IdempotencyService $idempotency,
         private readonly AttachmentDeliveryService $delivery,
         private readonly LoggerInterface $logger,
+        private readonly ?RequestTemplateService $templateService = null,
+        private readonly ?PermissionService $permissions = null,
+        private readonly ?ProjectService $projects = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -100,6 +106,40 @@ class RequesterCompanionController extends Controller
                 throw new CompanionNotFoundException('NOT_FOUND');
             }
             return $result['response'];
+        });
+    }
+
+    /**
+     * Active request templates for one project the uid may submit into
+     * (spec FM-08). Shares the web embed's read path
+     * (RequestTemplateService::listForSubmittableProjects) so the two
+     * transports cannot drift. Any access failure collapses to the
+     * uniform NOT_FOUND shape — identical to a missing project.
+     */
+    #[NoAdminRequired]
+    #[PublicPage]  // agent tokens never create a session — requireUid() is the auth gate
+    #[NoCSRFRequired]
+    public function templates(int $projectId): Response
+    {
+        return $this->respond(function () use ($projectId): Response {
+            $uid = $this->tickets->requireUid();
+            if ($this->templateService === null || $this->permissions === null || $projectId <= 0) {
+                throw new CompanionNotFoundException('NOT_FOUND');
+            }
+            // Fail closed when the project lookup is unavailable —
+            // never skip the existence/active check (uniform NOT_FOUND).
+            $project = $this->projects?->getProject($projectId);
+            if ($project === null
+                || (int)($project['active'] ?? 0) !== 1) {
+                throw new CompanionNotFoundException('NOT_FOUND');
+            }
+            $submittable = $this->permissions->getRequesterSubmittableProjectIds($uid);
+            if (!in_array($projectId, $submittable, true)
+                && !$this->permissions->requesterIntakeAccessForUid($uid, $projectId)) {
+                throw new CompanionNotFoundException('NOT_FOUND');
+            }
+            $byProject = $this->templateService->listForSubmittableProjects([$projectId]);
+            return new JSONResponse(['ok' => true, 'templates' => $byProject[$projectId] ?? []]);
         });
     }
 

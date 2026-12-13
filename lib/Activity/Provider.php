@@ -98,6 +98,18 @@ class Provider implements IProvider
                 (string)($params['group_id'] ?? ''),
                 (string)($params['project_name'] ?? ''),
             ]),
+            'request_template_created' => $this->l10n->t('Created request template %1$s on project %2$s', [
+                (string)($params['template_name'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+            ]),
+            'request_template_updated' => $this->l10n->t('Updated request template %1$s on project %2$s', [
+                (string)($params['template_name'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+            ]),
+            'request_template_deleted' => $this->l10n->t('Deleted request template %1$s from project %2$s', [
+                (string)($params['template_name'] ?? ''),
+                (string)($params['project_name'] ?? ''),
+            ]),
             default => throw new UnknownActivityException(),
         };
 

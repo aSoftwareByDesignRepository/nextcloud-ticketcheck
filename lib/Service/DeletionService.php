@@ -508,6 +508,21 @@ class DeletionService
             $dependencies['total_affected'] += $guestAccessCount;
         }
 
+        // Check request templates (SF-6: cascade deletes them under lock;
+        // the preview must count them or it lies about can_delete).
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->createFunction('COUNT(*)'))
+            ->from('hd_req_templates')
+            ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        $templateCount = (int)$result->fetchOne();
+        $result->closeCursor();
+
+        if ($templateCount > 0) {
+            $dependencies['dependencies']['request_templates'] = $templateCount;
+            $dependencies['total_affected'] += $templateCount;
+        }
+
         if ($dependencies['total_affected'] > 0) {
             $dependencies['requires_cascade'] = true;
         }
@@ -858,37 +873,56 @@ class DeletionService
             $deletedCounts['guest_access'] = $deletedAccessCount;
         }
 
-        // Delete project membership rows (no FK cascade).
-        $qb = $this->db->getQueryBuilder();
-        $qb->delete('hd_proj_members')
-            ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
-        $deletedMembers = $qb->executeStatement();
-        if ($deletedMembers > 0) {
-            $deletedCounts['project_members'] = $deletedMembers;
-        }
+        // Membership/group/template/project-row deletes run under the
+        // project-members lock so a concurrent template create (which
+        // asserts project existence under the same lock) cannot orphan
+        // a row between the cascade delete and the project-row delete.
+        $this->workflowLock->withExclusiveKey(
+            'ticketcheck_proj_members_' . $projectId,
+            function () use ($projectId, &$deletedCounts): void {
+                // Delete project membership rows (no FK cascade).
+                $qb = $this->db->getQueryBuilder();
+                $qb->delete('hd_proj_members')
+                    ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+                $deletedMembers = $qb->executeStatement();
+                if ($deletedMembers > 0) {
+                    $deletedCounts['project_members'] = $deletedMembers;
+                }
 
-        // Delete project group links (no FK cascade).
-        $qb = $this->db->getQueryBuilder();
-        $qb->delete('hd_proj_groups')
-            ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
-        $deletedGroupLinks = $qb->executeStatement();
-        if ($deletedGroupLinks > 0) {
-            $deletedCounts['project_group_links'] = $deletedGroupLinks;
-        }
+                // Delete project group links (no FK cascade).
+                $qb = $this->db->getQueryBuilder();
+                $qb->delete('hd_proj_groups')
+                    ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+                $deletedGroupLinks = $qb->executeStatement();
+                if ($deletedGroupLinks > 0) {
+                    $deletedCounts['project_group_links'] = $deletedGroupLinks;
+                }
 
-        // Delete requester-intake group links (no FK cascade; the intake
-        // mode column dies with the project row below).
-        $qb = $this->db->getQueryBuilder();
-        $qb->delete('hd_proj_req_groups')
-            ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
-        $deletedRequesterGroupLinks = $qb->executeStatement();
-        if ($deletedRequesterGroupLinks > 0) {
-            $deletedCounts['requester_group_links'] = $deletedRequesterGroupLinks;
-        }
+                // Delete requester-intake group links (no FK cascade; the intake
+                // mode column dies with the project row below).
+                $qb = $this->db->getQueryBuilder();
+                $qb->delete('hd_proj_req_groups')
+                    ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+                $deletedRequesterGroupLinks = $qb->executeStatement();
+                if ($deletedRequesterGroupLinks > 0) {
+                    $deletedCounts['requester_group_links'] = $deletedRequesterGroupLinks;
+                }
 
-        // Delete project
-        $project = $this->projectMapper->find($projectId);
-        $this->projectMapper->delete($project);
+                // Delete request templates (no FK cascade; spec request-templates FM-07).
+                $qb = $this->db->getQueryBuilder();
+                $qb->delete('hd_req_templates')
+                    ->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId, IQueryBuilder::PARAM_INT)));
+                $deletedRequestTemplates = $qb->executeStatement();
+                if ($deletedRequestTemplates > 0) {
+                    $deletedCounts['request_templates'] = $deletedRequestTemplates;
+                }
+
+                // Delete project
+                $project = $this->projectMapper->find($projectId);
+                $this->projectMapper->delete($project);
+            },
+            'TicketCheck project delete cascade'
+        );
 
         return $deletedCounts;
     }

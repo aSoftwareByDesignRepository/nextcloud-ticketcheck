@@ -356,6 +356,18 @@ class Application extends App implements IBootstrap
             );
         });
 
+        $context->registerService(\OCA\Ticketcheck\Service\RequestTemplateService::class, function ($c) {
+            return new \OCA\Ticketcheck\Service\RequestTemplateService(
+                $c->get(\OCA\Ticketcheck\Db\RequestTemplateMapper::class),
+                $c->get(\OCP\IUserSession::class),
+                $c->get('PermissionService'),
+                $c->get(\OCA\Ticketcheck\Service\TicketWorkflowLock::class),
+                $c->get('ProjectService'),
+                $c->get(\OCA\Ticketcheck\Service\TicketCategoryService::class),
+                $c->get(\Psr\Log\LoggerInterface::class)
+            );
+        });
+
         $context->registerService('PermissionService', function ($c) {
             return new \OCA\Ticketcheck\Service\PermissionService(
                 $c->get(\OCP\IUserSession::class),
@@ -984,6 +996,8 @@ class Application extends App implements IBootstrap
                 $c->get(UpgradeBackupService::class),
                 $c->get(\OCA\Ticketcheck\Service\EmailHeaderSanitizer::class),
                 $c->get(\Psr\Log\LoggerInterface::class),
+                $c->get(\OCA\Ticketcheck\Service\RequestTemplateService::class),
+                $c->get(\OCA\Ticketcheck\Service\TicketWorkflowLock::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\ConfigTransfer\TransferPendingStore::class, fn ($c) => new \OCA\Ticketcheck\ConfigTransfer\TransferPendingStore($c->get(IRootFolder::class), $c->get(\OCP\IConfig::class), 'ticketcheck', $c->get(\Psr\Log\LoggerInterface::class)));

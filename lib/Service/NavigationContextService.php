@@ -546,7 +546,7 @@ class NavigationContextService
 				continue;
 			}
 			$project = $this->projectService->getProject($id);
-			if ($project !== null && (!isset($project['active']) || (int)$project['active'] === 1)) {
+			if ($project !== null && (int)($project['active'] ?? 0) === 1) {
 				$projects[] = $project;
 			}
 		}
