@@ -47,8 +47,40 @@
         return node;
     }
 
+    function appUrl(path) {
+        if (window.OC && typeof window.OC.generateUrl === 'function') {
+            return window.OC.generateUrl(path);
+        }
+        return path;
+    }
+
     function baseUrl(projectId) {
-        return '/apps/ticketcheck/api/projects/' + projectId + '/request-templates';
+        return appUrl('/apps/ticketcheck/api/projects/' + encodeURIComponent(String(projectId)) + '/request-templates');
+    }
+
+    function apiRequest(method, url, body) {
+        const client = api();
+        const verb = method.toLowerCase();
+        if (client && typeof client.requestUrl === 'function') {
+            const options = { method: verb.toUpperCase() };
+            if (body !== undefined) {
+                options.body = body;
+            }
+            return client.requestUrl(url, options);
+        }
+        if (client && verb === 'get' && typeof client.get === 'function') {
+            return client.get(url);
+        }
+        if (client && verb === 'post' && typeof client.post === 'function') {
+            return client.post(url, body);
+        }
+        if (client && verb === 'put' && typeof client.put === 'function') {
+            return client.put(url, body);
+        }
+        if (client && verb === 'delete' && typeof client.del === 'function') {
+            return client.del(url);
+        }
+        return Promise.reject(new Error('API client unavailable'));
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -555,7 +587,7 @@
         }
 
         function fetchTemplates() {
-            return api().get(baseUrl(projectId)).then(function (data) {
+            return apiRequest('get', baseUrl(projectId)).then(function (data) {
                 return (data && data.templates) || [];
             });
         }
@@ -636,7 +668,7 @@
                     }
                     const next = toggle.checked;
                     setControlsDisabled(true);
-                    api().put(baseUrl(projectId) + '/' + encodeURIComponent(id), { is_active: next })
+                    apiRequest('put', baseUrl(projectId) + '/' + encodeURIComponent(id), { is_active: next })
                         .then(function (data) {
                             if (data && data.success && data.template) {
                                 upsertRow(data.template);
@@ -679,6 +711,45 @@
             });
         }
 
+        function cancelDeleteDialog() {
+            pendingDeleteId = null;
+            if (deleteDialog && typeof deleteDialog.close === 'function') {
+                deleteDialog.close();
+            }
+            // Lens 3+4 SF-10: explicit focus restore to the opener
+            // (harmless alongside the native dialog return; covers
+            // environments where return-to-opener does not fire).
+            if (pendingDeleteButton && typeof pendingDeleteButton.focus === 'function') {
+                pendingDeleteButton.focus();
+            }
+            pendingDeleteButton = null;
+        }
+
+        // NC notifications can preventDefault() the global Escape keydown,
+        // suppressing the native dialog cancel event. Close explicitly at
+        // dialog level; busy requests still stay open so their outcome is
+        // visible (same invariant as the native cancel handlers below).
+        dialog.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') {
+                return;
+            }
+            event.preventDefault();
+            if (!submitting) {
+                closeDialog();
+            }
+        });
+        if (deleteDialog && typeof deleteDialog.addEventListener === 'function') {
+            deleteDialog.addEventListener('keydown', function (event) {
+                if (event.key !== 'Escape') {
+                    return;
+                }
+                event.preventDefault();
+                if (!deleting) {
+                    cancelDeleteDialog();
+                }
+            });
+        }
+
         // Esc (native dialog cancel) must not close a dialog mid-request:
         // the outcome would land in a closed dialog (invisible errors)
         // or announce a save the user believes they aborted.
@@ -702,17 +773,7 @@
                 if (deleting) {
                     return;
                 }
-                pendingDeleteId = null;
-                if (deleteDialog && typeof deleteDialog.close === 'function') {
-                    deleteDialog.close();
-                }
-                // Lens 3+4 SF-10: explicit focus restore to the opener
-                // (harmless alongside the native dialog return; covers
-                // environments where return-to-opener does not fire).
-                if (pendingDeleteButton && typeof pendingDeleteButton.focus === 'function') {
-                    pendingDeleteButton.focus();
-                }
-                pendingDeleteButton = null;
+                cancelDeleteDialog();
             });
         }
         if (deleteConfirm) {
@@ -726,7 +787,7 @@
                 if (deleteCancel) {
                     deleteCancel.disabled = true;
                 }
-                api().del(baseUrl(projectId) + '/' + encodeURIComponent(id))
+                apiRequest('delete', baseUrl(projectId) + '/' + encodeURIComponent(id))
                     .then(function (data) {
                         if (data && data.success) {
                             const row = findRow(id);
@@ -782,8 +843,8 @@
             const editingId = inputs.id.value;
             const payload = collectPayload();
             const request = editingId
-                ? api().put(baseUrl(projectId) + '/' + encodeURIComponent(editingId), payload)
-                : api().post(baseUrl(projectId), payload);
+                ? apiRequest('put', baseUrl(projectId) + '/' + encodeURIComponent(editingId), payload)
+                : apiRequest('post', baseUrl(projectId), payload);
 
             request
                 .then(function (data) {

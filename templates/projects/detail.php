@@ -807,63 +807,65 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                             <textarea id="tc-template-body" class="helpdesk-form-control" rows="6" aria-describedby="tc-template-body-error"></textarea>
                             <div class="tc-field-error" id="tc-template-body-error" data-tc-template-error="body" hidden></div>
                         </div>
-                        <details>
-                            <summary><?php p($l->t('request_template_more_options')); ?></summary>
-                            <div class="helpdesk-form-group">
-                                <label for="tc-template-hint" class="helpdesk-form-label"><?php p($l->t('request_template_hint')); ?></label>
-                                <input type="text" id="tc-template-hint" class="helpdesk-form-control" maxlength="255" autocomplete="off" aria-describedby="tc-template-hint-error">
-                                <div class="tc-field-error" id="tc-template-hint-error" data-tc-template-error="hint" hidden></div>
-                            </div>
-                            <div class="helpdesk-form-group">
-                                <label for="tc-template-subject" class="helpdesk-form-label"><?php p($l->t('request_template_subject')); ?></label>
-                                <input type="text" id="tc-template-subject" class="helpdesk-form-control" maxlength="255" autocomplete="off" aria-describedby="tc-template-subject-error">
-                                <div class="tc-field-error" id="tc-template-subject-error" data-tc-template-error="subject" hidden></div>
-                            </div>
-                            <div class="helpdesk-form-group">
-                                <label for="tc-template-category-search" class="helpdesk-form-label"><?php p($l->t('request_template_category')); ?></label>
-                                <div class="tc-select-combobox" id="tc-template-category-combobox">
-                                    <input type="text" id="tc-template-category-search" class="helpdesk-form-control" role="combobox"
-                                        aria-expanded="false" aria-autocomplete="list" aria-controls="tc-template-category-results"
-                                        aria-describedby="tc-template-category_key-error" autocomplete="off" spellcheck="false">
-                                    <select id="tc-template-category" class="tc-select-combobox__native" tabindex="-1" aria-hidden="true">
-                                        <option value=""><?php p($l->t('request_template_category_none')); ?></option>
-                                        <?php foreach ($requestTemplateCategories as $tplCategory): ?>
-                                            <option value="<?php p((string)($tplCategory['key'] ?? '')); ?>"><?php p((string)($tplCategory['label'] ?? '')); ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <div id="tc-template-category-results" class="tc-select-combobox__results" role="listbox" hidden></div>
-                                    <div id="tc-template-category-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                        <details class="tc-template-more">
+                            <summary class="tc-template-more__summary"><?php p($l->t('request_template_more_options')); ?></summary>
+                            <div class="tc-template-more__body">
+                                <div class="helpdesk-form-group">
+                                    <label for="tc-template-hint" class="helpdesk-form-label"><?php p($l->t('request_template_hint')); ?></label>
+                                    <input type="text" id="tc-template-hint" class="helpdesk-form-control" maxlength="255" autocomplete="off" aria-describedby="tc-template-hint-error">
+                                    <div class="tc-field-error" id="tc-template-hint-error" data-tc-template-error="hint" hidden></div>
                                 </div>
-                                <div class="tc-field-error" id="tc-template-category_key-error" data-tc-template-error="category_key" hidden></div>
-                            </div>
-                            <div class="helpdesk-form-group">
-                                <label for="tc-template-priority-search" class="helpdesk-form-label"><?php p($l->t('request_template_priority')); ?></label>
-                                <div class="tc-select-combobox" id="tc-template-priority-combobox">
-                                    <input type="text" id="tc-template-priority-search" class="helpdesk-form-control" role="combobox"
-                                        aria-expanded="false" aria-autocomplete="list" aria-controls="tc-template-priority-results"
-                                        aria-describedby="tc-template-priority-error" autocomplete="off" spellcheck="false">
-                                    <select id="tc-template-priority" class="tc-select-combobox__native" tabindex="-1" aria-hidden="true">
-                                        <option value=""><?php p($l->t('request_template_priority_none')); ?></option>
-                                        <?php foreach ($requestTemplatePriorities as $tplPriority): ?>
-                                            <option value="<?php p((string)$tplPriority); ?>"><?php p($l->t('priority_' . $tplPriority)); ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <div id="tc-template-priority-results" class="tc-select-combobox__results" role="listbox" hidden></div>
-                                    <div id="tc-template-priority-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                                <div class="helpdesk-form-group">
+                                    <label for="tc-template-subject" class="helpdesk-form-label"><?php p($l->t('request_template_subject')); ?></label>
+                                    <input type="text" id="tc-template-subject" class="helpdesk-form-control" maxlength="255" autocomplete="off" aria-describedby="tc-template-subject-error">
+                                    <div class="tc-field-error" id="tc-template-subject-error" data-tc-template-error="subject" hidden></div>
                                 </div>
-                                <div class="tc-field-error" id="tc-template-priority-error" data-tc-template-error="priority" hidden></div>
-                            </div>
-                            <div class="helpdesk-form-group">
-                                <label for="tc-template-sort-order" class="helpdesk-form-label"><?php p($l->t('request_template_sort_order')); ?></label>
-                                <input type="number" id="tc-template-sort-order" class="helpdesk-form-control" min="0" max="9999" step="1" value="0" aria-describedby="tc-template-sort_order-error">
-                                <div class="tc-field-error" id="tc-template-sort_order-error" data-tc-template-error="sort_order" hidden></div>
-                            </div>
-                            <div class="helpdesk-form-group">
-                                <label class="helpdesk-form-checkbox" for="tc-template-is-active">
-                                    <input type="checkbox" id="tc-template-is-active" checked aria-describedby="tc-template-is_active-error">
-                                    <span><?php p($l->t('request_template_active')); ?></span>
-                                </label>
-                                <div class="tc-field-error" id="tc-template-is_active-error" data-tc-template-error="is_active" hidden></div>
+                                <div class="helpdesk-form-group">
+                                    <label for="tc-template-category-search" class="helpdesk-form-label"><?php p($l->t('request_template_category')); ?></label>
+                                    <div class="tc-select-combobox" id="tc-template-category-combobox">
+                                        <input type="text" id="tc-template-category-search" class="helpdesk-form-control" role="combobox"
+                                            aria-expanded="false" aria-autocomplete="list" aria-controls="tc-template-category-results"
+                                            aria-describedby="tc-template-category_key-error" autocomplete="off" spellcheck="false">
+                                        <select id="tc-template-category" class="tc-select-combobox__native" tabindex="-1" aria-hidden="true">
+                                            <option value=""><?php p($l->t('request_template_category_none')); ?></option>
+                                            <?php foreach ($requestTemplateCategories as $tplCategory): ?>
+                                                <option value="<?php p((string)($tplCategory['key'] ?? '')); ?>"><?php p((string)($tplCategory['label'] ?? '')); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <div id="tc-template-category-results" class="tc-select-combobox__results" role="listbox" hidden></div>
+                                        <div id="tc-template-category-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                                    </div>
+                                    <div class="tc-field-error" id="tc-template-category_key-error" data-tc-template-error="category_key" hidden></div>
+                                </div>
+                                <div class="helpdesk-form-group">
+                                    <label for="tc-template-priority-search" class="helpdesk-form-label"><?php p($l->t('request_template_priority')); ?></label>
+                                    <div class="tc-select-combobox" id="tc-template-priority-combobox">
+                                        <input type="text" id="tc-template-priority-search" class="helpdesk-form-control" role="combobox"
+                                            aria-expanded="false" aria-autocomplete="list" aria-controls="tc-template-priority-results"
+                                            aria-describedby="tc-template-priority-error" autocomplete="off" spellcheck="false">
+                                        <select id="tc-template-priority" class="tc-select-combobox__native" tabindex="-1" aria-hidden="true">
+                                            <option value=""><?php p($l->t('request_template_priority_none')); ?></option>
+                                            <?php foreach ($requestTemplatePriorities as $tplPriority): ?>
+                                                <option value="<?php p((string)$tplPriority); ?>"><?php p($l->t('priority_' . $tplPriority)); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <div id="tc-template-priority-results" class="tc-select-combobox__results" role="listbox" hidden></div>
+                                        <div id="tc-template-priority-status" class="tc-select-combobox__status helpdesk-text-muted" role="status" aria-live="polite" hidden></div>
+                                    </div>
+                                    <div class="tc-field-error" id="tc-template-priority-error" data-tc-template-error="priority" hidden></div>
+                                </div>
+                                <div class="helpdesk-form-group">
+                                    <label for="tc-template-sort-order" class="helpdesk-form-label"><?php p($l->t('request_template_sort_order')); ?></label>
+                                    <input type="number" id="tc-template-sort-order" class="helpdesk-form-control" min="0" max="9999" step="1" value="0" aria-describedby="tc-template-sort_order-error">
+                                    <div class="tc-field-error" id="tc-template-sort_order-error" data-tc-template-error="sort_order" hidden></div>
+                                </div>
+                                <div class="helpdesk-form-group">
+                                    <label class="helpdesk-form-checkbox" for="tc-template-is-active">
+                                        <input type="checkbox" id="tc-template-is-active" checked aria-describedby="tc-template-is_active-error">
+                                        <span><?php p($l->t('request_template_active')); ?></span>
+                                    </label>
+                                    <div class="tc-field-error" id="tc-template-is_active-error" data-tc-template-error="is_active" hidden></div>
+                                </div>
                             </div>
                         </details>
                         <div id="tc-template-form-status" class="helpdesk-text-muted" role="status" aria-live="polite" hidden></div>

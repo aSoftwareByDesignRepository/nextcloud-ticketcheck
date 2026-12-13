@@ -120,6 +120,7 @@
 	"tc-projects-table__title-link": "name link marker on .tc-list-row__name",
 	"tc-quick-start__title": "title text inside styled .tc-quick-start__summary",
 	"tc-redirect__link": "redundant marker on styled .redirect-interstitial__link",
+	"tc-request-template-row": "row marker/JS selector on styled .helpdesk-member-card; visuals owned by the member-card recipe",
 	"tc-resource-delete": "delete trigger; styled via .helpdesk-btn--secondary",
 	"tc-resource-delete-text": "confirm copy inside .tc-resource-item__delete-confirm",
 	"tc-resource-item__delete-confirm": "hidden confirm block toggled by settings-resources.js",

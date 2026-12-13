@@ -33,6 +33,8 @@ class FrontEndAssetService
 		Util::addStyle(Application::APP_ID, 'common/check-dates');
 		Util::addScript(Application::APP_ID, 'common/dates');
 		Util::addScript(Application::APP_ID, 'common/messaging');
+		// Focus-preservation observer must load before components installs it.
+		Util::addScript(Application::APP_ID, 'common/focus-preservation');
 		Util::addScript(Application::APP_ID, 'common/components');
 		Util::addScript(Application::APP_ID, 'common/app-feedback');
 		// Soft keyboard: keep focused notes/inputs above the IME on phones.
@@ -227,9 +229,6 @@ class FrontEndAssetService
 			// (spec requester-intake-2026-12-09 FM-04). Additive to the
 			// staff group plane above.
 			Util::addScript(Application::APP_ID, 'project-intake');
-			// Focus preservation across list rebuilds (shared pack,
-			// installed by request-templates.js with prefix 'tc').
-			Util::addScript(Application::APP_ID, 'common/focus-preservation');
 			// Request-templates admin card (spec request-templates-2026-12-12
 			// FM-05). Additive to the intake card above.
 			Util::addScript(Application::APP_ID, 'request-templates');

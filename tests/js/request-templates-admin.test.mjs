@@ -135,11 +135,24 @@ function buildPage(apiImpl = {}) {
 	};
 
 	const calls = [];
+	const invoke = (method, url, body) => {
+		calls.push(method === 'get' || method === 'del' ? [method, url] : [method, url, body]);
+		if (apiImpl[method]) return apiImpl[method](url, body);
+		if (method === 'get') return Promise.resolve({ success: true, templates: [] });
+		if (method === 'post') return Promise.resolve({ success: true, template: { id: 5, name: body.name, hint: null, is_active: true } });
+		if (method === 'put') return Promise.resolve({ success: true, template: { id: 5, name: 'Equipment', is_active: body.is_active } });
+		return Promise.resolve({ success: true });
+	};
 	const api = {
-		get: (url) => { calls.push(['get', url]); return Promise.resolve(apiImpl.get ? apiImpl.get(url) : { success: true, templates: [] }); },
-		post: (url, body) => { calls.push(['post', url, body]); return apiImpl.post ? apiImpl.post(url, body) : Promise.resolve({ success: true, template: { id: 5, name: body.name, hint: null, is_active: true } }); },
-		put: (url, body) => { calls.push(['put', url, body]); return apiImpl.put ? apiImpl.put(url, body) : Promise.resolve({ success: true, template: { id: 5, name: 'Equipment', is_active: body.is_active } }); },
-		del: (url) => { calls.push(['del', url]); return apiImpl.del ? apiImpl.del(url) : Promise.resolve({ success: true }); },
+		get: (url) => invoke('get', url),
+		post: (url, body) => invoke('post', url, body),
+		put: (url, body) => invoke('put', url, body),
+		del: (url) => invoke('del', url),
+		requestUrl: (url, options = {}) => {
+			const verb = String(options.method || 'GET').toUpperCase();
+			const method = verb === 'DELETE' ? 'del' : verb.toLowerCase();
+			return invoke(method, url, options.body);
+		},
 	};
 
 	const mk = (tag, id, parent = documentRoot) => { const n = new FakeEl(tag); if (id) n.id = id; parent.appendChild(n); return n; };
@@ -187,6 +200,7 @@ function buildPage(apiImpl = {}) {
 	const sandbox = { document: doc, console };
 	sandbox.window = sandbox;
 	sandbox.window.TicketCheckApi = api;
+	sandbox.window.OC = { generateUrl: (u) => '/nc/index.php' + u, requestToken: 'test-token' };
 	sandbox.window.t = (_app, key) => key;
 	sandbox.window.TicketCheckMessaging = { announce: () => {} };
 	vm.createContext(sandbox);
@@ -208,7 +222,7 @@ test('name-only create appears active (AC FM-05.1)', async () => {
 	await flush();
 	const post = page.calls.find((c) => c[0] === 'post');
 	assert.ok(post, 'POST issued');
-	assert.equal(post[1], '/apps/ticketcheck/api/projects/7/request-templates');
+	assert.equal(post[1], '/nc/index.php/apps/ticketcheck/api/projects/7/request-templates');
 	assert.equal(post[2].name, 'Equipment');
 	assert.equal(rows(page).length, 1);
 	const row = rows(page)[0];
@@ -480,7 +494,7 @@ test('edit opens dialog filled from fetched template and PUTs full payload on sa
 	await flush();
 	const put = page.calls.find((c) => c[0] === 'put');
 	assert.ok(put, 'PUT issued on edit save');
-	assert.equal(put[1], '/apps/ticketcheck/api/projects/7/request-templates/5');
+	assert.equal(put[1], '/nc/index.php/apps/ticketcheck/api/projects/7/request-templates/5');
 	assert.equal(put[2].subject, 'S2');
 	assert.equal(put[2].name, 'Equipment');
 	assert.equal(put[2].is_active, true);
@@ -525,7 +539,7 @@ test('create submits complete collectPayload payload (all fields, unchecked is_a
 	await flush();
 	const post = page.calls.find((c) => c[0] === 'post');
 	assert.ok(post, 'POST issued');
-	assert.equal(post[1], '/apps/ticketcheck/api/projects/7/request-templates');
+	assert.equal(post[1], '/nc/index.php/apps/ticketcheck/api/projects/7/request-templates');
 	assert.equal(post[2].hint, 'Hint text');
 	assert.equal(post[2].subject, 'Subject text');
 	assert.equal(post[2].body, 'Body text');
@@ -617,4 +631,40 @@ test('delete cancel closes dialog, keeps row, and issues no DELETE', async () =>
 	assert.equal(rows(page).length, 1);
 	assert.ok(rowText(rows(page)[0]).includes('Equipment'));
 	assert.equal(page.calls.filter((c) => c[0] === 'del').length, 0, 'no del call on cancel');
+});
+
+test('Escape closes the edit dialog when idle but not while submit is in flight', async () => {
+	let resolvePost;
+	const page = buildPage({
+		post: () => new Promise((resolve) => { resolvePost = resolve; }),
+	});
+	page.addBtn.fire('click');
+	assert.equal(page.dialog.open, true);
+	page.dialog.dispatchEvent({ type: 'keydown', key: 'Escape' });
+	assert.equal(page.dialog.open, false, 'idle dialog closes on explicit Escape path');
+
+	page.addBtn.fire('click');
+	page.inputs['tc-template-name'].value = 'Equipment';
+	page.form.fire('submit');
+	page.dialog.dispatchEvent({ type: 'keydown', key: 'Escape' });
+	assert.equal(page.dialog.open, true, 'in-flight submit keeps the dialog open');
+	resolvePost({ success: true, template: { id: 5, name: 'Equipment', is_active: true } });
+	await flush();
+	assert.equal(page.dialog.open, false);
+});
+
+test('Escape cancels the delete dialog without issuing DELETE', async () => {
+	const page = buildPage({
+		post: (_url, body) => Promise.resolve({ success: true, template: { id: 5, name: body.name, is_active: true } }),
+	});
+	page.addBtn.fire('click');
+	page.inputs['tc-template-name'].value = 'Equipment';
+	page.form.fire('submit');
+	await flush();
+	rows(page)[0].querySelector('[data-tc-template-delete]').fire('click');
+	assert.equal(page.deleteDialog.open, true);
+	page.deleteDialog.dispatchEvent({ type: 'keydown', key: 'Escape' });
+	assert.equal(page.deleteDialog.open, false);
+	assert.equal(rows(page).length, 1);
+	assert.equal(page.calls.filter((c) => c[0] === 'del').length, 0, 'no del call on Escape cancel');
 });

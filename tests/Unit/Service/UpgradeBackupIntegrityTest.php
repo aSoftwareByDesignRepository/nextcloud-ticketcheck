@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\Ticketcheck\Tests\Unit\Service;
 
 use OCA\Ticketcheck\Exception\UpgradeBackupException;
-use OCA\Ticketcheck\Migration\TicketCheckTableCatalog;
 use OCA\Ticketcheck\Service\UpgradeBackupCatalog;
 use OCA\Ticketcheck\Service\UpgradeBackupIntegrity;
 use PHPUnit\Framework\TestCase;

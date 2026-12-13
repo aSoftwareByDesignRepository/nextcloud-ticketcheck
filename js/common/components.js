@@ -67,7 +67,13 @@
 		return el;
 	}
 
-	function focusables(root) {
+	// Install the synced focus-rescue observer app-wide. install() is
+// idempotent; page modules may still call it defensively.
+if (window.CheckFocusPreservation && typeof window.CheckFocusPreservation.install === 'function') {
+	window.CheckFocusPreservation.install({ prefix: 'tc' });
+}
+
+function focusables(root) {
 		return Array.from(root.querySelectorAll(
 			'a[href], area[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), iframe, object, embed, [tabindex]:not([tabindex="-1"]), [contenteditable]'
 		)).filter((node) => node.offsetParent !== null);

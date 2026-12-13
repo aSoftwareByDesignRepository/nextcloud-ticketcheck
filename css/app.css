@@ -14307,6 +14307,51 @@ body.guest-user .portal-shortcut__chevron svg , body#body-login:has([data-tc-nav
 #app-content.tc-app .portal-quick-status-filters + .tc-filter-more {
 	margin-top: var(--tc-space-3);
 }
+
+/* Request-template create/edit dialog — §12 More-options progressive disclosure. */
+#app-content.tc-app .tc-template-more {
+	margin-top: var(--tc-space-4);
+	border-top: 1px solid var(--color-border, var(--color-border-dark));
+	padding-top: var(--tc-space-3);
+}
+#app-content.tc-app .tc-template-more__summary {
+	cursor: pointer;
+	font-weight: 600;
+	min-height: var(--tc-touch-min, 44px);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--tc-space-3);
+	list-style: none;
+}
+#app-content.tc-app .tc-template-more__summary::-webkit-details-marker {
+	display: none;
+}
+#app-content.tc-app .tc-template-more__summary::after {
+	content: '';
+	flex-shrink: 0;
+	width: 0.5rem;
+	height: 0.5rem;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(45deg);
+	transition: transform 0.15s ease;
+	opacity: 0.75;
+}
+#app-content.tc-app .tc-template-more[open] > .tc-template-more__summary::after {
+	transform: rotate(-135deg);
+}
+#app-content.tc-app .tc-template-more__summary:focus-visible {
+	outline: none;
+	box-shadow: var(--tc-shadow-focus);
+}
+#app-content.tc-app .tc-template-more__body {
+	margin-top: var(--tc-space-4);
+	display: flex;
+	flex-direction: column;
+	gap: var(--tc-space-4);
+}
+
 /* Portal quick-filter chip row — the tickets-page variant scrolls
    horizontally under .helpdesk-tickets-page; the portal stacks wrapped. */
 #app-content.tc-app .tc-quick-filter-grid {

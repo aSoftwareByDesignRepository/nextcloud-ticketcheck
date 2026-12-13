@@ -245,7 +245,7 @@
             }
 
             if (total <= 6) {
-                var fieldset = el('fieldset', 'helpdesk-form-group tc-field tc-request-template-picker');
+                var fieldset = el('fieldset', 'helpdesk-form-group tc-field');
                 fieldset.appendChild(el('legend', 'helpdesk-form-label', heading));
                 var optionsWrap = el('div', 'portal-project-picker__options');
 
@@ -288,7 +288,7 @@
                 return;
             }
 
-            var group = el('div', 'helpdesk-form-group tc-field tc-request-template-picker');
+            var group = el('div', 'helpdesk-form-group tc-field');
             var labelEl = el('label', 'helpdesk-form-label', heading);
             labelEl.setAttribute('for', 'tc-template-select');
             var select = document.createElement('select');
