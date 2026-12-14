@@ -10,8 +10,6 @@ use OCA\Ticketcheck\Exception\ValidationException;
 use OCA\Ticketcheck\Migration\Version4233Date202612130000;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCP\DB\ISchemaWrapper;
-use OCP\DB\Schema\IColumn;
-use OCP\DB\Schema\ITable;
 use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IExpressionBuilder;
 use OCP\DB\QueryBuilder\IFunctionBuilder;
@@ -259,9 +257,10 @@ final class ProjectServiceNotificationDeliveryTest extends TestCase
     private function schemaWithColumns(array $existingColumns, bool $forbidAddColumn = false): array
     {
         $this->migrationAdded = [];
-        $table = interface_exists(ITable::class)
-            ? $this->createMock(ITable::class)
-            : $this->createMock(Table::class);
+        $tableClass = interface_exists('OCP\\DB\\Schema\\ITable')
+            ? 'OCP\\DB\\Schema\\ITable'
+            : Table::class;
+        $table = $this->createMock($tableClass);
         $table->method('hasColumn')->willReturnCallback(
             static fn (string $name): bool => $existingColumns[$name] ?? false
         );
@@ -269,9 +268,10 @@ final class ProjectServiceNotificationDeliveryTest extends TestCase
         if ($forbidAddColumn) {
             $table->expects($this->never())->method('addColumn');
         } else {
-            $column = interface_exists(IColumn::class)
-                ? $this->createMock(IColumn::class)
-                : $this->createMock(Column::class);
+            $columnClass = interface_exists('OCP\\DB\\Schema\\IColumn')
+                ? 'OCP\\DB\\Schema\\IColumn'
+                : Column::class;
+            $column = $this->createMock($columnClass);
             $captured = &$this->migrationAdded;
             $table->method('addColumn')->willReturnCallback(
                 static function (string $name, $type, array $options = []) use (&$captured, $column) {

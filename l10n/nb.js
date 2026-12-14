@@ -2320,7 +2320,7 @@ OC.L10N.register(
 	"project_name_placeholder" : "f.eks. Nytt nettsted, Q1-støtte",
 	"project_name_required" : "Prosjektnavn er nødvendig",
 	"project_not_found" : "Prosjekt ikke funnet",
-	"project_notification_delivery_help" : "Team-innboks som mottar e-poster om nye saker og kundesvar for dette prosjektet.",
+	"project_notification_delivery_help" : "Innboks for lag som mottar e-poster om nye saker og kundesvar for dette prosjektet.",
 	"project_notification_delivery_label" : "Levering til delt innboks",
 	"project_notification_delivery_none" : "Kun medlemmer (standard)",
 	"project_notification_delivery_only" : "Kun delt innboks",

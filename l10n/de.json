@@ -975,7 +975,7 @@
 		"email_comment_wrote": "%s schrieb:",
 		"email_display_name_required": "E-Mail und Anzeigename sind erforderlich",
 		"email_external_reply_cta": "Sie können einfach auf diese E-Mail antworten, um Ihr Ticket zu aktualisieren.",
-		"email_global_type_admin_help": "Admin-Schalter: Wenn aus, erhält niemand auf dieser Instanz diese E-Mail. Die individuellen Einstellungen bleiben unverändert.",
+		"email_global_type_admin_help": "Administrator-Einstellung: Wenn aus, erhält niemand auf dieser Instanz diese E-Mail. Die individuellen Einstellungen bleiben unverändert.",
 		"email_internal_customer_reply_intro": "%s hat auf Ticket #%s geantwortet.",
 		"email_internal_customer_reply_subject": "Kundenantwort auf Ticket #%s",
 		"email_internal_new_ticket_intro": "Ein neues Ticket wurde in Ihrem Projekt erstellt.",

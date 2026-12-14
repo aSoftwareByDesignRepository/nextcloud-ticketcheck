@@ -15416,6 +15416,25 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 	color: var(--color-main-text, var(--tc-text));
 }
 
+#app-content.tc-app--project-form .tc-project-notification-field {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--tc-space-3);
+}
+
+#app-content.tc-app--project-form .tc-project-notification-field__label {
+	margin: 0;
+	padding: 0;
+	float: none;
+	font-size: var(--helpdesk-text-base);
+	font-weight: 500;
+	color: var(--color-main-text, var(--tc-text));
+}
+
 #app-content.tc-app--project-form .tc-segmented-toggle {
 	display: inline-flex;
 	flex-shrink: 0;
@@ -17257,6 +17276,14 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 }
 #app-content.tc-app--settings .tc-settings .tc-field.tc-field--checkbox {
 	align-items: center;
+}
+#app-content.tc-app--settings .tc-settings .tc-email-global-type {
+	flex-shrink: 0;
+	accent-color: var(--color-primary-element);
+}
+#app-content.tc-app--settings .tc-settings .tc-email-global-type:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
 }
 #app-content.tc-app--settings .tc-settings .tc-field__hint-block {
 	flex: 1 1 100%;
@@ -19832,12 +19859,8 @@ textarea {
 	min-width: 0;
 	width: 100%;
 	box-sizing: border-box;
-	/* Banner offset: the fixed GDPR banner (.tc-banner, bottom:0) must never
-	 * cover the footer trigger — mirror the #app-content padding guard so
-	 * the trigger stays clickable while the banner is undismissed
-	 * (Atlas round 6: desktop icon-contrast leg found it occluded). */
 	padding: var(--tc-space-2, 0.5rem) var(--tc-space-3, 0.75rem)
-		max(var(--tc-space-3, 0.75rem), env(safe-area-inset-bottom, 0px), var(--tc-gdpr-banner-offset, 0px));
+		max(var(--tc-space-3, 0.75rem), env(safe-area-inset-bottom, 0px));
 	border-top: 1px solid var(--tc-border, color-mix(in srgb, var(--color-main-text) 12%, var(--color-main-background)));
 	background: transparent;
 	z-index: 1;
@@ -20046,6 +20069,12 @@ textarea {
 	}
 }
 /* === app-feedback:tc end === */
+
+#app-navigation .tc-nav-footer,
+.tc-nav .tc-nav-footer,
+.tc-app-nav .tc-nav-footer {
+	padding-bottom: max(var(--tc-space-3, 0.75rem), env(safe-area-inset-bottom, 0px), var(--tc-gdpr-banner-offset, 0px));
+}
 
 /*
  * Control-border baseline (WCAG 1.4.11 >= 3:1 vs background) — DESIGN-SYSTEM §3.6.0.

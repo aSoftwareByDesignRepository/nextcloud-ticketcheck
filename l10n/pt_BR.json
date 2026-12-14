@@ -2575,7 +2575,7 @@
 		"requester_intake_unlink_group": "Remover grupo de solicitantes",
 		"requester_project_access_help": "Permite que a equipe adicione solicitantes ao acesso de convidado do projeto. Eles continuam vendo apenas os chamados dirigidos a eles nesses projetos.",
 		"requester_project_access_label": "Os solicitantes podem obter acesso a projetos",
-		"requester_require_project_help": "Quando ativada, a opção de solicitação geral desaparece e os solicitantes sem um projeto disponível não podem criar tickets. Configure a entrada de projetos antes de ativar.",
+		"requester_require_project_help": "Quando ativada, a opção de solicitação geral desaparece e os solicitantes sem um projeto disponível não podem criar chamados. Configure a entrada de projetos antes de ativar.",
 		"requester_require_project_label": "Os solicitantes devem selecionar um projeto",
 		"requesters_notes_dedicated_group": "O grupo helpdesk_requesters é criado automaticamente; escolha acima grupos existentes em vez de manter membros duas vezes.",
 		"requesters_notes_door": "No modo Restrito, os grupos de solicitantes são admitidos automaticamente, sem entrada adicional na lista de permissão.",
