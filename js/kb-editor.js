@@ -374,7 +374,7 @@
             }
 
             api.postForm('/apps/ticketcheck/kb/images/upload', formData)
-                .then(function (data) {
+                .then((data) => {
                     this.hideUploadProgress();
                     if (data.success) {
                         this.insertImageIntoEditor(data.imageUrl);

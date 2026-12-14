@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Time capture panel rendered when disabled (issue #21):** the ticket detail page no longer renders the TimeCapture panel (with a "Permission denied" banner) when the integration is globally disabled — the OFF state is asserted in tests, not just the ON state.
 - **Portal language switcher (issue #23):** the language switcher is no longer shown to internal Nextcloud-managed users, and its options now derive from the actually shipped locales (roster-driven) instead of a hardcoded EN/DE list.
 - Polish name-validation wording completed in the Polish catalog.
+- **KB editor image insert failed after successful upload:** clicking the IMG button (or drag-and-drop / paste) uploaded the image successfully (HTTP 200, `success: true`, image stored and reachable) but then raised `can't access property "hideUploadProgress", this is undefined` and never inserted the image into the article. The upload success callback was a regular `function`, which loses the editor instance as `this` under strict mode; it is now an arrow function like the neighbouring error handler. Images uploaded by failed attempts are unreferenced orphans and are removed automatically by the periodic KB image garbage collection (unreferenced files older than two hours).
 
 ## 2.8.0 - 2026-12-12
 
