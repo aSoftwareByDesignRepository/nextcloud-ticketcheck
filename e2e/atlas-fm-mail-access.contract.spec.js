@@ -9,13 +9,29 @@
  * FPM process space as reads — CLI occ writes cannot invalidate FPM APCu,
  * which made an earlier occ-based probe read a stale door state) and
  * restored in afterAll.
+ *
+ * RUN WITH `--workers=1` — every leg mutates shared instance config
+ * (app-access toggles, intake links). Projects (viewports) run in separate
+ * workers by default and will race each other's toggle windows.
  */
+const fs = require('fs');
+const { execFileSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
 
 const APP = '/home/alex/Development/nextcloud-dev/nextcloud/apps/ticketcheck';
+const COMPOSE_DIR = '/home/alex/Development/nextcloud-dev/nextcloud';
 const agentState = `${APP}/.auth/storage-state.json`;
 const requesterState = `${APP}/.auth/requester-storage-state.json`;
 const pmState = `${APP}/.auth/projectmember-storage-state.json`;
+const emptyState = `${APP}/.auth/requesterempty-storage-state.json`;
+
+/** SQL against the dev stack's MariaDB (test-data plumbing only). */
+function mariadb(sql) {
+	return execFileSync('docker', [
+		'compose', 'exec', '-T', 'mariadb',
+		'mariadb', '-u', 'nextcloud', '-pnextcloud_password', 'nextcloud', '-N', '-e', sql,
+	], { cwd: COMPOSE_DIR, encoding: 'utf8', timeout: 60_000 });
+}
 
 /** Set app-access checkboxes via the real settings form and save. */
 async function setAppAccess(page, { door, requireProject }) {
@@ -52,7 +68,7 @@ test.describe('FM-19 settings email fieldset', () => {
 
 	test('renders 8 per-type rows; master-off disables without unchecking', async ({ page }) => {
 		await page.goto('/apps/ticketcheck/settings/email', { waitUntil: 'domcontentloaded' });
-		await expect(page.getByText(/Individual mail types/i)).toBeVisible({ timeout: 15_000 });
+		await expect(page.locator('fieldset:has([data-email-global-type])')).toBeVisible({ timeout: 15_000 });
 
 		const rows = page.locator('[data-email-global-type]');
 		await expect(rows).toHaveCount(8);
@@ -164,11 +180,119 @@ test.describe('FM-22 requester portal create', () => {
 		await agentCtx.close();
 	});
 
-	// NOTE (round 7): the AC-22.4 zero-submittable blocked card has no live
-	// leg — no zero-submittable requester persona exists on this instance
-	// (intake grants are group-scoped; e2e_requesterempty sees the same 4
-	// projects as tc_requester_e2e, probed live 2026-12-14). The cell is
-	// proven by unit (canCreateTicket=false) + DOM contract tests.
+	// AC-22.4 live leg (closes farm cell `personamatrixhole-mail-and-access-controls`):
+	// zero-submittable is manufactured for the duration of this leg by
+	// unlinking `helpdesk_requesters` from the group-intake projects in
+	// oc_hd_proj_req_groups; every deleted row is re-inserted with its exact
+	// original values in `finally` (byte-identical restore). e2e_requesterempty
+	// carries no other grants, so its submittable set is then empty and the
+	// requester blocked card (never the guest keys) must render.
+	test('toggle on + zero submittable projects: requester blocked card, direct POST 400', async ({ browser }) => {
+		const rows = mariadb(
+			`SELECT CONCAT_WS('|', id, project_id, group_id, added_at, added_by) FROM oc_hd_proj_req_groups WHERE group_id='helpdesk_requesters' ORDER BY id`,
+		).split('\n').map((l) => l.trim()).filter(Boolean);
+		test.skip(rows.length === 0, 'no helpdesk_requesters intake links on this instance');
+		test.skip(!fs.existsSync(emptyState), 'e2e_requesterempty storage state missing');
+
+		const agentCtx = await browser.newContext({ storageState: agentState });
+		const agentPage = await agentCtx.newPage();
+		const reqCtx = await browser.newContext({ storageState: emptyState });
+		const page = await reqCtx.newPage();
+		let unlinked = false;
+		try {
+			await setAppAccess(agentPage, { requireProject: true });
+			mariadb(`DELETE FROM oc_hd_proj_req_groups WHERE group_id='helpdesk_requesters'`);
+			unlinked = true;
+
+			const res = await page.goto('/apps/ticketcheck/portal/tickets/create', { waitUntil: 'domcontentloaded' });
+			expect(res && res.status()).toBeLessThan(400);
+			const title = page.locator('#portal-create-blocked-title');
+			await expect(title).toBeVisible({ timeout: 15_000 });
+			// Requester copy, never the guest-only keys (AC-22.4).
+			await expect(title).toHaveText(/No project available/i);
+			await expect(page.locator('.portal-create__actions--blocked')).toBeVisible();
+			// No submit control and no general-request affordance anywhere.
+			await expect(page.locator('#create-ticket-form')).toHaveCount(0);
+			await expect(page.locator('button[type="submit"]')).toHaveCount(0);
+			await expect(page.locator('#portal-project-general')).toHaveCount(0);
+
+			const token = await page.evaluate(() => document.head.getAttribute('data-requesttoken'));
+			const post = await page.request.post('/apps/ticketcheck/portal/tickets', {
+				form: { title: 'atlas fm22 zero-submittable probe', description: 'probe body' },
+				headers: { requesttoken: token },
+			});
+			expect(post.status()).toBe(400);
+			expect(await post.text()).toContain('project');
+		} finally {
+			if (unlinked) {
+				for (const row of rows) {
+					const [id, projectId, groupId, addedAt, addedBy] = row.split('|');
+					mariadb(
+						`INSERT INTO oc_hd_proj_req_groups (id, project_id, group_id, added_at, added_by) VALUES (${id}, ${projectId}, '${groupId}', '${addedAt}', '${addedBy}')`,
+					);
+				}
+			}
+			await setAppAccess(agentPage, { requireProject: false });
+		}
+		await reqCtx.close();
+		await agentCtx.close();
+	});
+});
+
+test.describe('Issue #21 timecapture_enabled OFF render', () => {
+	test('toggle off: ticket detail renders without the time-capture panel', async ({ browser }) => {
+		const ctx = await browser.newContext({ storageState: agentState });
+		const page = await ctx.newPage();
+		try {
+			await page.goto('/apps/ticketcheck/tickets', { waitUntil: 'domcontentloaded' });
+			const href = await page.evaluate(() => {
+				const hit = [...document.querySelectorAll('a[href]')]
+					.map((a) => a.getAttribute('href'))
+					.find((h) => h && /\/tickets\/\d+/.test(h) && !/\/(create|edit|kanban)/.test(h));
+				return hit || null;
+			});
+			test.skip(!href, 'no ticket detail link on staff list');
+
+			await page.goto('/apps/ticketcheck/settings/time-capture', { waitUntil: 'domcontentloaded' });
+			const box = page.locator('#tc-setting-capture-enabled');
+			await expect(box).toBeVisible({ timeout: 15_000 });
+			const saved = () => page.waitForResponse(
+				(r) => r.url().includes('/settings/time-capture') && r.request().method() === 'POST',
+				{ timeout: 30_000 },
+			);
+			await box.uncheck();
+			const off = saved();
+			await page.locator('#time-capture-settings-form button[type="submit"]').click();
+			expect((await off).ok()).toBe(true);
+
+			const res = await page.goto(href, { waitUntil: 'domcontentloaded' });
+			expect(res && res.status()).toBeLessThan(400);
+			// The OFF render is the cell issue #21 broke: the panel must be
+			// absent from the DOM, not merely hidden or read-only.
+			await expect(page.locator('#tc-time-capture')).toHaveCount(0);
+
+			await page.goto('/apps/ticketcheck/settings/time-capture', { waitUntil: 'domcontentloaded' });
+			const restore = saved();
+			await page.locator('#tc-setting-capture-enabled').check();
+			await page.locator('#time-capture-settings-form button[type="submit"]').click();
+			expect((await restore).ok()).toBe(true);
+		} finally {
+			// Belt-and-braces restore: if the in-test restore was skipped (fail
+			// before it ran), leave the feature ON for sibling suites.
+			await page.goto('/apps/ticketcheck/settings/time-capture', { waitUntil: 'domcontentloaded' }).catch(() => {});
+			const b = page.locator('#tc-setting-capture-enabled');
+			if (await b.count() && !(await b.isChecked())) {
+				const s = page.waitForResponse(
+					(r) => r.url().includes('/settings/time-capture') && r.request().method() === 'POST',
+					{ timeout: 30_000 },
+				);
+				await b.check();
+				await page.locator('#time-capture-settings-form button[type="submit"]').click();
+				await s.catch(() => {});
+			}
+		}
+		await ctx.close();
+	});
 });
 
 test.describe('FM-20 project form fieldset visibility', () => {
