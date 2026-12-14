@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## 2.9.0 - 2026-12-14
 
 ### Added
 - **Request templates per project (issue #17):** project managers can define named request templates (name, title, description, category, priority) for each project from a new card on the project detail page — create, edit, activate/deactivate and delete via dialog, with inline field errors and a 25-template cap per project. Requesters on the customer portal get a template picker that prefills the create form; already-edited fields are never overwritten, the picker hides itself when templates cannot be loaded (with a retry affordance), and "General request" stays template-free. The mobile companion offers the same picker in its create-ticket screen, fed by a new scoped read endpoint that exposes exactly the requester-submittable projects plus the editable category/priority vocabulary.
