@@ -20,6 +20,16 @@ function resolveRequesterStorageState() {
 }
 
 /**
+ * Project-only staff (#18): NC user whose only staff access is a direct or
+ * group-linked project membership (no agent/admin group). Env:
+ * E2E_PROJECTMEMBER_STORAGE_STATE / .auth/projectmember-storage-state.json
+ * (global-setup writes it from E2E_PROJECTMEMBER_USER/PASSWORD).
+ */
+function resolveProjectMemberStorageState() {
+	return resolveStorageState('E2E_PROJECTMEMBER_STORAGE_STATE', 'projectmember-storage-state.json');
+}
+
+/**
  * Generic per-label resolver: requester2 (second isolation user) and
  * dualrole (staff+requester). Env: E2E_<LABEL>_STORAGE_STATE.
  */
@@ -42,4 +52,4 @@ function resolveStorageState(envVar, filename) {
 	return { cookies: [], origins: [] };
 }
 
-module.exports = { resolveGuestStorageState, resolveRequesterStorageState, resolveStorageStateFor };
+module.exports = { resolveGuestStorageState, resolveRequesterStorageState, resolveProjectMemberStorageState, resolveStorageStateFor };

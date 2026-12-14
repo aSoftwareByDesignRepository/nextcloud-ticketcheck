@@ -75,6 +75,114 @@ class NavigationContextServiceTest extends TestCase
         $this->assertContains('settings', $ids);
     }
 
+    public function testBuildNavigationForProjectOnlyStaffShowsScopedItems(): void
+    {
+        // #18: project-only staff get Tickets/Kanban/Projects (no global
+        // Dashboard, no Customers/Guests/Admin items they cannot open).
+        $service = $this->createNavigationServiceForProjectOnlyStaff(isRequesterGroupMember: false);
+        $ids = $this->collectNavigationItemIds($service->buildNavigation('tickets', 'staff', $this->mockL10n(), $this->mockUrlGenerator()));
+
+        $this->assertContains('tickets', $ids);
+        $this->assertContains('tickets-kanban', $ids);
+        $this->assertContains('projects', $ids);
+        $this->assertNotContains('dashboard', $ids);
+        $this->assertNotContains('customers', $ids);
+        $this->assertNotContains('guests', $ids);
+        $this->assertNotContains('export', $ids);
+        $this->assertNotContains('settings', $ids);
+        $this->assertNotContains('my-requests', $ids);
+    }
+
+    public function testBuildNavigationForProjectOnlyDualRoleStaffShowsMyRequests(): void
+    {
+        $service = $this->createNavigationServiceForProjectOnlyStaff(isRequesterGroupMember: true);
+        $ids = $this->collectNavigationItemIds($service->buildNavigation('projects', 'staff', $this->mockL10n(), $this->mockUrlGenerator()));
+
+        $this->assertContains('my-requests', $ids);
+        $this->assertContains('projects', $ids);
+        $this->assertNotContains('dashboard', $ids);
+    }
+
+    public function testBuildSidebarFooterStatsForProjectOnlyStaffUsesScopedCounts(): void
+    {
+        $perm = $this->createMock(PermissionService::class);
+        $perm->method('getCurrentUserId')->willReturn('member1');
+        $perm->method('canViewHelpdeskOverview')->with('member1')->willReturn(false);
+        $perm->method('canViewStaffTicketList')->with('member1')->willReturn(true);
+        $perm->method('getStaffTicketListProjectIds')->with('member1')->willReturn([10, 11]);
+
+        $mapper = $this->createMock(TicketMapper::class);
+        $mapper->expects(self::never())->method('countAllTickets');
+        $mapper->expects(self::never())->method('countOpenAllTickets');
+        $mapper->expects(self::exactly(2))
+            ->method('countInProjects')
+            ->willReturnCallback(static function (array $projectIds, bool $openOnly): int {
+                TestCase::assertSame([10, 11], $projectIds);
+                return $openOnly ? 1 : 3;
+            });
+
+        $service = $this->createService($perm, $this->createMock(IRequest::class), $mapper);
+        $this->assertSame(['total' => 3, 'open' => 1], $service->buildSidebarFooterStats('staff'));
+    }
+
+    public function testBuildScopeContextForProjectOnlyStaffUsesProjectMemberBadge(): void
+    {
+        $perm = $this->createMock(PermissionService::class);
+        $perm->method('isGuest')->willReturn(false);
+        $perm->method('isHelpdeskAdmin')->willReturn(false);
+        $perm->method('isAgent')->willReturn(false);
+        $perm->method('getCurrentUserId')->willReturn('member1');
+        $perm->method('canViewHelpdeskOverview')->willReturn(false);
+        $perm->method('canViewStaffTicketList')->willReturn(true);
+
+        $service = $this->createService($perm, $this->createMock(IRequest::class));
+        $scope = $service->buildScopeContext([], 'staff', $this->mockL10n());
+
+        $this->assertSame('scope_role_project_member', $scope['roleLabel']);
+        $this->assertSame('project-member', $scope['roleBadge']);
+    }
+
+    private function createNavigationServiceForProjectOnlyStaff(bool $isRequesterGroupMember): NavigationContextService
+    {
+        $perm = $this->createMock(PermissionService::class);
+        $perm->method('isGuest')->willReturn(false);
+        $perm->method('isHelpdeskAdmin')->willReturn(false);
+        $perm->method('isAgent')->willReturn(false);
+        $perm->method('getCurrentUserId')->willReturn('member1');
+        $perm->method('canViewHelpdeskOverview')->willReturn(false);
+        $perm->method('canViewStaffTicketList')->willReturn(true);
+        $perm->method('isRequesterGroupMember')->willReturn($isRequesterGroupMember);
+        $perm->method('canManageSettings')->willReturn(false);
+        $perm->method('canAccessCustomerAdministration')->willReturn(false);
+        $perm->method('canAccessGuestUserAdministration')->willReturn(false);
+        $perm->method('canManageKnowledgeBase')->willReturn(false);
+        $perm->method('isKnowledgeBaseIndexAvailable')->willReturn(false);
+
+        $request = $this->createMock(IRequest::class);
+        $request->method('getPathInfo')->willReturn('/apps/ticketcheck/tickets');
+
+        return $this->createService($perm, $request);
+    }
+
+    /**
+     * Persona×route contract (#18 gate): the project-only staff nav id set is
+     * exact — every id must be a surface this persona's gates actually open
+     * (tickets/kanban are staff-list-scoped, projects has no overview gate).
+     * Adding a nav item here without a matching scoped gate fails this test.
+     */
+    public function testProjectOnlyStaffNavigationIdsAreExactlyTheScopedSurfaces(): void
+    {
+        $plain = $this->createNavigationServiceForProjectOnlyStaff(isRequesterGroupMember: false);
+        $plainIds = $this->collectNavigationItemIds($plain->buildNavigation('tickets', 'staff', $this->mockL10n(), $this->mockUrlGenerator()));
+        sort($plainIds);
+        $this->assertSame(['projects', 'tickets', 'tickets-kanban'], $plainIds);
+
+        $dual = $this->createNavigationServiceForProjectOnlyStaff(isRequesterGroupMember: true);
+        $dualIds = $this->collectNavigationItemIds($dual->buildNavigation('tickets', 'staff', $this->mockL10n(), $this->mockUrlGenerator()));
+        sort($dualIds);
+        $this->assertSame(['my-requests', 'projects', 'tickets', 'tickets-kanban'], $dualIds);
+    }
+
     public function testBuildNavigationForErrorPageShowsMinimalStaffRecovery(): void
     {
         $service = $this->createNavigationServiceForRoles(isAgent: true, isHelpdeskAdmin: false);

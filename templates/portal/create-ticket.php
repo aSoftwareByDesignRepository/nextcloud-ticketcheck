@@ -44,6 +44,10 @@ $activeProjects = array_values(array_filter($projects, static function (array $p
 }));
 $activeProjectCount = count($activeProjects);
 $isGuestActor = !empty($_['isGuestActor']);
+// FM-22 (#22): required condition drives both picker branches exactly as
+// the guest branch already behaves; toggle off leaves D-R09 untouched.
+$requesterRequireProject = !empty($_['requesterRequireProject']);
+$projectRequired = $isGuestActor || $requesterRequireProject;
 $portalProjectPickerMode = 'none';
 if ($isGuestActor) {
     // Guests keep all four shipped modes verbatim (regression anchor).
@@ -57,11 +61,12 @@ if ($isGuestActor) {
     }
 } else {
     // Internal requesters / dual-role staff (spec D-04): never `single`
-    // — the general-request choice must always remain selectable. Radio
-    // for ≤3 projects, select above that.
+    // — the general-request choice must always remain selectable (unless
+    // FM-22 requires a project, when there is no general preselect).
+    // Radio for ≤3 projects, select above that.
     if ($activeProjectCount >= 1 && $activeProjectCount <= 3) {
         $portalProjectPickerMode = 'radio';
-        if ($activeProjectCount !== 1) {
+        if ($activeProjectCount !== 1 && !$requesterRequireProject) {
             $defaultProjectId = 0; // >1 → General request preselected
         }
     } elseif ($activeProjectCount > 3) {
@@ -85,9 +90,9 @@ if ($isGuestActor) {
                                 </div>
                                 <div class="helpdesk-alert__content">
                                     <h3 id="portal-create-blocked-title" class="helpdesk-alert__title">
-                                        <?php p($l->t('guest_create_ticket_unavailable_title')); ?>
+                                        <?php p($l->t(!$isGuestActor && $requesterRequireProject ? 'portal_requester_no_project_title' : 'guest_create_ticket_unavailable_title')); ?>
                                     </h3>
-                                    <p class="helpdesk-alert__text"><?php p($l->t('guest_no_active_projects_message')); ?></p>
+                                    <p class="helpdesk-alert__text"><?php p($l->t(!$isGuestActor && $requesterRequireProject ? 'portal_requester_no_project_message' : 'guest_no_active_projects_message')); ?></p>
                                 </div>
                             </div>
                             <div class="helpdesk-form-actions ticket-form-actions portal-create__actions--blocked">
@@ -188,10 +193,10 @@ if ($isGuestActor) {
                                             </div>
                                         <?php endif; ?>
                                         <fieldset class="portal-project-picker helpdesk-form-group tc-field" aria-describedby="portal-project-picker-help" data-portal-project-fieldset="true">
-                                            <legend class="helpdesk-form-label<?php if ($isGuestActor): ?> helpdesk-form-label--required<?php endif; ?> portal-project-picker__legend"><?php p($l->t('project')); ?></legend>
+                                            <legend class="helpdesk-form-label<?php if ($projectRequired): ?> helpdesk-form-label--required<?php endif; ?> portal-project-picker__legend"><?php p($l->t('project')); ?></legend>
                                             <p id="portal-project-picker-help" class="helpdesk-form-help portal-project-picker__intro"><?php p($l->t('portal_project_picker_help')); ?></p>
                                             <div class="portal-project-picker__options" role="presentation">
-                                                <?php if (!$isGuestActor): ?>
+                                                <?php if (!$isGuestActor && !$requesterRequireProject): ?>
                                                     <?php $generalSelected = $defaultProjectId <= 0; ?>
                                                     <div class="portal-project-picker__item" data-customer-id="">
                                                         <label for="portal-project-general" class="portal-project-picker__option">
@@ -224,7 +229,7 @@ if ($isGuestActor) {
                                                                 id="<?php p($inputId); ?>"
                                                                 class="portal-project-picker__input"
                                                                 value="<?php p($projectId); ?>"
-                                                                <?php if ($isGuestActor): ?>
+                                                                <?php if ($projectRequired): ?>
                                                                     required
                                                                     aria-required="true"
                                                                 <?php endif; ?>
@@ -242,7 +247,7 @@ if ($isGuestActor) {
                                                 <?php endforeach; ?>
                                             </div>
                                         </fieldset>
-                                        <p class="helpdesk-form-help"><?php p($isGuestActor ? $l->t('all_tickets_must_belong_project') : $l->t('portal_requester_project_help')); ?></p>
+                                        <p class="helpdesk-form-help"><?php p($projectRequired ? $l->t('all_tickets_must_belong_project') : $l->t('portal_requester_project_help')); ?></p>
                                     <?php elseif ($portalProjectPickerMode === 'select'): ?>
                                         <?php if ($isGuestActor && count($customerFilterOptions) > 1): ?>
                                             <div class="helpdesk-form-group tc-field">
@@ -257,17 +262,17 @@ if ($isGuestActor) {
                                             </div>
                                         <?php endif; ?>
                                         <div class="helpdesk-form-group tc-field">
-                                            <label for="project_id" class="helpdesk-form-label<?php if ($isGuestActor): ?> helpdesk-form-label--required<?php endif; ?>"><?php p($l->t('project')); ?></label>
+                                            <label for="project_id" class="helpdesk-form-label<?php if ($projectRequired): ?> helpdesk-form-label--required<?php endif; ?>"><?php p($l->t('project')); ?></label>
                                             <select id="project_id"
                                                 name="project_id"
                                                 class="helpdesk-form-control portal-project-select"
-                                                <?php if ($isGuestActor): ?>
+                                                <?php if ($projectRequired): ?>
                                                     required
                                                     aria-required="true"
                                                     data-tc-required="1"
                                                 <?php endif; ?>
                                                 aria-describedby="portal-project-select-help">
-                                                <?php if ($isGuestActor): ?>
+                                                <?php if ($projectRequired): ?>
                                                     <option value=""><?php p($l->t('select_a_project')); ?></option>
                                                 <?php else: ?>
                                                     <option value=""<?php if ($defaultProjectId <= 0) {
@@ -291,7 +296,7 @@ if ($isGuestActor) {
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
-                                            <span id="portal-project-select-help" class="helpdesk-form-help"><?php p($isGuestActor ? $l->t('all_tickets_must_belong_project') : $l->t('portal_requester_project_help')); ?></span>
+                                            <span id="portal-project-select-help" class="helpdesk-form-help"><?php p($projectRequired ? $l->t('all_tickets_must_belong_project') : $l->t('portal_requester_project_help')); ?></span>
                                         </div>
                                     <?php endif; ?>
                                 </div>

@@ -348,5 +348,218 @@ class SettingsControllerEmailSettingsTest extends TestCase
         self::assertSame(200, $response->getStatus());
         self::assertSame('no', $saved['app_access_helpdesk_agents'] ?? null);
     }
+
+    // --- FM-19 (#19) per-type persist rule (AC-19.4/19.5) -------------------
+    // Persist a per-type global only when present in the payload AND the
+    // master is on; otherwise preserve the saved value (read-before-write).
+
+    /** Request stub reading $params by reference, so a test can mutate the payload between sequential saves. */
+    private function stubEmailRequestParams(array &$params): void
+    {
+        $this->request->method('getParam')->willReturnCallback(
+            static function (string $key, mixed $default = null) use (&$params): mixed {
+                return $params[$key] ?? $default;
+            }
+        );
+    }
+
+    /**
+     * Controller on a fresh config mock backed by $store (get reads, set writes).
+     * Deviation from naively re-stubbing $this->config: PHPUnit's
+     * InvocationHandler returns the FIRST matching stub's value, so the
+     * setUp stub `getAppValue -> 'yes'` permanently shadows any later
+     * callback on the same mock — a saved 'no' can never be read back.
+     * All other dependencies still come from setUp.
+     */
+    private function makeEmailControllerWithConfigStore(array &$store): SettingsController
+    {
+        $config = $this->createMock(IConfig::class);
+        $config->method('setAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $value) use (&$store): void {
+                $store[$key] = $value;
+            }
+        );
+        $config->method('getAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $default = '') use (&$store): string {
+                return $store[$key] ?? $default;
+            }
+        );
+
+        return new SettingsController(
+            'ticketcheck',
+            $this->request,
+            $this->permissionService,
+            $this->emailService,
+            $config,
+            $this->urlGenerator,
+            $this->categoryService,
+            $this->emailHeaderSanitizer,
+            $this->l10nFactory,
+            $this->logger,
+            $this->escalationRuleMapper,
+            $this->userManager,
+            $this->groupManager,
+            $this->createMock(LocaleFormatService::class),
+            $this->createMock(NavigationContextService::class),
+            $this->createMock(FrontEndAssetService::class),
+            $this->createMock(\OCA\Ticketcheck\Service\LicenseService::class),
+            new SettingsSectionCatalog(),
+            $this->createMock(IUserSession::class),
+        );
+    }
+
+    public function testAbsentPerTypeKeysPreserveSavedValues(): void
+    {
+        $store = ['customer_reply_email_enabled' => 'no'];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        // Master on, but the payload omits all 8 FM-19 per-type globals.
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+        ];
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('no', $store['customer_reply_email_enabled'] ?? null);
+        $data = $response->getData();
+        self::assertSame('no', $data['saved_values']['customer_reply_email_enabled'] ?? null);
+        // Absent from both payload and store => preserved default 'yes'.
+        self::assertSame('yes', $store['ticket_assignment_email_enabled'] ?? null);
+    }
+
+    public function testMasterOffDoesNotForcePerTypeValues(): void
+    {
+        $store = [
+            'customer_reply_email_enabled' => 'yes',
+            'ticket_assignment_email_enabled' => 'yes',
+        ];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        // Master off with per-type values present ('yes'): they must not be
+        // force-'no' — the master silences everything anyway.
+        $params = array_merge([
+            'from_name' => 'Helpdesk',
+            'enabled' => 'no',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+        ], array_fill_keys(\OCA\Ticketcheck\Service\EmailPreferencesService::NEW_GLOBAL_KEYS, 'yes'));
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('yes', $store['customer_reply_email_enabled'] ?? null);
+        self::assertSame('yes', $store['ticket_assignment_email_enabled'] ?? null);
+        $data = $response->getData();
+        self::assertSame('yes', $data['saved_values']['customer_reply_email_enabled'] ?? null);
+    }
+
+    public function testMasterOffSavePreservesPerTypeValues(): void
+    {
+        $store = [
+            'customer_reply_email_enabled' => 'no',
+            'ticket_assignment_email_enabled' => 'yes',
+            'guest_ticket_comment_email_enabled' => 'no',
+        ];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        // Shipped-JS-like payload while master is off: per-type keys absent.
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'no',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+        ];
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('no', $store['customer_reply_email_enabled'] ?? null);
+        self::assertSame('yes', $store['ticket_assignment_email_enabled'] ?? null);
+        self::assertSame('no', $store['guest_ticket_comment_email_enabled'] ?? null);
+        $data = $response->getData();
+        self::assertSame('no', $data['saved_values']['customer_reply_email_enabled'] ?? null);
+        self::assertSame('yes', $data['saved_values']['ticket_assignment_email_enabled'] ?? null);
+    }
+
+    public function testMasterOffDirectPayloadCannotResetPerTypeValues(): void
+    {
+        $store = [
+            'customer_reply_email_enabled' => 'yes',
+            'ticket_assignment_email_enabled' => 'yes',
+        ];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        // Master off + a direct per-type payload trying to set 'no':
+        // the saved 'yes' must be preserved, not reset.
+        $params = array_merge([
+            'from_name' => 'Helpdesk',
+            'enabled' => 'no',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+        ], array_fill_keys(\OCA\Ticketcheck\Service\EmailPreferencesService::NEW_GLOBAL_KEYS, 'no'));
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('yes', $store['customer_reply_email_enabled'] ?? null);
+        self::assertSame('yes', $store['ticket_assignment_email_enabled'] ?? null);
+        $data = $response->getData();
+        self::assertSame('yes', $data['saved_values']['customer_reply_email_enabled'] ?? null);
+    }
+
+    public function testConcurrentPartialSavesDoNotClobberUntouchedKeys(): void
+    {
+        $store = [];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'customer_reply_email_enabled' => 'no',
+        ];
+        $this->stubEmailRequestParams($params);
+
+        // Save 1: sets customer_reply_email_enabled='no'.
+        $first = $controller->updateEmail();
+        self::assertSame(200, $first->getStatus());
+        self::assertSame('no', $store['customer_reply_email_enabled'] ?? null);
+
+        // Save 2 (partial): omits customer_reply, sets ticket_assignment='no'.
+        unset($params['customer_reply_email_enabled']);
+        $params['ticket_assignment_email_enabled'] = 'no';
+        $second = $controller->updateEmail();
+
+        self::assertSame(200, $second->getStatus());
+        self::assertSame('no', $store['customer_reply_email_enabled'] ?? null);
+        self::assertSame('no', $store['ticket_assignment_email_enabled'] ?? null);
+        $data = $second->getData();
+        self::assertSame('no', $data['saved_values']['customer_reply_email_enabled'] ?? null);
+        self::assertSame('no', $data['saved_values']['ticket_assignment_email_enabled'] ?? null);
+    }
 }
 

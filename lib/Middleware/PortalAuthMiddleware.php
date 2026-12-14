@@ -20,6 +20,8 @@ namespace OCA\Ticketcheck\Middleware;
 
 use OCA\Ticketcheck\Exception\PortalAuthRequiredException;
 use OCA\Ticketcheck\Exception\NcGuestLoginRetiredException;
+use OCA\Ticketcheck\Exception\PortalDoorClosedException;
+use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -48,6 +50,7 @@ class PortalAuthMiddleware extends Middleware
         private readonly PortalActorResolver $actors,
         private readonly IURLGenerator $urlGenerator,
         private readonly IFactory $l10nFactory,
+        private readonly ?PermissionService $permissions = null,
     ) {
     }
 
@@ -69,7 +72,18 @@ class PortalAuthMiddleware extends Middleware
             }
         }
 
+        // FM-24 (AS-07): revoke-session routes stay usable while the door is
+        // off — revocation reduces risk. Only revoke actions exist under here.
+        if (str_starts_with($rest, '/portal/sessions/')) {
+            return;
+        }
+
         $kind = $this->actors->kind();
+        // FM-24 (#24): full identity door. Live sessions are not revoked;
+        // they stop working while off and resume on re-enable.
+        if ($kind === 'identity' && $this->permissions !== null && !$this->permissions->externalCustomerAccessEnabled()) {
+            throw new PortalDoorClosedException();
+        }
         if ($kind === 'identity' || $kind === 'nc_guest' || $kind === 'staff') {
             return;
         }
@@ -100,6 +114,22 @@ class PortalAuthMiddleware extends Middleware
                 'pageHelp' => $l->t('portal_new_signin_lead'),
                 'maskedEmail' => $masked,
                 'loginUrl' => $this->urlGenerator->linkToRoute('ticketcheck.portalAuth.login'),
+                'l' => $l,
+                'urlGenerator' => $this->urlGenerator,
+            ], 'guest');
+            $response->setStatus(Http::STATUS_FORBIDDEN);
+            return $response;
+        }
+        if ($exception instanceof PortalDoorClosedException) {
+            $rest = $this->restPath() ?? '';
+            if ($this->request->getMethod() !== 'GET' || str_contains($rest, '/api/')) {
+                return new JSONResponse(['ok' => false, 'error' => ['code' => 'PORTAL_ACCESS_OFF']], Http::STATUS_FORBIDDEN);
+            }
+            $response = new TemplateResponse('ticketcheck', 'portal/login-unavailable', [
+                'pageId' => 'portal-login',
+                'pageTitle' => $l->t('portal_sign_in'),
+                'pageHelp' => '',
+                'reason' => $l->t('portal_external_access_off'),
                 'l' => $l,
                 'urlGenerator' => $this->urlGenerator,
             ], 'guest');

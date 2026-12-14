@@ -4398,11 +4398,18 @@ input[type="file"].tc-file-input:focus-visible {
     align-items: flex-start;
     gap: var(--helpdesk-spacing-md);
     margin-bottom: var(--helpdesk-spacing-md);
+    /* Flex item of the card root: without this, min-content from an
+       unbreakable title/description token blows the card past the viewport
+       (Atlas round 6: 1201px cards at 375px). */
+    min-width: 0;
 }
 
 .helpdesk-ticket-card__main {
     flex: 1;
     min-width: 0;
+    /* Break long unspaced tokens (URLs, proof strings) instead of
+       overflowing; inherited by title/meta/description text below. */
+    overflow-wrap: anywhere;
 }
 
 .helpdesk-ticket-card__title {
@@ -10974,65 +10981,28 @@ aside.portal-help-tip {
 	color: var(--color-text-maxcontrast, var(--tc-muted));
 }
 
-.tc-page-header__language-options {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 2px;
-	padding: 2px;
+/* #23: every shipped locale in one select (native labels) — the old
+   two-option EN/DE segmented radio group could not scale to 16 locales. */
+.tc-page-header__language-select {
+	min-height: var(--tc-touch-min, 44px);
+	max-width: 100%;
+	padding: var(--tc-space-1, 0.25rem) var(--tc-space-2, 0.5rem);
 	border: 1px solid var(--color-border);
 	border-radius: var(--tc-radius-sm, 6px);
-	background: var(--color-background-hover, var(--color-background-dark));
-}
-
-.tc-page-header__language-option {
-	position: relative;
-	margin: 0;
-	min-width: 0;
-	min-height: var(--tc-touch-min, 44px);
-	cursor: pointer;
-}
-
-.tc-page-header__language-input {
-	position: absolute;
-	inset: 0;
-	z-index: 1;
-	width: 100%;
-	height: 100%;
-	margin: 0;
-	opacity: 0;
-	cursor: pointer;
-}
-
-.tc-page-header__language-option-text {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-height: var(--tc-touch-min, 44px);
-	min-width: var(--tc-touch-min, 44px);
-	padding: var(--tc-space-1, 0.25rem) var(--tc-space-2, 0.5rem);
-	border-radius: var(--tc-radius-sm, 6px);
-	font-size: var(--tc-fs-xs, 0.75rem);
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-	letter-spacing: 0.04em;
-	line-height: 1;
-	color: var(--color-text-maxcontrast, var(--tc-muted));
-	transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.tc-page-header__language-option:hover .tc-page-header__language-option-text {
+	background-color: var(--color-main-background);
 	color: var(--color-main-text);
-	background: var(--tc-bg-stripe);
+	font-size: var(--tc-fs-sm, 0.875rem);
+	cursor: pointer;
 }
 
-.tc-page-header__language-input:checked + .tc-page-header__language-option-text {
-	background: var(--color-primary-element);
-	color: var(--color-primary-element-text, var(--color-primary-text));
-}
-
-.tc-page-header__language-input:focus-visible + .tc-page-header__language-option-text {
+.tc-page-header__language-select:focus-visible {
 	outline: 2px solid color-mix(in srgb, var(--color-primary-element) 45%, transparent);
 	outline-offset: 1px;
+}
+
+.tc-page-header__language-select:disabled {
+	opacity: 0.6;
+	cursor: wait;
 }
 /* Ticket list / kanban: count row + segmented view toggle */
 .tc-tickets-list-bar {
@@ -11272,7 +11242,8 @@ aside.portal-help-tip {
 	--tc-bdg-dot: var(--tc-bdg-ink);
 }
 .tc-badge--guest,
-.tc-badge--agent {
+.tc-badge--agent,
+.tc-badge--project-member {
 	--tc-bdg-ink: var(--color-primary-element);
 	--tc-bdg-fill: var(--tc-tint-info);
 	--tc-bdg-edge: color-mix(in srgb, var(--tc-bdg-ink) 42%, var(--color-border-maxcontrast, var(--tc-border-strong)));
@@ -11314,9 +11285,16 @@ aside.portal-help-tip {
 [data-theme-dark-highcontrast] .tc-badge--agent {
 	--tc-bdg-ink: color-mix(in srgb, var(--color-primary-element) 72%, var(--color-main-text));
 }
+[data-theme-dark] .tc-badge--project-member,
+[data-theme-dark-highcontrast] .tc-badge--project-member {
+	--tc-bdg-ink: color-mix(in srgb, var(--color-primary-element) 72%, var(--color-main-text));
+}
 @media (prefers-color-scheme: dark) {
 	body[data-theme-default] .tc-badge--guest,
 	body[data-theme-default] .tc-badge--agent {
+		--tc-bdg-ink: color-mix(in srgb, var(--color-primary-element) 72%, var(--color-main-text));
+	}
+	body[data-theme-default] .tc-badge--project-member {
 		--tc-bdg-ink: color-mix(in srgb, var(--color-primary-element) 72%, var(--color-main-text));
 	}
 }
@@ -19854,8 +19832,12 @@ textarea {
 	min-width: 0;
 	width: 100%;
 	box-sizing: border-box;
+	/* Banner offset: the fixed GDPR banner (.tc-banner, bottom:0) must never
+	 * cover the footer trigger — mirror the #app-content padding guard so
+	 * the trigger stays clickable while the banner is undismissed
+	 * (Atlas round 6: desktop icon-contrast leg found it occluded). */
 	padding: var(--tc-space-2, 0.5rem) var(--tc-space-3, 0.75rem)
-		max(var(--tc-space-3, 0.75rem), env(safe-area-inset-bottom, 0px));
+		max(var(--tc-space-3, 0.75rem), env(safe-area-inset-bottom, 0px), var(--tc-gdpr-banner-offset, 0px));
 	border-top: 1px solid var(--tc-border, color-mix(in srgb, var(--color-main-text) 12%, var(--color-main-background)));
 	background: transparent;
 	z-index: 1;

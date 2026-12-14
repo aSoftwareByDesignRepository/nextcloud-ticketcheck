@@ -336,6 +336,21 @@
         const projectNameInput = form.querySelector('input[name="name"]');
         const customerSelect = form.querySelector('select[name="customer_id"]');
         const descriptionInput = form.querySelector('textarea[name="description"]');
+        // FM-20 (#20): shared-mailbox controls exist only for settings holders.
+        const notificationEmailInput = form.querySelector('input[name="notification_email"]');
+        const notificationDeliverySelect = form.querySelector('select[name="notification_delivery"]');
+        const isNotificationEmailValid = () => {
+            if (!notificationEmailInput) {
+                return true;
+            }
+            const value = notificationEmailInput.value.trim();
+            if (value === '') {
+                return true;
+            }
+            return typeof notificationEmailInput.checkValidity === 'function'
+                ? notificationEmailInput.checkValidity()
+                : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+        };
         const getActiveValue = () => {
             const checked = form.querySelector('input[name="active"]:checked');
             return checked ? checked.value === '1' : true;
@@ -369,6 +384,12 @@
             }
             if (descriptionInput) {
                 descriptionInput.value = draft.description || '';
+            }
+            if (notificationEmailInput && typeof draft.notification_email === 'string') {
+                notificationEmailInput.value = draft.notification_email;
+            }
+            if (notificationDeliverySelect && typeof draft.notification_delivery === 'string') {
+                notificationDeliverySelect.value = draft.notification_delivery;
             }
             setActiveValue(draft.active !== false);
         };
@@ -432,6 +453,29 @@
             field.setAttribute('aria-invalid', 'true');
         };
 
+        // FM-20/UX-03: instant inline validation on blur via the field-errors
+        // pack; the server 422 remains the authority.
+        if (notificationEmailInput) {
+            notificationEmailInput.addEventListener('blur', () => {
+                if (isNotificationEmailValid()) {
+                    clearFieldError(notificationEmailInput);
+                    const pack = window.CheckFieldErrors;
+                    if (pack && typeof pack.clearFieldMarks === 'function') {
+                        pack.clearFieldMarks(form);
+                    }
+                    return;
+                }
+                setFieldError(notificationEmailInput);
+                const pack = window.CheckFieldErrors;
+                if (pack && typeof pack.markValidationFields === 'function') {
+                    pack.install({ prefix: 'tc' });
+                    pack.markValidationFields({
+                        notification_email: t('ticketcheck', 'invalid_email_address'),
+                    });
+                }
+            });
+        }
+
         const saveDraft = () => {
             if (!draftKey) {
                 return;
@@ -443,6 +487,8 @@
                         name: projectNameInput ? projectNameInput.value.trim() : '',
                         customer_id: customerSelect ? customerSelect.value : '',
                         description: descriptionInput ? descriptionInput.value : '',
+                        notification_email: notificationEmailInput ? notificationEmailInput.value : '',
+                        notification_delivery: notificationDeliverySelect ? notificationDeliverySelect.value : '',
                         active: getActiveValue(),
                     }),
                 );
@@ -484,18 +530,25 @@
         const validateForm = () => {
             const errors = [];
             const nameValue = projectNameInput ? projectNameInput.value.trim() : '';
-            const customerValue = customerSelect ? customerSelect.value.trim() : '';
             if (!nameValue) {
                 setFieldError(projectNameInput);
                 errors.push(t('ticketcheck', 'project_name'));
             } else {
                 clearFieldError(projectNameInput);
             }
-            if (!customerValue) {
-                setFieldError(customerSelect);
-                errors.push(t('ticketcheck', 'customer_label'));
-            } else {
+            // Customer is optional (#18 bonus): the backend treats
+            // customer_id as nullable, so an empty selection is valid and
+            // must never block submit or mark the field in error.
+            if (customerSelect) {
                 clearFieldError(customerSelect);
+            }
+            // FM-20/UX-03: an invalid shared-inbox address blocks submit
+            // (server 422 remains the authority for API clients).
+            if (notificationEmailInput && !isNotificationEmailValid()) {
+                setFieldError(notificationEmailInput);
+                errors.push(t('ticketcheck', 'project_notification_email_label'));
+            } else if (notificationEmailInput) {
+                clearFieldError(notificationEmailInput);
             }
 
             const box = ensureErrorsBox();

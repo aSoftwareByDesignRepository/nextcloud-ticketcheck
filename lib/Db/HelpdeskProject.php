@@ -36,6 +36,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setCreatedBy(string $createdBy)
  * @method \DateTime|null getUpdatedAt()
  * @method void setUpdatedAt(\DateTime|null $updatedAt)
+ * @method string|null getNotificationEmail()
+ * @method void setNotificationEmail(string|null $notificationEmail)
+ * @method string|null getNotificationDelivery()
+ * @method void setNotificationDelivery(string|null $notificationDelivery)
  */
 class HelpdeskProject extends Entity
 {
@@ -48,6 +52,8 @@ class HelpdeskProject extends Entity
     protected $createdAt;
     protected $createdBy;
     protected $updatedAt;
+    protected $notificationEmail;
+    protected $notificationDelivery;
 
     public function __construct()
     {
@@ -60,6 +66,8 @@ class HelpdeskProject extends Entity
         $this->addType('createdAt', 'datetime');
         $this->addType('createdBy', 'string');
         $this->addType('updatedAt', 'datetime');
+        $this->addType('notificationEmail', 'string');
+        $this->addType('notificationDelivery', 'string');
     }
 
 	/**

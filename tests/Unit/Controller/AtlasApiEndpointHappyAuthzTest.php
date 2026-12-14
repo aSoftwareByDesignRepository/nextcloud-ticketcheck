@@ -673,6 +673,14 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 		if ($typeName === LocaleFormatService::class) {
 			$mock = $this->createStub(LocaleFormatService::class);
 			$mock->method('clientHints')->willReturn([]);
+			// #23: setLanguage validates via the shipped-locale normalizer —
+			// an unstubbed stub would read as "invalid locale" (null→400).
+			$mock->method('normalizeGuestLocale')->willReturnCallback(
+				static function (string $raw): ?string {
+					$normalized = str_replace('-', '_', trim($raw));
+					return preg_match('/^[a-z]{2,3}(_[A-Za-z]{2,4})?$/', $normalized) === 1 ? $normalized : null;
+				}
+			);
 			$this->byType[$key] = $mock;
 			return $mock;
 		}

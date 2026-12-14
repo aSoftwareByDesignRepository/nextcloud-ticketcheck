@@ -82,6 +82,9 @@ class KnowledgeBaseController extends Controller
                 'categories' => $data['categories'],
                 'categoryFilter' => $data['categoryFilter'],
                 'canManage' => $data['canManage'],
+                // Staff-mode create link targets the overview-gated ticket
+                // form; hide it for scoped personas who would 403 (Lens 4).
+                'canCreateTicket' => $this->permissionService->canViewHelpdeskOverview((string)($this->permissionService->getCurrentUserId() ?? '')),
             ],
             'kb',
             $l->t('knowledge_base'),
@@ -130,6 +133,7 @@ class KnowledgeBaseController extends Controller
             [
                 'article' => $article,
                 'canManage' => $data['canManage'],
+                'canCreateTicket' => $this->permissionService->canViewHelpdeskOverview((string)($this->permissionService->getCurrentUserId() ?? '')),
                 'kbFeedbackEnabled' => $this->permissionService->isKnowledgeBaseFeedbackEnabled(),
                 'kbCommentsEnabled' => $this->permissionService->isKnowledgeBaseCommentsEnabled(),
                 'sanitizer' => $this->htmlSanitizerService,
@@ -713,6 +717,15 @@ class KnowledgeBaseController extends Controller
 
     protected function getPageL10n(): IL10N
     {
+        // Guest-mode KB renders for external guests too: honour their
+        // persisted switcher language (NC-managed portal users keep their
+        // NC-profile locale, #23; Atlas round 6 Lens 5).
+        if ($this->permissionService->isGuest() && !$this->permissionService->isNcManagedPortalUser()) {
+            $guestLang = $this->localeFormat->guestPreferredLocale();
+            if ($guestLang !== null) {
+                return $this->l10nFactory->get($this->appName, $guestLang);
+            }
+        }
         return $this->l10nFactory->get($this->appName);
     }
 

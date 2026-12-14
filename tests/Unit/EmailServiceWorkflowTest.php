@@ -732,6 +732,619 @@ class EmailServiceWorkflowTest extends TestCase
         self::assertTrue($result);
     }
 
+    // ---- FM-20 mailbox fan-out (shared project inbox) ----
+
+    public function testMailboxOnlyModeSkipsMemberLoopAndSendsMailboxOnce(): void
+    {
+        $memberPrefChecks = 0;
+        $userWants = static function (?string $userId, string $key) use (&$memberPrefChecks): bool {
+            $memberPrefChecks++;
+            return true;
+        };
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            userWantsEmail: $userWants,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(['teambox@example.com'], $this->recipientAddresses($recorder->sent));
+        self::assertSame(['teambox@example.com'], $this->recipientAddresses($recorder->attempted));
+        self::assertSame(0, $memberPrefChecks, 'only mode must skip the member loop entirely');
+    }
+
+    public function testMailboxPlusMembersModeSendsMembersAndMailboxOnceEach(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [
+                $this->mailboxMember('agent1', 'agent1@example.com', 'Agent One'),
+                $this->mailboxMember('agent2', 'agent2@example.com', 'Agent Two'),
+            ],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(
+            ['agent1@example.com', 'agent2@example.com', 'teambox@example.com'],
+            $this->recipientAddresses($recorder->sent)
+        );
+        self::assertSame($this->recipientAddresses($recorder->sent), $this->recipientAddresses($recorder->attempted));
+    }
+
+    public function testMailboxNoneModeLeavesMemberFanoutUnchanged(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('none', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(['agent1@example.com'], $this->recipientAddresses($recorder->sent));
+    }
+
+    public function testMailboxMissingProjectRowLeavesMembersUnchanged(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            null,
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(['agent1@example.com'], $this->recipientAddresses($recorder->sent));
+    }
+
+    public function testMailboxInvalidDeliveryModeLeavesMembersUnchanged(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('bogus_mode', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(['agent1@example.com'], $this->recipientAddresses($recorder->sent));
+        $warnings = $this->findLogEntries($recorder->warnings, 'Stored project notification delivery mode is invalid');
+        self::assertCount(1, $warnings);
+        self::assertSame('bogus_mode', $warnings[0]['context']['delivery'] ?? null);
+        self::assertSame(10, $warnings[0]['context']['project_id'] ?? null);
+    }
+
+    public function testMailboxInvalidStoredAddressStillServesMembers(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'not-an-email'),
+            [
+                $this->mailboxMember('agent1', 'agent1@example.com', 'Agent One'),
+                $this->mailboxMember('agent2', 'agent2@example.com', 'Agent Two'),
+            ],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        // Invalid stored address makes the leg ineligible: members are served
+        // unchanged (even in "only" mode) and no mailbox mail is attempted.
+        self::assertSame(
+            ['agent1@example.com', 'agent2@example.com'],
+            $this->recipientAddresses($recorder->sent)
+        );
+        self::assertSame($this->recipientAddresses($recorder->sent), $this->recipientAddresses($recorder->attempted));
+
+        $warnings = $this->findLogEntries($recorder->warnings, 'Stored project notification address is invalid');
+        self::assertCount(1, $warnings);
+        // Masked via logAddress(): hash of local part, never the raw stored value.
+        $expectedMasked = substr(hash('sha256', 'not-an-email'), 0, 12);
+        self::assertSame($expectedMasked, $warnings[0]['context']['address'] ?? null);
+        self::assertStringNotContainsString('not-an-email', (string)($warnings[0]['context']['address'] ?? ''));
+        self::assertSame(10, $warnings[0]['context']['project_id'] ?? null);
+    }
+
+    public function testMailboxMissingStoredAddressLeavesMembersUnchanged(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', ''),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(['agent1@example.com'], $this->recipientAddresses($recorder->sent));
+    }
+
+    public function testMailboxZeroMemberProjectStillReceives(): void
+    {
+        foreach (['only', 'plus_members'] as $mode) {
+            [$service, $recorder] = $this->buildMailboxService(
+                $this->mailboxProjectRow($mode, 'teambox@example.com'),
+                [],
+            );
+
+            $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+            self::assertSame(
+                ['teambox@example.com'],
+                $this->recipientAddresses($recorder->sent),
+                'zero-member project in mode ' . $mode . ' must still reach the mailbox (no early return)'
+            );
+        }
+    }
+
+    public function testMailboxDedupeSkipsDuplicateWhenMemberAlreadyReceived(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [
+                // Case differs from the stored mailbox: dedupe is case-insensitive.
+                $this->mailboxMember('agent1', 'TeamBox@Example.com', 'Agent One'),
+                $this->mailboxMember('agent2', 'agent2@example.com', 'Agent Two'),
+            ],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        // The member copy (claimed on successful send) suppresses the mailbox leg.
+        self::assertSame(
+            ['TeamBox@Example.com', 'agent2@example.com'],
+            $this->recipientAddresses($recorder->sent)
+        );
+        self::assertSame(
+            ['TeamBox@Example.com', 'agent2@example.com'],
+            $this->recipientAddresses($recorder->attempted)
+        );
+    }
+
+    public function testMailboxDedupePrefOffMemberDoesNotClaimMailbox(): void
+    {
+        $userWants = static fn (?string $userId, string $key): bool => $userId !== 'pref_off_agent';
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [
+                $this->mailboxMember('pref_off_agent', 'teambox@example.com', 'Pref Off'),
+                $this->mailboxMember('agent2', 'agent2@example.com', 'Agent Two'),
+            ],
+            userWantsEmail: $userWants,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        // A pref-off member never receives copy, so it cannot claim the
+        // mailbox address — the shared inbox still gets its copy.
+        self::assertSame(
+            ['agent2@example.com', 'teambox@example.com'],
+            $this->recipientAddresses($recorder->sent)
+        );
+    }
+
+    public function testMailboxDedupeExcludedAuthorDoesNotClaimMailbox(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [
+                $this->mailboxMember('author1', 'teambox@example.com', 'Author'),
+                $this->mailboxMember('agent2', 'agent2@example.com', 'Agent Two'),
+            ],
+        );
+
+        $service->sendInternalCustomerCommentNotification($this->mailboxTicket(), 'Author', 'Hello', 'author1');
+
+        // The excluded comment author is skipped in the member loop and does
+        // not claim the address — mailbox still receives, author is not mailed
+        // as a member.
+        self::assertSame(
+            ['agent2@example.com', 'teambox@example.com'],
+            $this->recipientAddresses($recorder->sent)
+        );
+        self::assertSame(
+            ['agent2@example.com', 'teambox@example.com'],
+            $this->recipientAddresses($recorder->attempted)
+        );
+    }
+
+    public function testMailboxDedupeFailedMemberSendDoesNotClaimMailbox(): void
+    {
+        $mailboxAttempts = 0;
+        // Fail only the first send to the shared address (the member copy);
+        // the later mailbox-leg send to the same address succeeds.
+        $shouldFail = static function (array $to) use (&$mailboxAttempts): bool {
+            $addrs = array_map(static fn ($a): string => strtolower((string)$a), array_keys($to));
+            if (in_array('teambox@example.com', $addrs, true)) {
+                $mailboxAttempts++;
+                return $mailboxAttempts === 1;
+            }
+            return false;
+        };
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'teambox@example.com', 'Agent One')],
+            shouldFailSend: $shouldFail,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        // Claimed-on-successful-send: the failed member send does not claim
+        // the address, so the mailbox leg retries and delivers exactly once.
+        self::assertSame(
+            ['teambox@example.com', 'teambox@example.com'],
+            $this->recipientAddresses($recorder->attempted)
+        );
+        self::assertSame(['teambox@example.com'], $this->recipientAddresses($recorder->sent));
+        self::assertSame(2, $mailboxAttempts);
+    }
+
+    public function testMailboxSmtpFailureDoesNotBlockMembers(): void
+    {
+        $shouldFail = static function (array $to): bool {
+            $addrs = array_map(static fn ($a): string => strtolower((string)$a), array_keys($to));
+            return in_array('teambox@example.com', $addrs, true);
+        };
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [
+                $this->mailboxMember('agent1', 'agent1@example.com', 'Agent One'),
+                $this->mailboxMember('agent2', 'agent2@example.com', 'Agent Two'),
+            ],
+            shouldFailSend: $shouldFail,
+        );
+
+        // Must not throw out of the fan-out.
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        // Members are served before the mailbox leg; its SMTP failure is
+        // caught inside sendEmail and logged, members are unaffected.
+        self::assertSame(
+            ['agent1@example.com', 'agent2@example.com', 'teambox@example.com'],
+            $this->recipientAddresses($recorder->attempted)
+        );
+        self::assertSame(
+            ['agent1@example.com', 'agent2@example.com'],
+            $this->recipientAddresses($recorder->sent)
+        );
+        self::assertNotSame([], $this->findLogEntries($recorder->errors, 'Failed to send email to'));
+        self::assertNotSame([], $this->findLogEntries($recorder->warnings, 'Project notification mailbox send did not succeed'));
+    }
+
+    public function testMailboxDisplayNameHeaderInjectionNeutralized(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'teambox@example.com', "x\r\nBcc: victim@evil.example"),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            useRealSanitizer: true,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertCount(1, $recorder->attempted);
+        $to = $recorder->attempted[0];
+        // Single address, keyed by the mailbox only — no injected Bcc recipient/key.
+        self::assertSame(['teambox@example.com'], array_keys($to));
+        $displayName = (string)$to['teambox@example.com'];
+        // Real EmailHeaderSanitizer strips CR/LF: the payload collapses into
+        // inert display-name text, it can never become a header line.
+        self::assertSame('xBcc: victim@evil.example', $displayName);
+        self::assertStringNotContainsString("\r", $displayName);
+        self::assertStringNotContainsString("\n", $displayName);
+        self::assertStringNotContainsString("\r\nBcc:", $displayName);
+        self::assertSame(['teambox@example.com'], $this->recipientAddresses($recorder->sent));
+    }
+
+    public function testMailboxGlobalTypeDisabledGatesMailboxLeg(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            globalTypeEnabled: static fn (string $key): bool => false,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame([], $recorder->attempted);
+        self::assertSame([], $recorder->sent);
+        self::assertNotSame([], $this->findLogEntries($recorder->infos, 'Project notification mailbox leg gated off'));
+    }
+
+    public function testMailboxMasterToggleDisabledSendsNothing(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            emailEnabled: false,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame([], $recorder->attempted);
+        self::assertSame([], $recorder->sent);
+        self::assertSame(0, $recorder->createMessageCount);
+        self::assertNotSame([], $this->findLogEntries($recorder->infos, 'Project notification mailbox leg gated off'));
+    }
+
+    public function testToggleFlipMidFanoutMailboxObeysGlobalRead(): void
+    {
+        // Members are evaluated first (userWantsEmail). The mailbox leg reads
+        // globalTypeEnabled once, after the member loop — if the per-type
+        // global was flipped off mid-fanout, the leg must obey the new value.
+        $memberPrefChecks = 0;
+        $globalChecks = 0;
+        $userWants = static function (?string $userId, string $key) use (&$memberPrefChecks): bool {
+            $memberPrefChecks++;
+            return true;
+        };
+        $globalEnabled = static function (string $key) use (&$memberPrefChecks, &$globalChecks): bool {
+            $globalChecks++;
+            return $memberPrefChecks === 0;
+        };
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('plus_members', 'teambox@example.com'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            userWantsEmail: $userWants,
+            globalTypeEnabled: $globalEnabled,
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertSame(['agent1@example.com'], $this->recipientAddresses($recorder->sent));
+        self::assertSame(['agent1@example.com'], $this->recipientAddresses($recorder->attempted));
+        self::assertSame(1, $memberPrefChecks);
+        self::assertSame(1, $globalChecks, 'mailbox leg must read the global exactly once, after the member loop');
+        self::assertNotSame([], $this->findLogEntries($recorder->infos, 'Project notification mailbox leg gated off'));
+    }
+
+    public function testMailboxAddressAbsentFromPortalPayloads(): void
+    {
+        // AC-20.8 pin (source-level, honest scope): portal-facing surfaces and
+        // the CSV export must never serialize the shared-inbox fields. This
+        // does not prove runtime DOM absence beyond these sources, but fails
+        // loudly if any of them starts carrying the mailbox configuration.
+        $root = dirname(__DIR__, 2);
+        $files = [
+            'templates/portal/create-ticket.php',
+            'templates/portal/ticket-detail.php',
+            'lib/Controller/CustomerPortalController.php',
+            'lib/Service/Export/CsvExportService.php',
+        ];
+        foreach ($files as $relative) {
+            $path = $root . '/' . $relative;
+            self::assertFileExists($path, $relative . ' must exist for the FM-20 portal-absence pin');
+            $source = (string)file_get_contents($path);
+            self::assertStringNotContainsString('notification_email', $source, $relative . ' must not expose notification_email');
+            self::assertStringNotContainsString('notification_delivery', $source, $relative . ' must not expose notification_delivery');
+        }
+    }
+
+    private function mailboxTicket(): Ticket
+    {
+        $ticket = new Ticket();
+        $ticket->setId(42);
+        $ticket->setTicketNumber('42');
+        $ticket->setTitle('Issue');
+        $ticket->setCustomerName('Customer');
+        $ticket->setCustomerEmail('customer@example.com');
+        $ticket->setProjectId(10);
+        $ticket->setCreatedByGuest(false);
+        $ticket->setPriority(Ticket::PRIORITY_NORMAL);
+        $ticket->setStatus(Ticket::STATUS_NEW);
+        return $ticket;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mailboxProjectRow(string $mode, string $email, string $name = 'Support Project'): array
+    {
+        return [
+            'id' => 10,
+            'name' => $name,
+            'notification_delivery' => $mode,
+            'notification_email' => $email,
+        ];
+    }
+
+    /**
+     * @return array{user_id: string, user_email: string, user_name: string}
+     */
+    private function mailboxMember(string $userId, string $email, string $name): array
+    {
+        return [
+            'user_id' => $userId,
+            'user_email' => $email,
+            'user_name' => $name,
+        ];
+    }
+
+    /**
+     * Flatten recorded setTo maps (one address per message in these tests)
+     * into the ordered recipient-address list.
+     *
+     * @param list<array<string, string>> $setToList
+     * @return list<string>
+     */
+    private function recipientAddresses(array $setToList): array
+    {
+        $addresses = [];
+        foreach ($setToList as $to) {
+            foreach (array_keys($to) as $address) {
+                $addresses[] = (string)$address;
+            }
+        }
+        return $addresses;
+    }
+
+    /**
+     * @param list<array{message: string, context: array<string, mixed>}> $entries
+     * @return list<array{message: string, context: array<string, mixed>}>
+     */
+    private function findLogEntries(array $entries, string $needle): array
+    {
+        return array_values(array_filter(
+            $entries,
+            static fn (array $entry): bool => str_contains($entry['message'], $needle)
+        ));
+    }
+
+    /**
+     * FM-20 variant of buildService(): project row + effective members are
+     * stubbed, globalTypeEnabled is stubbed explicitly (an unstubbed bool
+     * mock would return false and silently gate the mailbox leg off), and
+     * every created message records its setTo so tests can assert ordered
+     * recipients, per-recipient SMTP failures and sanitized display names.
+     *
+     * @param array<string, mixed>|null $projectRow
+     * @param list<array{user_id: string, user_email: string, user_name: string}> $members
+     * @return array{0: EmailService, 1: object} service + recorder (attempted/sent setTo lists, log captures)
+     */
+    private function buildMailboxService(
+        ?array $projectRow,
+        array $members,
+        ?callable $userWantsEmail = null,
+        ?callable $globalTypeEnabled = null,
+        bool $emailEnabled = true,
+        bool $useRealSanitizer = false,
+        ?callable $shouldFailSend = null
+    ): array {
+        $recorder = new \stdClass();
+        $recorder->attempted = [];
+        $recorder->sent = [];
+        $recorder->messages = [];
+        $recorder->toByMessage = [];
+        $recorder->warnings = [];
+        $recorder->infos = [];
+        $recorder->errors = [];
+        $recorder->debugs = [];
+        $recorder->createMessageCount = 0;
+
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturnCallback(function () use ($recorder): IMessage {
+            $recorder->createMessageCount++;
+            $message = $this->createMock(IMessage::class);
+            $recorder->messages[] = $message;
+            $recorder->toByMessage[spl_object_id($message)] = [];
+            $message->method('setTo')->willReturnCallback(
+                static function (array $to) use ($message, $recorder): IMessage {
+                    $recorder->toByMessage[spl_object_id($message)] = $to;
+                    $recorder->attempted[] = $to;
+                    return $message;
+                }
+            );
+            $message->method('setSubject')->willReturnSelf();
+            $message->method('setHtmlBody')->willReturnSelf();
+            $message->method('setPlainBody')->willReturnSelf();
+            $message->method('setFrom')->willReturnSelf();
+            $message->method('setReplyTo')->willReturnSelf();
+            $message->method('setAutoSubmitted')->willReturnSelf();
+            return $message;
+        });
+        $mailer->method('send')->willReturnCallback(
+            static function (IMessage $message) use ($recorder, $shouldFailSend): array {
+                $to = $recorder->toByMessage[spl_object_id($message)] ?? [];
+                if ($shouldFailSend !== null && $shouldFailSend($to)) {
+                    throw new \RuntimeException('Simulated SMTP failure (FM-20 test)');
+                }
+                $recorder->sent[] = $to;
+                return [];
+            }
+        );
+
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $default = '') use ($emailEnabled): string {
+                return match ($key) {
+                    'email_notifications_enabled' => $emailEnabled ? 'yes' : 'no',
+                    'email_from_name' => 'Helpdesk',
+                    default => $default,
+                };
+            }
+        );
+        $config->method('getSystemValue')->willReturnCallback(
+            static function (string $key, mixed $default = null): mixed {
+                return match ($key) {
+                    'mail_from_address' => 'noreply',
+                    'mail_domain' => 'example.com',
+                    default => $default,
+                };
+            }
+        );
+        $config->method('getUserValue')->willReturnCallback(
+            static fn (string $userId, string $app, string $key, mixed $default = ''): mixed => $default
+        );
+
+        $urlGenerator = $this->createMock(IURLGenerator::class);
+        $urlGenerator->method('linkToRouteAbsolute')->willReturn('https://example.com/ticket');
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('warning')->willReturnCallback(
+            static function ($message, array $context = []) use ($recorder): void {
+                $recorder->warnings[] = ['message' => (string)$message, 'context' => $context];
+            }
+        );
+        $logger->method('info')->willReturnCallback(
+            static function ($message, array $context = []) use ($recorder): void {
+                $recorder->infos[] = ['message' => (string)$message, 'context' => $context];
+            }
+        );
+        $logger->method('error')->willReturnCallback(
+            static function ($message, array $context = []) use ($recorder): void {
+                $recorder->errors[] = ['message' => (string)$message, 'context' => $context];
+            }
+        );
+        $logger->method('debug')->willReturnCallback(
+            static function ($message, array $context = []) use ($recorder): void {
+                $recorder->debugs[] = ['message' => (string)$message, 'context' => $context];
+            }
+        );
+
+        $projectService = $this->createMock(ProjectService::class);
+        // FM-20: the project row is resolved exactly once per fan-out.
+        $projectService->expects(self::once())->method('getProject')->with(10)
+            ->willReturnCallback(static fn (int $projectId): ?array => $projectRow);
+        $projectService->expects(self::once())->method('getEffectiveProjectMembers')->with(10)->willReturn($members);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10n->method('t')->willReturnCallback(static fn (string $key, array $params = []): string => $key);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $l10nFactory->method('get')->willReturn($l10n);
+
+        $emailPreferences = $this->createMock(EmailPreferencesService::class);
+        $emailPreferences->method('userWantsEmail')->willReturnCallback(
+            $userWantsEmail ?? static fn (?string $userId, string $key): bool => true
+        );
+        $emailPreferences->method('globalTypeEnabled')->willReturnCallback(
+            $globalTypeEnabled ?? static fn (string $key): bool => true
+        );
+
+        if ($useRealSanitizer) {
+            $sanitizer = new EmailHeaderSanitizer();
+        } else {
+            $sanitizer = $this->createMock(EmailHeaderSanitizer::class);
+            $sanitizer->method('sanitizeWithDefault')->willReturnCallback(
+                static fn (?string $value, string $default): string => $value !== null && trim($value) !== '' ? trim($value) : $default
+            );
+        }
+
+        $groupManager = $this->createMock(IGroupManager::class);
+        $groupManager->method('isInGroup')->willReturn(false);
+
+        $service = new EmailService(
+            $mailer,
+            $config,
+            $urlGenerator,
+            $logger,
+            'ticketcheck',
+            $this->createMock(GuestProjectAccessMapper::class),
+            $projectService,
+            $l10nFactory,
+            $emailPreferences,
+            $sanitizer,
+            $this->createMock(IUserManager::class),
+            $groupManager,
+            null
+        );
+
+        return [$service, $recorder];
+    }
+
     private function buildService(
         IMailer $mailer,
         IConfig $config,

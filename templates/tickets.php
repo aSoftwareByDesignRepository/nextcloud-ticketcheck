@@ -56,10 +56,12 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
                         <?php endif; ?>
                     </p>
                     <div class="tc-tickets-empty__actions">
+                        <?php if (!array_key_exists('canCreateTicket', $_) || !empty($_['canCreateTicket'])): ?>
                         <a href="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.ticket.create')); ?>"
                             class="helpdesk-btn helpdesk-btn--primary helpdesk-btn--lg">
                             <?php p($l->t('create_first_ticket')); ?>
                         </a>
+                        <?php endif; ?>
                         <?php if ($ticketsListHasActiveFilters): ?>
                             <a href="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.ticket.index')); ?>"
                                 class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--lg">

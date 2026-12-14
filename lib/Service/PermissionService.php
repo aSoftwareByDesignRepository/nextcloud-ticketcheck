@@ -41,6 +41,8 @@ class PermissionService
     private const APP_ACCESS_REQUESTER_ALL_USERS_KEY = 'app_access_requester_all_users';
     /** NH-05/Q-R2: requester-scope uids may hold helpdesk_guest_access rows (opt-in, default off). */
     private const APP_ACCESS_REQUESTER_PROJECT_ACCESS_KEY = 'app_access_requester_project_access';
+    /** FM-22 (#22): requester-scope portal creates must carry a project (opt-in, default off). */
+    private const APP_ACCESS_REQUESTER_REQUIRE_PROJECT_KEY = 'app_access_requester_require_project';
     private const APP_ACCESS_EXTRA_GROUPS_KEY = 'app_access_extra_groups';
     /** Max groups an admin may grant requester scope (picker-enforced). */
     public const REQUESTER_GROUPS_LIMIT = 50;
@@ -429,6 +431,107 @@ class PermissionService
         return $this->isInGroupCached($userId, self::GROUP_HELPDESK_AGENTS)
             || $this->isInGroupCached($userId, self::GROUP_HELPDESK_ADMINS)
             || $this->isNcAdminCached($userId);
+    }
+
+    /**
+     * Whether this user may list staff tickets at all (#18): global overview
+     * users (canViewHelpdeskOverview) OR project-only staff holding any
+     * effective project membership (direct or group-linked). The scoped
+     * variant MUST be paired with getStaffTicketListProjectIds() — opening
+     * the gate without the project filter would leak every project's queue.
+     * Guest-contained users never qualify (guest membership wins).
+     */
+    public function canViewStaffTicketList(string $userId): bool
+    {
+        if ($userId === '') {
+            return false;
+        }
+        if ($this->isInGroupCached($userId, self::GROUP_HELPDESK_CUSTOMERS)) {
+            return false;
+        }
+        if (!$this->canUserAccessAppByUid($userId)) {
+            return false;
+        }
+        if ($this->canViewHelpdeskOverview($userId)) {
+            return true;
+        }
+        try {
+            return $this->hasProjectMembershipCached($userId);
+        } catch (\Throwable $e) {
+            $this->logWarn('staff ticket list scope evaluation failed (fail-closed)', $e);
+            return false;
+        }
+    }
+
+    /**
+     * Project ids a staff ticket list may return for this user (#18):
+     * null = unrestricted (global overview), [] = no staff ticket list
+     * (denied or member of nothing), list = project-scoped universe.
+     * Effective roles (direct ∪ group-linked) via the role resolver; the
+     * direct-table fallback mirrors hasProjectMembership when no resolver
+     * is wired. Fail-closed: any error yields [].
+     *
+     * @return list<int>|null
+     */
+    public function getStaffTicketListProjectIds(string $userId): ?array
+    {
+        if (!$this->canViewStaffTicketList($userId)) {
+            return [];
+        }
+        if ($this->canViewHelpdeskOverview($userId)) {
+            return null;
+        }
+        try {
+            if ($this->roleResolver !== null) {
+                $ids = array_map('intval', array_keys($this->roleResolver->getUserProjectRoles($userId)));
+            } else {
+                $ids = $this->getDirectMembershipProjectIds($userId);
+            }
+            $ids = array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+            sort($ids, SORT_NUMERIC);
+            return $ids;
+        } catch (\Throwable $e) {
+            $this->logWarn('staff ticket list project scope failed (fail-closed)', $e);
+            return [];
+        }
+    }
+
+    /**
+     * Whether the user holds any effective project membership (direct or
+     * group-linked) — public accessor for shell chrome (project-member
+     * role badge, #18). Guests are never reported as project staff here is
+     * the caller's precedence concern; this is the raw membership fact.
+     */
+    public function hasAnyProjectMembership(string $userId): bool
+    {
+        if ($userId === '') {
+            return false;
+        }
+        try {
+            return $this->hasProjectMembershipCached($userId);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Direct hd_proj_members project ids (resolver-less fallback).
+     *
+     * @return list<int>
+     */
+    private function getDirectMembershipProjectIds(string $userId): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('project_id')
+            ->from(self::TABLE_PROJECT_MEMBERS)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $result = $qb->executeQuery();
+        $ids = [];
+        while (($row = $result->fetch()) !== false && $row !== null) {
+            $ids[] = (int)($row['project_id'] ?? 0);
+        }
+        $result->closeCursor();
+        return $ids;
     }
 
     /**
@@ -1881,6 +1984,7 @@ class PermissionService
      *   requester_groups: array<int, string>,
      *   requester_all_users: bool,
      *   requester_project_access: bool,
+     *   requester_require_project: bool,
      *   extra_groups: array<int, string>,
      *   access_restriction_enabled: bool,
      *   access_allowed_user_ids: list<string>,
@@ -1895,6 +1999,7 @@ class PermissionService
         $requesters = $this->config->getAppValue('ticketcheck', self::APP_ACCESS_REQUESTERS_KEY, 'yes');
         $requesterAllUsers = $this->config->getAppValue('ticketcheck', self::APP_ACCESS_REQUESTER_ALL_USERS_KEY, 'no');
         $requesterProjectAccess = $this->config->getAppValue('ticketcheck', self::APP_ACCESS_REQUESTER_PROJECT_ACCESS_KEY, 'no');
+        $requesterRequireProject = $this->config->getAppValue('ticketcheck', self::APP_ACCESS_REQUESTER_REQUIRE_PROJECT_KEY, 'no');
         $requesterGroupsRaw = $this->config->getAppValue('ticketcheck', self::APP_ACCESS_REQUESTER_GROUPS_KEY, '[]');
         if (!is_string($requesterGroupsRaw)) {
             $requesterGroupsRaw = '';
@@ -1914,11 +2019,56 @@ class PermissionService
             'requester_groups' => $this->parseJsonGidList($requesterGroupsRaw),
             'requester_all_users' => $requesterAllUsers === 'yes',
             'requester_project_access' => $requesterProjectAccess === 'yes',
+            'requester_require_project' => $requesterRequireProject === 'yes',
             'extra_groups' => $this->parseGroupList($extraGroupsRaw),
             'access_restriction_enabled' => $restriction === '1' || $restriction === 'yes',
             'access_allowed_user_ids' => $this->getJsonUidList(self::ACCESS_ALLOWED_USERS_KEY),
             'app_admin_user_ids' => $this->getAppAdminUserIds(),
         ];
+    }
+
+    /**
+     * FM-24 (#24): whether external (passwordless identity) portal access is enabled.
+     *
+     * Single central reader for the `allow_helpdesk_customers` door; controller and
+     * middleware must delegate here (api-security §8, no second precedence copy).
+     * Fail closed (ZF-05): a throwing config read treats the door as OFF and logs.
+     */
+    public function externalCustomerAccessEnabled(): bool
+    {
+        try {
+            $settings = $this->getAppAccessSettings();
+            return !empty($settings['allow_helpdesk_customers']);
+        } catch (\Throwable $e) {
+            try {
+                $logger = $this->logger ?? \OCP\Server::get(\Psr\Log\LoggerInterface::class);
+                $logger->error('[app-access] external customer access check failed; failing closed (door off): ' . $e->getMessage(), ['app' => 'ticketcheck']);
+            } catch (\Throwable) {
+                // Logging must never break permission evaluation.
+            }
+            return false;
+        }
+    }
+
+    /**
+     * FM-22 (#22): whether requester-scope portal creates must carry a project.
+     * Default off reproduces D-R09 byte-identically. Fail closed (require project)
+     * on a throwing config read, consistent with the intake gate's fail-closed mode.
+     *
+     * @param array<string, mixed>|null $settings pre-read app-access settings (skips the config read)
+     */
+    public function requesterProjectRequired(?array $settings = null): bool
+    {
+        if ($settings !== null) {
+            return !empty($settings['requester_require_project']);
+        }
+        try {
+            $settings = $this->getAppAccessSettings();
+            return !empty($settings['requester_require_project']);
+        } catch (\Throwable $e) {
+            $this->logWarn('requester require-project check failed (fail-closed)', $e);
+            return true;
+        }
     }
 
     /**

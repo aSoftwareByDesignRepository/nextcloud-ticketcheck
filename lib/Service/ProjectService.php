@@ -13,6 +13,7 @@ namespace OCA\Ticketcheck\Service;
 
 use OCP\IDBConnection;
 use OCP\IUserManager;
+use OCA\Ticketcheck\Exception\ValidationException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use Psr\Log\LoggerInterface;
 
@@ -21,6 +22,9 @@ use Psr\Log\LoggerInterface;
  */
 class ProjectService
 {
+    /** FM-20 (#20): single-source delivery-mode enum for the shared mailbox. */
+    public const DELIVERY_MODES = ['none', 'only', 'plus_members'];
+
     private IDBConnection $db;
     private IUserManager $userManager;
     private LoggerInterface $logger;
@@ -48,7 +52,7 @@ class ProjectService
     {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('p.id', 'p.name', 'p.description', 'p.customer_id', 'p.active', 'c.name as customer_name', 'c.email as customer_email')
+            $qb->select('p.id', 'p.name', 'p.description', 'p.customer_id', 'p.active', 'p.notification_email', 'p.notification_delivery', 'c.name as customer_name', 'c.email as customer_email')
                 ->from('helpdesk_projects', 'p')
                 ->leftJoin('p', 'helpdesk_customers', 'c', $qb->expr()->eq('p.customer_id', 'c.id'))
                 // By default, only include active projects. When includeInactive is true, return all.
@@ -315,10 +319,155 @@ class ProjectService
     }
 
     /**
+     * Projects the user is a member of (any effective role, direct or
+     * group-linked), plus customers linked to those projects only.
+     * Used so project-only staff (#18) get filter/picker options for their
+     * own projects without ever receiving the global directory.
+     *
+     * @return array{projects: list<array<string, mixed>>, customers: list<array<string, mixed>>}
+     */
+    public function getMemberProjectsDirectory(string $userId, int $limit = 500): array
+    {
+        if ($userId === '') {
+            return ['projects' => [], 'customers' => []];
+        }
+
+        try {
+            $projectIds = [];
+
+            $qbDirect = $this->db->getQueryBuilder();
+            $qbDirect->select('project_id')
+                ->from('hd_proj_members')
+                ->where($qbDirect->expr()->eq('user_id', $qbDirect->createNamedParameter($userId)));
+            $directResult = $qbDirect->executeQuery();
+            while (($row = $directResult->fetch()) !== false && $row !== null) {
+                $pid = (int)($row['project_id'] ?? 0);
+                if ($pid > 0) {
+                    $projectIds[$pid] = true;
+                }
+            }
+            $directResult->closeCursor();
+
+            if ($this->roleResolver !== null) {
+                foreach (array_keys($this->roleResolver->getUserProjectRoles($userId)) as $pid) {
+                    $pid = (int)$pid;
+                    if ($pid > 0) {
+                        $projectIds[$pid] = true;
+                    }
+                }
+            }
+
+            $ids = array_keys($projectIds);
+            if ($ids === []) {
+                return ['projects' => [], 'customers' => []];
+            }
+
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('p.*', 'c.name as customer_name', 'c.email as customer_email', 'c.id as joined_customer_id', 'c.phone as customer_phone')
+                ->from('helpdesk_projects', 'p')
+                ->leftJoin('p', 'helpdesk_customers', 'c', $qb->expr()->eq('p.customer_id', 'c.id'))
+                ->where($qb->expr()->in('p.id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->orderBy('p.name', 'ASC')
+                ->setMaxResults(max(1, min($limit, 500)));
+
+            $result = $qb->executeQuery();
+            $projects = [];
+            $customersById = [];
+            while ($row = $result->fetch()) {
+                $projects[] = $row;
+                $cid = isset($row['customer_id']) ? (int)$row['customer_id'] : 0;
+                if ($cid > 0 && !isset($customersById[$cid])) {
+                    $customersById[$cid] = [
+                        'id' => $cid,
+                        'name' => $row['customer_name'] ?? '',
+                        'email' => $row['customer_email'] ?? '',
+                        'phone' => $row['customer_phone'] ?? null,
+                    ];
+                }
+            }
+            $result->closeCursor();
+
+            return [
+                'projects' => $projects,
+                'customers' => array_values($customersById),
+            ];
+        } catch (\Throwable $e) {
+            $this->logger->warning('Failed to load member projects directory', [
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+            return ['projects' => [], 'customers' => []];
+        }
+    }
+
+    /**
+     * FM-20: validate + normalize the shared-mailbox fields (single writer).
+     * Null email = keep (update) / unset (create); '' email = clear.
+     * Null delivery = keep (update) / 'none' (create). Non-empty addresses
+     * must pass FILTER_VALIDATE_EMAIL regardless of mode; addresses are
+     * trimmed + lowercased at write. Throws ValidationException with a
+     * fields map of l10n-key messages (controller translates).
+     *
+     * @return array{0: ?string, 1: bool, 2: ?string} [normalized email ('' clears to null), email was provided, normalized delivery (null = keep)]
+     */
+    private function normalizeNotificationFields(?string $notificationEmail, ?string $notificationDelivery): array
+    {
+        $errors = [];
+        $email = null;
+        $emailProvided = $notificationEmail !== null;
+        if ($emailProvided) {
+            $email = strtolower(trim($notificationEmail));
+            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $errors['notification_email'] = 'invalid_email_address';
+            }
+        }
+        $delivery = null;
+        if ($notificationDelivery !== null) {
+            $delivery = trim($notificationDelivery);
+            if (!in_array($delivery, self::DELIVERY_MODES, true)) {
+                $errors['notification_delivery'] = 'invalid_notification_delivery';
+            }
+        }
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+        return [$emailProvided ? ($email === '' ? null : $email) : null, $emailProvided, $delivery];
+    }
+
+    /** Same masking as EmailService::logAddress() — raw addresses never hit logs. */
+    private static function maskNotificationAddress(?string $address): ?string
+    {
+        if ($address === null) {
+            return null;
+        }
+        $e = strtolower(trim($address));
+        if ($e === '') {
+            return null;
+        }
+        $atPos = strrpos($e, '@');
+        $domain = $atPos !== false ? substr($e, $atPos + 1) : '';
+        return substr(hash('sha256', $e), 0, 12) . ($domain !== '' ? '@' . $domain : '');
+    }
+
+    private function logNotificationChanged(?string $actorUid, int $projectId, ?string $oldEmail, ?string $newEmail, ?string $oldDelivery, ?string $newDelivery): void
+    {
+        $this->logger->info('ticketcheck.project_notification_changed', [
+            'actor_uid' => $actorUid,
+            'project_id' => $projectId,
+            'old_address' => self::maskNotificationAddress($oldEmail),
+            'new_address' => self::maskNotificationAddress($newEmail),
+            'old_delivery' => $oldDelivery,
+            'new_delivery' => $newDelivery,
+        ]);
+    }
+
+    /**
      * Create project
      */
-    public function createProject(string $name, ?string $description, ?int $customerId, string $createdBy, bool $active = true): int
+    public function createProject(string $name, ?string $description, ?int $customerId, string $createdBy, bool $active = true, ?string $notificationEmail = null, ?string $notificationDelivery = null, ?string $actorUid = null): int
     {
+        [$notificationEmail, , $notificationDelivery] = $this->normalizeNotificationFields($notificationEmail, $notificationDelivery);
+        $notificationDelivery ??= 'none';
         $now = new \DateTime();
         $qb = $this->db->getQueryBuilder();
         $qb->insert('helpdesk_projects')
@@ -331,10 +480,16 @@ class ProjectService
                 'created_at' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_DATE),
                 'updated_at' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_DATE),
                 'created_by' => $qb->createNamedParameter($createdBy),
+                'notification_email' => $qb->createNamedParameter($notificationEmail),
+                'notification_delivery' => $qb->createNamedParameter($notificationDelivery),
             ]);
 
         $qb->executeStatement();
-        return (int)$qb->getLastInsertId();
+        $projectId = (int)$qb->getLastInsertId();
+        if ($notificationEmail !== null || $notificationDelivery !== 'none') {
+            $this->logNotificationChanged($actorUid ?? $createdBy, $projectId, null, $notificationEmail, 'none', $notificationDelivery);
+        }
+        return $projectId;
     }
 
     /**
@@ -453,8 +608,11 @@ class ProjectService
     /**
      * Update project
      */
-    public function updateProject(int $projectId, string $name, ?int $customerId, ?string $description = null, ?bool $active = null): void
+    public function updateProject(int $projectId, string $name, ?int $customerId, ?string $description = null, ?bool $active = null, ?string $notificationEmail = null, ?string $notificationDelivery = null, ?string $actorUid = null): void
     {
+        // FM-20: validate before any query/write (nothing persisted on failure).
+        [$notificationEmail, $notificationEmailProvided, $notificationDelivery] = $this->normalizeNotificationFields($notificationEmail, $notificationDelivery);
+
         // Detect if active flips true->false to disable only-project guests
         $prev = $this->getProject($projectId);
         $prevActive = $prev ? (bool)$prev['active'] : true;
@@ -472,8 +630,25 @@ class ProjectService
         if ($active !== null) {
             $qb->set('active', $qb->createNamedParameter($active ? 1 : 0, IQueryBuilder::PARAM_INT));
         }
+        if ($notificationEmailProvided) {
+            $qb->set('notification_email', $qb->createNamedParameter($notificationEmail));
+        }
+        if ($notificationDelivery !== null) {
+            $qb->set('notification_delivery', $qb->createNamedParameter($notificationDelivery));
+        }
 
         $qb->executeStatement();
+
+        // FM-20/AM-1: audit every accepted mailbox change (masked addresses).
+        if ($notificationEmailProvided || $notificationDelivery !== null) {
+            $oldEmail = isset($prev['notification_email']) && $prev['notification_email'] !== null ? (string)$prev['notification_email'] : null;
+            $oldDelivery = isset($prev['notification_delivery']) && $prev['notification_delivery'] !== null ? (string)$prev['notification_delivery'] : 'none';
+            $newEmail = $notificationEmail ?? $oldEmail;
+            $newDelivery = $notificationDelivery ?? $oldDelivery;
+            if ($newEmail !== $oldEmail || $newDelivery !== $oldDelivery) {
+                $this->logNotificationChanged($actorUid, $projectId, $oldEmail, $newEmail, $oldDelivery, $newDelivery);
+            }
+        }
 
         if ($prevActive && $active === false) {
             // Disable guest users who only have this project

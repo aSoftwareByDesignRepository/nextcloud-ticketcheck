@@ -108,6 +108,18 @@ class EnrichTemplateShellContext implements IEventListener
 		if (!$l instanceof IL10N) {
 			$l = $this->l10nFactory->get(Application::APP_ID);
 		}
+		// Guest safety net (Atlas round 6 Lens 5): a page that reaches the
+		// shell with the core-default IL10N but an external guest behind it
+		// must still render navigation/meta in the guest's persisted
+		// switcher language. NC-managed portal users are excluded — their
+		// locale belongs to their NC profile (#23).
+		if ($isGuest && !$this->permissionService->isNcManagedPortalUser()) {
+			$guestLang = $this->localeFormat->guestPreferredLocale();
+			if ($guestLang !== null && $guestLang !== $l->getLanguageCode()) {
+				$l = $this->l10nFactory->get(Application::APP_ID, $guestLang);
+				$params['l'] = $l;
+			}
+		}
 
 		// Rate-limit HTML is returned from create-ticket while the URL still matches
 		// /portal/tickets/create — path-based pageId would wrongly show "Create ticket".
@@ -151,6 +163,7 @@ class EnrichTemplateShellContext implements IEventListener
 			$params['pageId'] = $pageId;
 			$params = $this->mergeSidebarFooterStats($params, $navMode);
 			$params = $this->mergeGuestShellParams($params, $isGuest);
+			$params = $this->mergeGuestLanguageParams($params, $navMode);
 			$response->setParams($params);
 			$this->frontEndAssets->registerForPage($pageId, $navMode, $params);
 			return;
@@ -211,6 +224,7 @@ class EnrichTemplateShellContext implements IEventListener
 
 		$params = $this->mergeSidebarFooterStats($params, $navMode);
 		$params = $this->mergeGuestShellParams($params, $isGuest);
+		$params = $this->mergeGuestLanguageParams($params, $navMode);
 
 		$this->frontEndAssets->registerForPage($pageId, $navMode, $params);
 
@@ -262,6 +276,28 @@ class EnrichTemplateShellContext implements IEventListener
 		if (!isset($params['currentUser'])) {
 			$params['currentUser'] = $this->userSession->getUser();
 		}
+		return $params;
+	}
+
+	/**
+	 * Guest language switcher visibility + options (#23): Nextcloud-managed
+	 * portal users (internal requesters and dual-role staff) have their
+	 * locale owned by their Nextcloud profile, so the switcher is hidden
+	 * for them exactly like the other guest-only controls. External guests
+	 * (and contained NC guests, whose app account is portal-managed) get
+	 * every shipped locale, derived from l10n/*.json — never a hardcoded
+	 * EN/DE pair.
+	 *
+	 * @param array<string,mixed> $params
+	 * @return array<string,mixed>
+	 */
+	private function mergeGuestLanguageParams(array $params, string $navMode): array
+	{
+		$ncManaged = $this->permissionService->isNcManagedPortalUser();
+		$show = $navMode === 'guest' && !$ncManaged;
+		$params['isNcManagedPortalUser'] = $ncManaged;
+		$params['showGuestLanguageSwitcher'] = $show;
+		$params['guestLanguageOptions'] = $show ? $this->localeFormat->guestLanguageOptions() : [];
 		return $params;
 	}
 

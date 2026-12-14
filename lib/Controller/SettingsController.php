@@ -20,6 +20,7 @@ use OCA\Ticketcheck\Service\LicenseService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
+use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
 use OCA\Ticketcheck\Service\SettingsSectionCatalog;
@@ -379,7 +380,7 @@ class SettingsController extends Controller
     /** @return array<string, string> */
     private function emailSettingsPayload(): array
     {
-        return [
+        $payload = [
             'from_name' => $this->config->getAppValue('ticketcheck', 'email_from_name', 'Helpdesk'),
             'enabled' => $this->config->getAppValue('ticketcheck', 'email_notifications_enabled', 'yes'),
             'daily_digest_enabled' => $this->config->getAppValue('ticketcheck', 'daily_digest_enabled', 'yes'),
@@ -389,6 +390,11 @@ class SettingsController extends Controller
             'inbound_email_enabled' => $this->config->getAppValue('ticketcheck', 'inbound_email_enabled', 'no'),
             'inbound_email_webhook_provider' => $this->config->getAppValue('ticketcheck', 'inbound_email_webhook_provider', 'generic'),
         ];
+        // FM-19 (#19): per-type globals derive from the canonical map.
+        foreach (EmailPreferencesService::NEW_GLOBAL_KEYS as $globalKey) {
+            $payload[$globalKey] = $this->config->getAppValue('ticketcheck', $globalKey, 'yes');
+        }
+        return $payload;
     }
 
     /** @return array<string, string> */
@@ -650,6 +656,7 @@ class SettingsController extends Controller
         $requesterGroups = $this->parseGroupList((string)$this->request->getParam('requester_groups', ''));
         $requesterAllUsers = $this->normalizeYesNo($this->request->getParam('requester_all_users', 'no'));
         $requesterProjectAccess = $this->normalizeYesNo($this->request->getParam('requester_project_access', 'no'));
+        $requesterRequireProject = $this->normalizeYesNo($this->request->getParam('requester_require_project', 'no'));
         $restriction = $this->normalizeYesNo($this->request->getParam('access_restriction_enabled', 'no'));
         $allowedUsers = $this->normalizeUidListParam($this->request->getParam('access_allowed_user_ids', ''));
         $appAdmins = $this->normalizeUidListParam($this->request->getParam('app_admin_user_ids', ''));
@@ -717,6 +724,7 @@ class SettingsController extends Controller
             'requester_groups' => $requesterGroups,
             'requester_all_users' => $requesterAllUsers === 'yes',
             'requester_project_access' => $requesterProjectAccess === 'yes',
+            'requester_require_project' => $requesterRequireProject === 'yes',
             'extra_groups' => $this->parseGroupList($extraGroups),
             'access_restriction_enabled' => $restriction === 'yes',
             'access_allowed_user_ids' => $allowedUsers,
@@ -738,6 +746,7 @@ class SettingsController extends Controller
         $this->config->setAppValue('ticketcheck', 'app_access_requester_groups', json_encode(array_values($requesterGroups), JSON_THROW_ON_ERROR));
         $this->config->setAppValue('ticketcheck', 'app_access_requester_all_users', $requesterAllUsers);
         $this->config->setAppValue('ticketcheck', 'app_access_requester_project_access', $requesterProjectAccess);
+        $this->config->setAppValue('ticketcheck', 'app_access_requester_require_project', $requesterRequireProject);
         $this->config->setAppValue('ticketcheck', 'app_access_extra_groups', $extraGroups);
         $this->config->setAppValue('ticketcheck', 'access_restriction_enabled', $restriction === 'yes' ? '1' : '0');
         $this->config->setAppValue('ticketcheck', 'access_allowed_user_ids', json_encode(array_values($allowedUsers), JSON_THROW_ON_ERROR));
@@ -753,6 +762,7 @@ class SettingsController extends Controller
                 'requester_groups' => $requesterGroups,
                 'requester_all_users' => $requesterAllUsers,
                 'requester_project_access' => $requesterProjectAccess,
+                'requester_require_project' => $requesterRequireProject,
                 'extra_groups' => $extraGroups,
                 'access_restriction_enabled' => $restriction,
                 'access_allowed_user_ids' => $allowedUsers,
@@ -946,6 +956,22 @@ class SettingsController extends Controller
             $inboundEmailEnabled = 'no';
         }
 
+        // FM-19 persist rule (normative, AC-19.4/19.5): persist a per-type
+        // global only when present in the payload AND the master is on;
+        // otherwise preserve the saved value (read-before-write). The new
+        // keys are never force-'no' — the master silences everything anyway.
+        $perTypeValues = [];
+        foreach (EmailPreferencesService::NEW_GLOBAL_KEYS as $globalKey) {
+            $submitted = $this->request->getParam($globalKey, null);
+            if ($submitted !== null && $enabled === 'yes') {
+                $perTypeValues[$globalKey] = $this->normalizeYesNo($submitted);
+            } else {
+                $savedRaw = $this->config->getAppValue('ticketcheck', $globalKey, 'yes');
+                $perTypeValues[$globalKey] = ($savedRaw === null || $savedRaw === '')
+                    ? 'yes' : $this->normalizeYesNo($savedRaw);
+            }
+        }
+
         $this->config->setAppValue('ticketcheck', 'email_from_name', $fromName);
         $this->config->setAppValue('ticketcheck', 'email_notifications_enabled', $enabled);
         $this->config->setAppValue('ticketcheck', 'daily_digest_enabled', $dailyDigestEnabled);
@@ -953,6 +979,9 @@ class SettingsController extends Controller
         $this->config->setAppValue('ticketcheck', 'external_customer_mail_enabled', $externalCustomerMailEnabled);
         $this->config->setAppValue('ticketcheck', 'inbound_email_address', $inboundAddress);
         $this->config->setAppValue('ticketcheck', 'inbound_email_enabled', $inboundEmailEnabled);
+        foreach ($perTypeValues as $globalKey => $globalValue) {
+            $this->config->setAppValue('ticketcheck', $globalKey, $globalValue);
+        }
 
         // Verify the values were saved
         $savedFromName = $this->config->getAppValue('ticketcheck', 'email_from_name');
@@ -962,6 +991,11 @@ class SettingsController extends Controller
         $savedExternalCustomerMail = $this->config->getAppValue('ticketcheck', 'external_customer_mail_enabled');
         $savedInboundAddress = $this->config->getAppValue('ticketcheck', 'inbound_email_address');
         $savedInboundEnabled = $this->config->getAppValue('ticketcheck', 'inbound_email_enabled');
+        $savedPerType = [];
+        foreach ($perTypeValues as $globalKey => $globalValue) {
+            $savedRaw = $this->config->getAppValue('ticketcheck', $globalKey);
+            $savedPerType[$globalKey] = ($savedRaw === null || $savedRaw === '') ? $globalValue : $savedRaw;
+        }
 
         return new JSONResponse([
             'success' => true,
@@ -973,7 +1007,7 @@ class SettingsController extends Controller
                 'external_customer_mail_enabled' => $savedExternalCustomerMail,
                 'inbound_email_address' => $savedInboundAddress,
                 'inbound_email_enabled' => $savedInboundEnabled,
-            ]
+            ] + $savedPerType
         ]);
     }
 

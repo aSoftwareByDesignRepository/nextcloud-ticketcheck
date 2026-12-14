@@ -36,6 +36,7 @@ final class TransferManifest extends AbstractTransferManifest
 			'app_access_helpdesk_requesters' => ['class' => 'plain', 'security' => true, 'section' => 'access'],
 			'app_access_requester_all_users' => ['class' => 'plain', 'security' => true, 'section' => 'access'],
 			'app_access_requester_project_access' => ['class' => 'plain', 'security' => true, 'section' => 'access'],
+			'app_access_requester_require_project' => ['class' => 'plain', 'security' => true, 'section' => 'access'],
 			'app_access_requester_groups' => ['class' => 'plain', 'security' => true, 'refs' => ['kind' => 'gid_list_json'], 'section' => 'access'],
 			// CSV gid list (not JSON) — the app's own storage format;
 			// transfers verbatim like every other plain key.
@@ -56,6 +57,14 @@ final class TransferManifest extends AbstractTransferManifest
 			'email_notifications_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'daily_digest_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'weekly_digest_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'ticket_assignment_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'new_ticket_in_project_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'customer_reply_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'project_member_added_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'guest_ticket_created_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'guest_ticket_updated_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'guest_ticket_status_changed_email_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'guest_ticket_comment_email_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'external_customer_mail_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'max_attachment_size' => ['class' => 'plain', 'section' => 'email'],
 			// ── comment lifecycle (Settings → Comments) ──
@@ -208,9 +217,13 @@ final class TransferManifest extends AbstractTransferManifest
 			// never sinks a row — customercheck precedent).
 			'helpdesk_customers' => ['class' => 'business', 'strategy' => 'upsert-natural-key',
 				'natural_key' => ['name']],
+			// FM-20: the shared notification mailbox is instance-bound
+			// routing config (TH-07) — env_columns drop it on transfer
+			// even though project rows themselves transfer.
 			'helpdesk_projects' => ['class' => 'business', 'strategy' => 'upsert-natural-key',
 				'natural_key' => ['name', 'created_at'],
-				'fk' => ['customer_id' => 'helpdesk_customers'], 'depends_on' => ['helpdesk_customers']],
+				'fk' => ['customer_id' => 'helpdesk_customers'], 'depends_on' => ['helpdesk_customers'],
+				'env_columns' => ['notification_email', 'notification_delivery']],
 
 			// ══ tickets ══
 			// created_by mixes NC uids with markers ('inbound-email',

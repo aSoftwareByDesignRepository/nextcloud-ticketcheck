@@ -25,6 +25,7 @@ namespace OCA\Ticketcheck\Tests\Unit\Middleware {
 use OCA\Ticketcheck\Controller\PortalGateStubController;
 use OCA\Ticketcheck\Exception\NcGuestLoginRetiredException;
 use OCA\Ticketcheck\Exception\PortalAuthRequiredException;
+use OCA\Ticketcheck\Exception\PortalDoorClosedException;
 use OCA\Ticketcheck\Middleware\PortalAuthMiddleware;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\AppFramework\Controller;
@@ -201,6 +202,43 @@ class PortalAuthMiddlewareTest extends TestCase
             ->willReturn('/index.php/apps/ticketcheck/portal/login');
         $this->actors->expects($this->never())->method('kind');
         $this->mw->beforeController($this->controller(), 'index');
+        self::assertTrue(true);
+    }
+
+    // --- FM-24 door ---------------------------------------------------------
+
+    private function doorOffMiddleware(): PortalAuthMiddleware
+    {
+        $permissions = $this->createMock(\OCA\Ticketcheck\Service\PermissionService::class);
+        $permissions->method('externalCustomerAccessEnabled')->willReturn(false);
+        $url = $this->createMock(IURLGenerator::class);
+        $l10n = $this->createMock(IFactory::class);
+        return new PortalAuthMiddleware($this->request, $this->actors, $url, $l10n, $permissions);
+    }
+
+    public function testIdentityBlockedWhenDoorOff(): void
+    {
+        $this->path('/portal');
+        $this->actors->method('kind')->willReturn('identity');
+        $this->expectException(PortalDoorClosedException::class);
+        $this->doorOffMiddleware()->beforeController($this->controller(), 'index');
+    }
+
+    /** AS-04: NC guests keep their existing scope rules under door-off. */
+    public function testNcGuestPassesWhenDoorOff(): void
+    {
+        $this->path('/portal');
+        $this->actors->method('kind')->willReturn('nc_guest');
+        $this->doorOffMiddleware()->beforeController($this->controller(), 'index');
+        self::assertTrue(true);
+    }
+
+    /** AC-24.8: session revocation stays reachable while the door is off. */
+    public function testRevokePathExemptWhenDoorOff(): void
+    {
+        $this->path('/portal/sessions/5/revoke', 'POST');
+        $this->actors->method('kind')->willReturn('identity');
+        $this->doorOffMiddleware()->beforeController($this->controller(), 'revokeSession');
         self::assertTrue(true);
     }
 }

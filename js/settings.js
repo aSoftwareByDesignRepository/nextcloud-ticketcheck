@@ -142,8 +142,13 @@ document.addEventListener('DOMContentLoaded', function () {
             [dailyDigestEnabled, weeklyDigestEnabled, inboundEmailEnabled].forEach((el) => {
                 if (!el) return;
                 if (!globalEnabled) {
-                    el.checked = false;
+                    el.checked = false; // payloadgate:ok cascade-force mirrored server-side: SettingsController::updateEmail forces digest/inbound off with master (FM-19 per-type rows must NOT join this list — spec FM-19 step 5)
                 }
+                el.disabled = !globalEnabled;
+            });
+            // FM-19 (#19): per-type global rows are disabled-only — never
+            // force-unchecked, so checked state survives a master off/on cycle.
+            emailSettingsForm.querySelectorAll('[data-email-global-type]').forEach((el) => {
                 el.disabled = !globalEnabled;
             });
             if (inboundEmailAddress) {
@@ -175,6 +180,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 inbound_email_address: (formData.get('inbound_email_address') || '').trim(),
                 inbound_email_enabled: formData.get('inbound_email_enabled') ? 'yes' : 'no'
             };
+            // FM-19: omit per-type keys whose checkbox is disabled (master
+            // off) — absent-preserve on the server keeps the saved values.
+            this.querySelectorAll('[data-email-global-type]').forEach((el) => {
+                if (el.disabled) {
+                    return;
+                }
+                data[el.getAttribute('data-email-global-type')] = el.checked ? 'yes' : 'no';
+            });
             if (data.inbound_email_enabled === 'yes' && !data.inbound_email_address) {
                 if (inboundEmailAddress) {
                     inboundEmailAddress.setCustomValidity(t('ticketcheck', 'inbound_email_address_required_when_enabled'));
@@ -274,7 +287,7 @@ document.addEventListener('DOMContentLoaded', function () {
             [kbPortalEnabled, kbFeedbackEnabled, kbCommentsEnabled].forEach((el) => {
                 if (!el) return;
                 if (!enabled) {
-                    el.checked = false;
+                    el.checked = false; // payloadgate:ok cascade-force mirrored server-side: SettingsController::updateKnowledgeBase forces KB children off when KB disabled
                 }
                 el.disabled = !enabled;
             });
@@ -345,11 +358,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const syncEnabled = enabled && !!(pcEnabled && pcEnabled.checked);
             if (pcEnabled) {
                 pcEnabled.disabled = !enabled;
-                if (!enabled) pcEnabled.checked = false;
+                if (!enabled) pcEnabled.checked = false; // payloadgate:ok cascade-force mirrored server-side: SettingsController::updateTimeCapture forces sync/require off
             }
             if (requireProject) {
                 requireProject.disabled = !syncEnabled;
-                if (!syncEnabled) requireProject.checked = false;
+                if (!syncEnabled) requireProject.checked = false; // payloadgate:ok cascade-force mirrored server-side: SettingsController::updateTimeCapture forces require off when sync off
             }
         }
         [captureEnabled, pcEnabled].forEach((el) => {
@@ -638,6 +651,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 requester_groups: (formData.get('requester_groups') || '').trim(),
                 requester_all_users: formData.get('requester_all_users') ? 'yes' : 'no',
                 requester_project_access: formData.get('requester_project_access') ? 'yes' : 'no',
+                requester_require_project: formData.get('requester_require_project') ? 'yes' : 'no',
                 extra_groups: (formData.get('extra_groups') || '').trim(),
                 access_restriction_enabled: (formData.get('access_restriction_enabled') || 'no') === 'yes' ? 'yes' : 'no',
                 access_allowed_user_ids: (formData.get('access_allowed_user_ids') || '').trim(),

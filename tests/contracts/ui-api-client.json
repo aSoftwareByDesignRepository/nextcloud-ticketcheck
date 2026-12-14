@@ -6,7 +6,7 @@
   {
    "id": "requester-create-fields",
    "param": "title+description+project_id+category+priority",
-   "description": "Requester create uses server-owned NC identity. Title and description are required; project_id/category/priority are optional editable fields on web and companion, with project choice limited server-side to requester-submittable projects. Companion requires an automatically generated idempotency header.",
+   "description": "Requester create uses server-owned NC identity. Title and description are required; category/priority are optional editable fields on web and companion, with project choice limited server-side to requester-submittable projects. project_id is conditionally required on the web portal: required when app_access_requester_require_project is on for a non-guest requester actor (server 400 project_required_for_ticket, general-request control absent); optional otherwise (general request, D-R09). Companion already requires a project and always sends projectId (mobileMustContain unchanged). Companion requires an automatically generated idempotency header.",
    "errorCodes": [
     "request_failed",
     "idempotency_key_required"
@@ -21,7 +21,9 @@
       "getParam('category'",
       "getParam('priority'",
       "title_is_required",
-      "description_is_required"
+      "description_is_required",
+      "project_required_for_ticket",
+      "requesterProjectRequired"
      ]
     },
     {

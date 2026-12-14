@@ -34,7 +34,33 @@ class GuestPortalPageService
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IUserSession $userSession,
 		private readonly IFactory $l10nFactory,
+		private readonly ?LocaleFormatService $localeFormat = null,
 	) {
+	}
+
+	/**
+	 * IL10N for portal rendering. External/contained guests render in their
+	 * persisted switcher language (identity locale → session → legacy user
+	 * value); Nextcloud-managed portal users keep the core-resolved
+	 * instance from their NC profile (#23). Without this, the switcher
+	 * stored the choice but every portal page rendered in the instance
+	 * default (Atlas round 6 Lens 5).
+	 */
+	private function guestLanguage(): ?string
+	{
+		if ($this->localeFormat !== null && !$this->permission->isNcManagedPortalUser()) {
+			return $this->localeFormat->guestPreferredLocale();
+		}
+		return null;
+	}
+
+	private function portalL10n(): \OCP\IL10N
+	{
+		$guestLang = $this->guestLanguage();
+		if ($guestLang !== null) {
+			return $this->l10nFactory->get(Application::APP_ID, $guestLang);
+		}
+		return $this->l10nFactory->get(Application::APP_ID);
 	}
 
 	/**
@@ -55,7 +81,7 @@ class GuestPortalPageService
 		string $pageHelp = '',
 		array $scopeContext = [],
 	): TemplateResponse {
-		$l = $this->l10nFactory->get(Application::APP_ID);
+		$l = $this->portalL10n();
 
 		$base = $this->layoutParams->getParams();
 
@@ -94,6 +120,17 @@ class GuestPortalPageService
 
 		// `l` must always be the localised IL10N instance for the portal templates.
 		$shell['l'] = $l;
+
+		// Layout language hints: core's guest layout reads $_['language'] /
+		// $_['locale'] / $_['direction'], which core otherwise derives from
+		// the (absent) NC user — keep <html lang> in sync with the rendered
+		// guest language instead of the instance default.
+		$guestLang = $this->guestLanguage();
+		if ($guestLang !== null) {
+			$shell['language'] = LocaleFormatService::canonicalHtmlLangFromLocaleString($guestLang);
+			$shell['locale'] = $l->getLocaleCode();
+			$shell['direction'] = $this->l10nFactory->getLanguageDirection($guestLang);
+		}
 
 		$params = array_merge($base, $shell, $bodyParams);
 

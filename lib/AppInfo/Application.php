@@ -137,6 +137,8 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IUserSession::class),
                 $c->get(\OCP\IDateTimeZone::class),
                 $c->get(\OCP\IConfig::class),
+                $c->get(\OCP\ISession::class),
+                $c->get(\OCA\Ticketcheck\Service\PortalActorResolver::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\FrontEndAssetService::class, function ($c) {
@@ -971,7 +973,8 @@ class Application extends App implements IBootstrap
                 $themeColor,
                 $enabledThemes,
                 $c->get(\OCA\Ticketcheck\Service\PortalActorResolver::class),
-                $c->get(\OCA\Ticketcheck\Db\GuestPrefMapper::class)
+                $c->get(\OCA\Ticketcheck\Db\GuestPrefMapper::class),
+                $c->get(\OCA\Ticketcheck\Service\LocaleFormatService::class)
             );
         });
 
@@ -984,6 +987,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\IURLGenerator::class),
                 $c->get(\OCP\IUserSession::class),
                 $c->get(\OCP\L10N\IFactory::class),
+                $c->get(\OCA\Ticketcheck\Service\LocaleFormatService::class),
             );
         });
 

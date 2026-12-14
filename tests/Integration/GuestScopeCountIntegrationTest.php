@@ -13,9 +13,9 @@ use Test\TestCase;
  *
  * The query must mirror PermissionService::canViewTicketWithProjectAccess for
  * guests: own tickets (created_by) without a project or in accessible
- * projects, plus tickets addressed to the guest's customer_email inside
- * accessible projects. Rows are created with unique scratch markers and
- * removed in tearDown.
+ * projects, plus tickets addressed to the guest's customer_email without a
+ * project or inside accessible projects. Rows are created with unique
+ * scratch markers and removed in tearDown.
  */
 class GuestScopeCountIntegrationTest extends TestCase
 {
@@ -86,6 +86,11 @@ class GuestScopeCountIntegrationTest extends TestCase
         $this->makeTicket(['project_id' => $this->projectA, 'created_by' => $this->guestUid]);
         // Visible: guest-created without project.
         $this->makeTicket(['project_id' => null, 'created_by' => $this->guestUid]);
+        // Visible: addressed to guest without a project (staff/inbound-created;
+        // canViewTicket makes no-project tickets visible to the addressed
+        // customer — Atlas round 6: excluding these made sidebar totals
+        // disagree with the portal home list by exactly these rows).
+        $this->makeTicket(['project_id' => null, 'customer_email' => $this->guestEmail]);
 
         // Hidden: other customer's ticket in the accessible project.
         $this->makeTicket(['project_id' => $this->projectA, 'customer_email' => 'other@example.invalid']);
@@ -93,8 +98,8 @@ class GuestScopeCountIntegrationTest extends TestCase
         $this->makeTicket(['project_id' => $this->projectB, 'customer_email' => $this->guestEmail]);
         // Hidden: guest-created but in an inaccessible project.
         $this->makeTicket(['project_id' => $this->projectB, 'created_by' => $this->guestUid]);
-        // Hidden: no-project ticket not created by the guest (even when addressed).
-        $this->makeTicket(['project_id' => null, 'customer_email' => $this->guestEmail]);
+        // Hidden: no-project ticket for a different customer.
+        $this->makeTicket(['project_id' => null, 'customer_email' => 'other@example.invalid']);
 
         $total = $this->mapper->countGuestScope(
             $this->guestUid,
@@ -102,7 +107,7 @@ class GuestScopeCountIntegrationTest extends TestCase
             [$this->projectA],
             false
         );
-        $this->assertSame(3, $total, 'guest scope must match portal visibility');
+        $this->assertSame(4, $total, 'guest scope must match portal visibility');
 
         $open = $this->mapper->countGuestScope(
             $this->guestUid,
@@ -110,7 +115,7 @@ class GuestScopeCountIntegrationTest extends TestCase
             [$this->projectA],
             true
         );
-        $this->assertSame(3, $open, 'all visible tickets are new -> open');
+        $this->assertSame(4, $open, 'all visible tickets are new -> open');
     }
 
     public function testGuestScopeOpenExcludesDoneAndLegacyAliases(): void
@@ -132,16 +137,16 @@ class GuestScopeCountIntegrationTest extends TestCase
         );
     }
 
-    public function testGuestScopeWithoutProjectsCountsOnlyOwnNoProjectTickets(): void
+    public function testGuestScopeWithoutProjectsCountsOwnAndAddressedNoProjectTickets(): void
     {
         $this->makeTicket(['project_id' => null, 'created_by' => $this->guestUid]);
         $this->makeTicket(['project_id' => $this->projectA, 'customer_email' => $this->guestEmail]);
         $this->makeTicket(['project_id' => null, 'customer_email' => $this->guestEmail]);
 
         $this->assertSame(
-            1,
+            2,
             $this->mapper->countGuestScope($this->guestUid, $this->guestEmail, [], false),
-            'empty project list leaves only own no-project tickets'
+            'empty project list leaves own + addressed no-project tickets (addressed-in-project stays hidden)'
         );
     }
 

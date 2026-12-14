@@ -17,6 +17,8 @@ use OCA\Ticketcheck\Service\GuestLayoutParamsProvider;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IConfig;
 use OCP\IGroupManager;
@@ -45,8 +47,15 @@ class UserPreferencesController extends Controller
 
     /**
      * Get current user's email preferences.
-     * Returns 401 if not logged in.
+     * Returns 401 if not authenticated.
+     *
+     * #[PublicPage]: identity portal sessions carry no NC user, so the
+     * dispatcher must not 401 before the actor checks below — the
+     * controller itself 401s anonymous callers and binds every read/write
+     * to the resolved actor (Atlas round 6: identity-guest autosave got a
+     * core 401 "Current user is not logged in").
      */
+    #[PublicPage]
     #[NoAdminRequired]
     public function getEmailPreferences(): JSONResponse
     {
@@ -65,9 +74,16 @@ class UserPreferencesController extends Controller
 
     /**
      * Save current user's email preferences.
-     * SECURITY: Only saves for the logged-in user. userId from request is IGNORED.
+     * SECURITY: Only saves for the authenticated actor. userId from request ignored.
+     *
+     * #[PublicPage] admits identity portal sessions (no NC user); ambient
+     * CSRF authority is re-asserted by SessionCsrfMiddleware (tkc_csrf
+     * double-submit for identity actors, requesttoken for NC sessions),
+     * mirroring the other portal mutation endpoints.
      */
+    #[PublicPage]
     #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function saveEmailPreferences(): JSONResponse
     {
         $l = $this->l10nFactory->get('ticketcheck');

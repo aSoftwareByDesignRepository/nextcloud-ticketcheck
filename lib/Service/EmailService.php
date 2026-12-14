@@ -1116,6 +1116,39 @@ class EmailService
         // — linked-group members are notified per their own prefs (BQ-01).
         $members = $this->projectService->getEffectiveProjectMembers($projectId);
 
+        // FM-20 (#20): resolve the project row once per fan-out, before the
+        // member loop. Mode none/missing/corrupt or empty/invalid stored
+        // address → member loop byte-identical to today (invalid logs a
+        // masked warning). A missing row (deleted mid-flight) skips only
+        // the mailbox leg.
+        $project = null;
+        try {
+            $project = $this->projectService->getProject($projectId);
+        } catch (\Throwable) {
+            $project = null;
+        }
+        $mailboxMode = 'none';
+        $mailboxEmail = '';
+        if (is_array($project)) {
+            $mailboxMode = (string)($project['notification_delivery'] ?? 'none');
+            $mailboxEmail = trim((string)($project['notification_email'] ?? ''));
+            if (!in_array($mailboxMode, ProjectService::DELIVERY_MODES, true)) {
+                $this->logger->warning('Stored project notification delivery mode is invalid; mailbox leg skipped', [
+                    'project_id' => $projectId,
+                    'delivery' => $mailboxMode,
+                ]);
+                $mailboxMode = 'none';
+            }
+        }
+        $mailboxEligible = ($mailboxMode === 'only' || $mailboxMode === 'plus_members') && $mailboxEmail !== '';
+        if ($mailboxEligible && !filter_var($mailboxEmail, FILTER_VALIDATE_EMAIL)) {
+            $this->logger->warning('Stored project notification address is invalid; mailbox leg skipped', [
+                'project_id' => $projectId,
+                'address' => $this->logAddress($mailboxEmail),
+            ]);
+            $mailboxEligible = false;
+        }
+
         $this->logger->info('Sending notification to project members', [
             'project_id' => $projectId,
             'member_count' => count($members),
@@ -1124,14 +1157,17 @@ class EmailService
         ]);
 
         if (empty($members)) {
+            // FM-20 early-return override: a zero-member project is exactly
+            // the rota-inbox case — the mailbox leg below still runs.
             $this->logger->warning('No project members found for project ' . $projectId);
-            return;
+            $members = [];
         }
 
         $groupManager = $this->groupManager;
         $sentCount = 0;
+        $sentAddresses = [];
 
-        foreach ($members as $member) {
+        foreach ($mailboxMode === 'only' && $mailboxEligible ? [] : $members as $member) {
             $userId = $member['user_id'] ?? null;
             $email = $member['user_email'] ?? '';
             $name = $member['user_name'] ?? ($userId ?: 'User');
@@ -1164,6 +1200,8 @@ class EmailService
                 $payload = $this->withUserLanguage($userId, fn () => $composeContent());
                 if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticketId)) {
                     $sentCount++;
+                    // FM-20 dedupe set: claimed on successful send only.
+                    $sentAddresses[strtolower(trim((string)$email))] = true;
                 }
             } else {
                 $this->logger->warning('Member has no valid email', ['user_id' => $userId, 'email' => $this->logAddress((string)$email)]);
@@ -1171,6 +1209,59 @@ class EmailService
         }
 
         $this->logger->info('Notification sent to ' . $sentCount . ' project members');
+
+        // FM-20 mailbox leg: evaluated after the member loop (global gate
+        // read is current — ZF toggle-flip semantics). Gates: master on,
+        // non-null type, per-type global on. Dedupe vs actually-sent
+        // members only (claimed-on-successful-send): a pref-off member or
+        // the excluded author sharing the box address does not claim it.
+        if ($mailboxEligible) {
+            $mailboxSent = false;
+            $mailboxEmailLower = strtolower($mailboxEmail);
+            if (!$this->isEmailEnabled() || $notificationType === null
+                || !$this->emailPreferences->globalTypeEnabled($notificationType)) {
+                $this->logger->info('Project notification mailbox leg gated off', [
+                    'project_id' => $projectId,
+                    'mailbox_sent' => false,
+                ]);
+            } elseif (isset($sentAddresses[$mailboxEmailLower])) {
+                $this->logger->info('Project notification mailbox already received a copy as a member; skipping duplicate', [
+                    'project_id' => $projectId,
+                    'address' => $this->logAddress($mailboxEmail),
+                    'mailbox_sent' => false,
+                ]);
+            } else {
+                try {
+                    $payload = $composeContent();
+                    $displayName = is_array($project) ? (string)($project['name'] ?? '') : '';
+                    $mailboxSent = $this->sendEmail(
+                        $mailboxEmail,
+                        $displayName,
+                        (string)$payload['subject'],
+                        (string)$payload['htmlBody'],
+                        (string)$payload['textBody'],
+                        $ticketId
+                    );
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Project notification mailbox send failed', [
+                        'project_id' => $projectId,
+                        'address' => $this->logAddress($mailboxEmail),
+                        'exception' => $e,
+                    ]);
+                    $mailboxSent = false;
+                }
+                if (!$mailboxSent) {
+                    $this->logger->warning('Project notification mailbox send did not succeed', [
+                        'project_id' => $projectId,
+                        'address' => $this->logAddress($mailboxEmail),
+                    ]);
+                }
+            }
+            $this->logger->info('Project notification mailbox leg evaluated', [
+                'project_id' => $projectId,
+                'mailbox_sent' => $mailboxSent,
+            ]);
+        }
     }
 
     /**

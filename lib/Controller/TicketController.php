@@ -34,6 +34,7 @@ use OCA\Ticketcheck\Service\CommentLifecycleService;
 use OCA\Ticketcheck\Service\AttachmentUploadService;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\AttachmentDisplayHelper;
+use OCA\Ticketcheck\Service\ProjectCheckIntegrationService;
 use OCA\Ticketcheck\Service\Export\ExportQueryHelper;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Db\AttachmentMapper;
@@ -138,6 +139,7 @@ class TicketController extends Controller
         private readonly ?TicketAssigneeService $assigneeService = null,
         private readonly ?\OCA\Ticketcheck\Service\TicketStatusService $ticketStatuses = null,
         private readonly ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
+        private readonly ?ProjectCheckIntegrationService $projectCheckIntegration = null,
     ) {
         $this->guestIdentities = $guestIdentities;
         $this->guestInvite = $guestInvite;
@@ -426,19 +428,113 @@ class TicketController extends Controller
     }
 
     /**
+     * Staff ticket-list scope (#18): null = unrestricted (global overview),
+     * [] = denied, list = project-only staff confined to their effective
+     * projects. Single resolver so HTML list, kanban, apiIndex and the
+     * filter-option search can never drift apart.
+     *
+     * @return list<int>|null
+     */
+    private function staffTicketListScope(): ?array
+    {
+        $uid = (string) ($this->permissionService->getCurrentUserId() ?? '');
+        if ($uid === '' || $this->permissionService->isGuest()) {
+            return [];
+        }
+        if ($this->permissionService->canViewHelpdeskOverview($uid)) {
+            return null;
+        }
+        if (!$this->permissionService->canViewStaffTicketList($uid)) {
+            return [];
+        }
+        return $this->permissionService->getStaffTicketListProjectIds($uid) ?? [];
+    }
+
+    private function canAccessStaffTicketList(): bool
+    {
+        $uid = (string) ($this->permissionService->getCurrentUserId() ?? '');
+        if ($uid === '' || $this->permissionService->isGuest()) {
+            return false;
+        }
+        // Global-overview users qualify directly; project-only staff (#18)
+        // qualify via effective project membership and are confined by
+        // staffTicketListScope(). Checking overview first keeps existing
+        // overview-gated callers/tests on the exact same path.
+        return $this->permissionService->canViewHelpdeskOverview($uid)
+            || $this->permissionService->canViewStaffTicketList($uid);
+    }
+
+    private function isStaffTicketListDenied(): bool
+    {
+        // Denied = neither global overview nor scoped staff-list access.
+        // A project-only member of zero projects also lands here via
+        // canViewStaffTicketList()=false, so [] is the deny signal at the
+        // gate; the list itself then simply renders empty.
+        return !$this->canAccessStaffTicketList();
+    }
+
+    /**
+     * Intersect requested filters with the staff-list project scope (#18).
+     * A requested project outside the scope collapses to the empty set —
+     * never an unfiltered list, never that project's rows.
+     *
+     * @param array<string, mixed> $dbFilters
+     * @return array<string, mixed>
+     */
+    private function applyStaffTicketScopeToFilters(array $dbFilters): array
+    {
+        $scopeIds = $this->staffTicketListScope();
+        if ($scopeIds === null) {
+            return $dbFilters;
+        }
+        if (isset($dbFilters['project_id']) && $dbFilters['project_id'] !== '') {
+            $requested = (int)$dbFilters['project_id'];
+            $dbFilters['project_ids'] = in_array($requested, $scopeIds, true) ? [$requested] : [];
+            return $dbFilters;
+        }
+        $dbFilters['project_ids'] = $scopeIds;
+        return $dbFilters;
+    }
+
+    /**
+     * Defense-in-depth row filter for scoped lists (#18): even if a mapper
+     * path ignored the scope filter, rows outside the member projects (and
+     * no-project rows, which canViewTicket denies project members anyway)
+     * never reach the template.
+     *
+     * @param array<int, Ticket> $tickets
+     * @param list<int>|null $scopeIds
+     * @return array<int, Ticket>
+     */
+    private function filterTicketsToStaffScope(array $tickets, ?array $scopeIds): array
+    {
+        if ($scopeIds === null) {
+            return $tickets;
+        }
+        return array_values(array_filter($tickets, static function (Ticket $ticket) use ($scopeIds): bool {
+            $pid = $ticket->getProjectId();
+            return $pid !== null && $pid !== '' && in_array((int)$pid, $scopeIds, true);
+        }));
+    }
+
+    /**
      * @param array<string, mixed> $dbFilters
      * @return array<int, Ticket>
      */
     private function fetchTicketsForListFilters(array $dbFilters, string $search, int $limit = 500): array
     {
+        $scopeIds = $this->staffTicketListScope();
+        $dbFilters = $this->applyStaffTicketScopeToFilters($dbFilters);
+
         if ($search !== '') {
-            return $this->ticketMapper->search($search, $dbFilters);
-        }
-        if ($dbFilters !== []) {
-            return $this->ticketMapper->search('', $dbFilters);
+            $tickets = $this->ticketMapper->search($search, $dbFilters);
+        } elseif ($dbFilters !== []) {
+            $tickets = $this->ticketMapper->search('', $dbFilters);
+        } else {
+            $tickets = $this->ticketMapper->findAll($limit);
         }
 
-        return $this->ticketMapper->findAll($limit);
+        return $this->filterTicketsToStaffScope($tickets, $scopeIds);
     }
 
     /**
@@ -472,6 +568,11 @@ class TicketController extends Controller
             'customers' => $projectsAndCustomers['customers'],
             'currentUser' => $this->userSession->getUser(),
             'isAdmin' => $this->permissionService->canManageSettings(),
+            // Staff create form stays global-overview-only (#18): scoped
+            // project members must not be offered a dead create path.
+            'canCreateTicket' => $this->permissionService->canViewHelpdeskOverview(
+                (string) ($this->permissionService->getCurrentUserId() ?? '')
+            ),
             'canBulkDelete' => $this->permissionService->canBulkDeleteTickets(),
             'currentFilters' => $resolved['currentFilters'],
             'assignedToFilterOption' => $this->assignedToFilterOption($resolved['currentFilters']['assigned_to'] ?? ''),
@@ -542,7 +643,7 @@ class TicketController extends Controller
                 'l' => $this->l10nFactory->get('ticketcheck'),
             ]);
         }
-        if (!$this->permissionService->canViewHelpdeskOverview((string) ($this->permissionService->getCurrentUserId() ?? ''))) {
+        if ($this->isStaffTicketListDenied()) {
             $l = $this->l10nFactory->get('ticketcheck');
             $denied = new TemplateResponse($this->appName, 'error', [
                 'message' => $l->t('access_denied_agent_admin_required'),
@@ -555,6 +656,9 @@ class TicketController extends Controller
         }
 
         $l = $this->l10nFactory->get('ticketcheck');
+        $scopeLine = $this->staffTicketListScope() === null
+            ? $l->t('scope_all_projects')
+            : $l->t('scope_my_projects');
 
         $response = $this->renderAppPage(
             'tickets',
@@ -564,7 +668,7 @@ class TicketController extends Controller
             $l->t('view_and_manage_requests'),
             'tickets',
             'staff',
-            ['contextLine' => $l->t('scope_all_projects')],
+            ['contextLine' => $scopeLine],
         );
 
         return $this->configureCSPWithNonce($response, 'main');
@@ -584,7 +688,7 @@ class TicketController extends Controller
                 'l' => $this->l10nFactory->get('ticketcheck'),
             ]);
         }
-        if (!$this->permissionService->canViewHelpdeskOverview((string) ($this->permissionService->getCurrentUserId() ?? ''))) {
+        if ($this->isStaffTicketListDenied()) {
             $l = $this->l10nFactory->get('ticketcheck');
             $denied = new TemplateResponse($this->appName, 'error', [
                 'message' => $l->t('access_denied_kanban_agent_required'),
@@ -597,6 +701,9 @@ class TicketController extends Controller
         }
 
         $l = $this->getPageL10n();
+        $scopeLine = $this->staffTicketListScope() === null
+            ? $l->t('scope_all_projects')
+            : $l->t('scope_my_projects');
 
         $response = $this->renderAppPage(
             'tickets-kanban',
@@ -606,10 +713,33 @@ class TicketController extends Controller
             $l->t('view_and_manage_requests'),
             'tickets-kanban',
             'staff',
-            ['contextLine' => $l->t('scope_all_projects')],
+            ['contextLine' => $scopeLine],
         );
 
         return $this->configureCSPWithNonce($response, 'main');
+    }
+
+    /**
+     * Ticket-detail time-capture visibility (#21): the admin toggle is the
+     * single source of truth. When the integration service is not wired
+     * (unit tests), fall back to the same strict app-value check it uses —
+     * anything other than '1' hides the panel server-side, so no markup,
+     * dialogs, or API refresh ship to the browser when disabled.
+     */
+    private function isTimeCaptureEnabledForTicketDetail(): bool
+    {
+        if ($this->projectCheckIntegration !== null) {
+            return $this->projectCheckIntegration->isTimeCaptureEnabled();
+        }
+        try {
+            $service = \OCP\Server::get(ProjectCheckIntegrationService::class);
+            if ($service instanceof ProjectCheckIntegrationService) {
+                return $service->isTimeCaptureEnabled();
+            }
+        } catch (\Throwable) {
+            // DI unavailable outside a booted Nextcloud — config fallback below.
+        }
+        return (string)$this->config->getAppValue('ticketcheck', 'timecapture_enabled', '1') === '1';
     }
 
     /**
@@ -842,6 +972,7 @@ class TicketController extends Controller
                 'ticket-detail',
                 [
                     'ticket' => $ticket,
+                    'timeCaptureEnabled' => $this->isTimeCaptureEnabledForTicketDetail(),
                     'priorities' => Ticket::getPriorities(),
                     'statuses' => $statusCtx['statuses'],
                     'statusCatalog' => $statusCtx['statusCatalog'],
@@ -2940,7 +3071,7 @@ class TicketController extends Controller
                 'error' => $l->t('access_denied_use_customer_portal')
             ], 403);
         }
-        if (!$this->permissionService->canViewHelpdeskOverview((string) ($this->permissionService->getCurrentUserId() ?? ''))) {
+        if ($this->isStaffTicketListDenied()) {
             return new JSONResponse(['error' => $l->t('access_denied')], 403);
         }
 
@@ -2948,7 +3079,8 @@ class TicketController extends Controller
         // Additive picker fields (MemoCheck refcard lookup, 2026-12-11):
         // entities serialize id-only here, so map the label fields clients
         // need to search/display without per-ticket apiShow round-trips.
-        $tickets = $this->ticketMapper->findAll(1000, 0);
+        // Scoped staff (#18) only ever receive their member projects' rows.
+        $tickets = $this->fetchTicketsForListFilters([], '', 1000);
         return new JSONResponse(array_map(static fn ($t) => [
             'id' => $t->getId(),
             'ticket_number' => $t->getTicketNumber(),
@@ -3060,12 +3192,13 @@ class TicketController extends Controller
                 'message' => $l->t('access_denied_use_customer_portal')
             ], 403);
         }
-        if (!$this->permissionService->canViewHelpdeskOverview((string) ($this->permissionService->getCurrentUserId() ?? ''))) {
+        if ($this->isStaffTicketListDenied()) {
             return new JSONResponse([
                 'success' => false,
                 'message' => $l->t('access_denied')
             ], 403);
         }
+        $scopeIds = $this->staffTicketListScope();
 
         $type = strtolower(trim((string)$this->request->getParam('type', '')));
         $query = trim((string)$this->request->getParam('query', ''));
@@ -3079,6 +3212,31 @@ class TicketController extends Controller
             if ($type === 'project') {
                 if ($this->permissionService->canBrowseGlobalProjectDirectory()) {
                     $projects = $this->projectService->getAllProjects($limit, 0, false, $query);
+                } elseif ($scopeIds !== null) {
+                    // Project-only staff (#18): member projects only, never
+                    // the administered/global directory and never other
+                    // projects' names.
+                    $userId = (string) ($this->permissionService->getCurrentUserId() ?? '');
+                    $projects = $this->projectService->getMemberProjectsDirectory($userId, 500)['projects'];
+                    $projects = array_values(array_filter(
+                        $projects,
+                        static fn (array $project): bool => in_array((int)($project['id'] ?? 0), $scopeIds, true)
+                    ));
+                    if ($query !== '') {
+                        $needle = function_exists('mb_strtolower') ? mb_strtolower($query, 'UTF-8') : strtolower($query);
+                        $projects = array_values(array_filter(
+                            $projects,
+                            static function (array $project) use ($needle): bool {
+                                $name = (string) ($project['name'] ?? '');
+                                $customer = (string) ($project['customer_name'] ?? '');
+                                $hay = function_exists('mb_strtolower')
+                                    ? mb_strtolower($name . ' ' . $customer, 'UTF-8')
+                                    : strtolower($name . ' ' . $customer);
+                                return str_contains($hay, $needle);
+                            }
+                        ));
+                    }
+                    $projects = array_slice($projects, 0, $limit);
                 } else {
                     $userId = (string) ($this->permissionService->getCurrentUserId() ?? '');
                     $projects = $this->projectService->getAdministeredProjectsDirectory($userId, $limit)['projects'];
@@ -3116,6 +3274,18 @@ class TicketController extends Controller
             if ($type === 'customer') {
                 if ($this->permissionService->canBrowseGlobalProjectDirectory()) {
                     $customers = $this->projectService->getAllCustomers(500, 0, $query !== '' ? $query : null);
+                } elseif ($scopeIds !== null) {
+                    // Customers linked to the scoped member projects only (#18).
+                    $userId = (string) ($this->permissionService->getCurrentUserId() ?? '');
+                    $customers = $this->projectService->getMemberProjectsDirectory($userId, 500)['customers'];
+                    if ($query !== '') {
+                        $needle = function_exists('mb_strtolower') ? mb_strtolower($query, 'UTF-8') : strtolower($query);
+                        $customers = array_values(array_filter($customers, static function (array $customer) use ($needle): bool {
+                            $name = function_exists('mb_strtolower') ? mb_strtolower((string)($customer['name'] ?? ''), 'UTF-8') : strtolower((string)($customer['name'] ?? ''));
+                            $email = function_exists('mb_strtolower') ? mb_strtolower((string)($customer['email'] ?? ''), 'UTF-8') : strtolower((string)($customer['email'] ?? ''));
+                            return str_contains($name, $needle) || str_contains($email, $needle);
+                        }));
+                    }
                 } else {
                     $userId = (string) ($this->permissionService->getCurrentUserId() ?? '');
                     $customers = $this->projectService->getAdministeredProjectsDirectory($userId, 500)['customers'];
@@ -3145,11 +3315,56 @@ class TicketController extends Controller
 
             if ($type === 'assignee') {
                 $projectIdParam = $this->normalizeOptionalPositiveInt($this->request->getParam('project_id'));
-                $users = $this->collectAssignableUsers(
-                    ($projectIdParam === false || $projectIdParam === null) ? null : $projectIdParam,
-                    $query,
-                    $limit
-                );
+                if ($scopeIds !== null) {
+                    // Scoped staff (#18): assignees come from the member
+                    // projects' effective teams only — never the global
+                    // agent directory, never another project's roster. A
+                    // project outside the scope yields no options.
+                    $requestedProjectId = ($projectIdParam === false || $projectIdParam === null) ? null : $projectIdParam;
+                    if ($requestedProjectId !== null && !in_array($requestedProjectId, $scopeIds, true)) {
+                        return new JSONResponse([
+                            'success' => true,
+                            'type' => 'assignee',
+                            'options' => [],
+                        ]);
+                    }
+                    $memberProjects = $requestedProjectId !== null ? [$requestedProjectId] : $scopeIds;
+                    $byId = [];
+                    foreach ($memberProjects as $memberProjectId) {
+                        foreach ($this->projectService->getEffectiveProjectMembers((int)$memberProjectId) as $member) {
+                            $memberUid = (string)($member['user_id'] ?? '');
+                            if ($memberUid === '' || isset($byId[$memberUid])) {
+                                continue;
+                            }
+                            if ($this->groupManager->isInGroup($memberUid, PermissionService::GROUP_HELPDESK_CUSTOMERS)) {
+                                continue;
+                            }
+                            $byId[$memberUid] = [
+                                'user_id' => $memberUid,
+                                'user_name' => (string)($member['user_name'] ?? $memberUid) . ' (Project Team)',
+                                'is_project_member' => true,
+                            ];
+                        }
+                    }
+                    $users = array_values($byId);
+                    if ($query !== '') {
+                        $needle = function_exists('mb_strtolower') ? mb_strtolower($query, 'UTF-8') : strtolower($query);
+                        $users = array_values(array_filter($users, static function (array $user) use ($needle): bool {
+                            $hay = function_exists('mb_strtolower')
+                                ? mb_strtolower(((string)($user['user_name'] ?? '')) . ' ' . ((string)($user['user_id'] ?? '')), 'UTF-8')
+                                : strtolower(((string)($user['user_name'] ?? '')) . ' ' . ((string)($user['user_id'] ?? '')));
+                            return str_contains($hay, $needle);
+                        }));
+                    }
+                    usort($users, static fn (array $a, array $b): int => strcmp((string)$a['user_name'], (string)$b['user_name']));
+                    $users = array_slice($users, 0, $limit);
+                } else {
+                    $users = $this->collectAssignableUsers(
+                        ($projectIdParam === false || $projectIdParam === null) ? null : $projectIdParam,
+                        $query,
+                        $limit
+                    );
+                }
                 $options = array_map(static function (array $user): array {
                     return [
                         'value' => (string)$user['user_id'],
@@ -3850,6 +4065,14 @@ class TicketController extends Controller
         }
 
         $userId = (string) ($this->permissionService->getCurrentUserId() ?? '');
+        if ($this->staffTicketListScope() !== null) {
+            // Project-only staff (#18) on the scoped list: member projects
+            // (any effective role), not Admin-role projects only — otherwise
+            // Support/Agent members would see tickets they cannot filter.
+            // Create/edit forms stay overview-gated, so this widening only
+            // affects picker options within their own membership.
+            return $this->projectService->getMemberProjectsDirectory($userId, 500);
+        }
         return $this->projectService->getAdministeredProjectsDirectory($userId, 500);
     }
 

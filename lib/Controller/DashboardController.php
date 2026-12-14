@@ -123,7 +123,14 @@ class DashboardController extends Controller
             return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.page.needsRole'));
         }
 
-        if (!$this->permissionService->canViewHelpdeskOverview((string) ($this->permissionService->getCurrentUserId() ?? ''))) {
+        $uid = (string) ($this->permissionService->getCurrentUserId() ?? '');
+        if (!$this->permissionService->canViewHelpdeskOverview($uid)) {
+            // Project-only staff (#18) land on their projects page instead
+            // of a 403; the global dashboard and its stats APIs stay
+            // overview-only (no cross-project counts leak).
+            if ($this->permissionService->canViewStaffTicketList($uid)) {
+                return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.project.index'));
+            }
             $l = $this->l10nFactory->get('ticketcheck');
             $denied = new TemplateResponse($this->appName, 'error', [
                 'message' => $l->t('access_denied_dashboard_agent_required'),

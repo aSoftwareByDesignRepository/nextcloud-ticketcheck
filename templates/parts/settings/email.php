@@ -70,6 +70,43 @@ $emailSettings = $_['emailSettings'] ?? [];
 						<span class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('external_customer_mail_enabled_help')); ?></span>
 					</div>
 
+					<fieldset class="tc-field tc-field--full-width">
+						<legend class="tc-fieldset__legend"><?php p($l->t('individual_mail_types')); ?></legend>
+						<div class="tc-form-grid">
+						<?php
+						// FM-19 (#19): one row per new per-type global; labels reuse
+						// the per-user email_pref_* keys, help is the single
+						// email_global_type_admin_help key on every row.
+						$fm19GlobalRows = [
+							'ticket_assignment_email_enabled' => 'email_pref_ticket_assignment',
+							'new_ticket_in_project_email_enabled' => 'email_pref_new_ticket_in_project',
+							'customer_reply_email_enabled' => 'email_pref_customer_reply',
+							'project_member_added_email_enabled' => 'email_pref_project_member_added',
+							'guest_ticket_created_email_enabled' => 'email_pref_guest_ticket_created',
+							'guest_ticket_updated_email_enabled' => 'email_pref_guest_ticket_updated',
+							'guest_ticket_status_changed_email_enabled' => 'email_pref_guest_ticket_status_changed',
+							'guest_ticket_comment_email_enabled' => 'email_pref_guest_ticket_comment',
+						];
+						foreach ($fm19GlobalRows as $fm19GlobalKey => $fm19LabelKey) {
+							$fm19Id = str_replace('_', '-', $fm19GlobalKey);
+						?>
+						<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
+							<input type="checkbox"
+								name="<?php p($fm19GlobalKey); ?>"
+								id="<?php p($fm19Id); ?>"
+								class="tc-email-global-type"
+								data-email-global-type="<?php p($fm19GlobalKey); ?>"
+								aria-describedby="<?php p($fm19Id); ?>-help"
+								<?php if (($emailSettings[$fm19GlobalKey] ?? 'yes') === 'yes') {
+									p('checked');
+								} ?>>
+							<label for="<?php p($fm19Id); ?>"><?php p($l->t($fm19LabelKey)); ?></label>
+							<span id="<?php p($fm19Id); ?>-help" class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('email_global_type_admin_help')); ?></span>
+						</div>
+						<?php } ?>
+						</div>
+					</fieldset>
+
 					<div class="helpdesk-form-group tc-field tc-field--full-width">
 						<label for="inbound-email-address" class="helpdesk-form-label">
 							<?php p($l->t('inbound_email_address_label')); ?>

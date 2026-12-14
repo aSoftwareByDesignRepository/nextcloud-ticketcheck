@@ -35,6 +35,13 @@ $scopeTicketRef = (string)($scope['scopeTicketRef'] ?? '');
 $projectStatusScope = (string)($scope['projectStatusScope'] ?? '');
 $pageHeaderActionsHtml = (string)($_['pageHeaderActionsHtml'] ?? '');
 $settingsSection = (string)($_['settingsSection'] ?? '');
+// #23: hidden for Nextcloud-managed portal users (locale owned by the NC
+// profile). EnrichTemplateShellContext sets the flag authoritatively; the
+// isRequester fallback covers legacy renders that bypass the listener
+// (GuestPortalPageService sets isRequester = isNcManagedPortalUser()).
+$showGuestLanguageSwitcher = array_key_exists('showGuestLanguageSwitcher', $_)
+	? !empty($_['showGuestLanguageSwitcher'])
+	: ($navMode === 'guest' && empty($_['isRequester']));
 $breadcrumbParent = is_array($_['breadcrumbParent'] ?? null) ? $_['breadcrumbParent'] : null;
 
 $pageIcons = [
@@ -186,7 +193,7 @@ if ($navMode === 'guest' && is_array($_['portalSpeculationRules'] ?? null) && $_
 					<?php endif; ?>
 				</div>
 				<div id="tc-page-actions" class="tc-page-header__actions" aria-live="polite">
-					<?php if ($navMode === 'guest'): ?>
+					<?php if ($showGuestLanguageSwitcher): ?>
 						<?php include __DIR__ . '/guest-language-switcher.php'; ?>
 					<?php elseif ($pageHeaderActionsHtml !== ''): ?>
 						<?php print_unescaped($pageHeaderActionsHtml); ?>

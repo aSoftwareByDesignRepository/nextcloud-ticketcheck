@@ -10,6 +10,7 @@ use OCP\IConfig;
 use OCP\IDateTimeFormatter;
 use OCP\IDateTimeZone;
 use OCP\IL10N;
+use OCP\ISession;
 use OCP\IUserSession;
 use OCP\L10N\IFactory;
 
@@ -23,12 +24,17 @@ class LocaleFormatService
 
 	private ?string $cachedLocale = null;
 
+	/** @var list<string>|null */
+	private ?array $cachedAvailableLocales = null;
+
 	public function __construct(
 		private IFactory $l10nFactory,
 		private IDateTimeFormatter $dateTimeFormatter,
 		private IUserSession $userSession,
 		private IDateTimeZone $dateTimeZone,
 		private IConfig $config,
+		private ?ISession $session = null,
+		private ?PortalActorResolver $actorResolver = null,
 	) {
 	}
 
@@ -36,6 +42,26 @@ class LocaleFormatService
 	{
 		if ($this->cachedLocale !== null) {
 			return $this->cachedLocale;
+		}
+		// External/contained guests: Nextcloud core resolves language from
+		// the NC user's core 'lang' pref or Accept-Language — neither can
+		// see the portal guest preference (identity locale / session), so
+		// the switcher choice was stored but never rendered (Atlas round 6
+		// Lens 5). Guest actor kinds therefore win over the default chain.
+		// NC-managed actors (kind 'staff') never reach this branch.
+		if ($this->actorResolver !== null) {
+			try {
+				$kind = $this->actorResolver->kind();
+				if ($kind === 'identity' || $kind === 'nc_guest') {
+					$guestLocale = $this->guestPreferredLocale();
+					if ($guestLocale !== null) {
+						$this->cachedLocale = $guestLocale;
+						return $guestLocale;
+					}
+				}
+			} catch (\Throwable) {
+				// Actor resolution must never break locale formatting.
+			}
 		}
 		$user = $this->userSession->getUser();
 		$lang = '';
@@ -57,6 +83,159 @@ class LocaleFormatService
 		}
 		$this->cachedLocale = $lang;
 		return $lang;
+	}
+
+	/**
+	 * Locales the app ships translations for, derived from l10n/*.json so a
+	 * newly shipped locale appears automatically (no hardcoded EN/DE list).
+	 *
+	 * @return list<string>
+	 */
+	public function availableLocales(): array
+	{
+		if ($this->cachedAvailableLocales === null) {
+			$locales = [];
+			$dir = dirname(__DIR__, 2) . '/l10n';
+			foreach (glob($dir . '/*.json') ?: [] as $file) {
+				$code = basename($file, '.json');
+				if (preg_match('/^[a-z]{2,3}(_[A-Za-z]{2,4})?$/', $code) === 1) {
+					$locales[] = $code;
+				}
+			}
+			sort($locales, SORT_STRING);
+			$this->cachedAvailableLocales = $locales !== [] ? $locales : ['en'];
+		}
+		return $this->cachedAvailableLocales;
+	}
+
+	/**
+	 * Normalize a user-supplied language value to a shipped locale code, or
+	 * null when the app ships no such locale. Accepts `pt-BR`/`pt_br`/`PT_BR`
+	 * spellings and maps them to the canonical shipped code (`pt_BR`).
+	 */
+	public function normalizeGuestLocale(string $raw): ?string
+	{
+		$raw = trim($raw);
+		if ($raw === '') {
+			return null;
+		}
+		$normalized = str_replace('-', '_', $raw);
+		foreach ($this->availableLocales() as $code) {
+			if (strcasecmp($code, $normalized) === 0) {
+				return $code;
+			}
+		}
+		// Bare primary subtag (e.g. "pt" when only pt_BR ships is NOT enough —
+		// stay strict): only an exact shipped code matches.
+		return null;
+	}
+
+	/**
+	 * The external guest's persisted portal language, normalized to a
+	 * shipped locale code, or null when the guest never chose one.
+	 *
+	 * Priority: identity locale (per-identity persisted truth, written by
+	 * the language switcher) → session `guest_language` (anonymous/pre-login
+	 * choice and just-switched NC-contained guests) → legacy
+	 * `ticketcheck/guest_language` user value (contained NC guests created
+	 * via GuestUserController). Stale/unshipped values are ignored, never
+	 * trusted.
+	 *
+	 * Callers MUST gate Nextcloud-managed portal users out (their locale
+	 * belongs to their NC profile — `PermissionService::isNcManagedPortalUser()`
+	 * or actor kind 'staff'); this resolver deliberately does not check
+	 * roles itself.
+	 */
+	public function guestPreferredLocale(): ?string
+	{
+		if ($this->actorResolver !== null) {
+			try {
+				$identity = $this->actorResolver->currentIdentity();
+				$identityLocale = $identity !== null ? trim((string)($identity->getLocale() ?? '')) : '';
+				if ($identityLocale !== '') {
+					$normalized = $this->normalizeGuestLocale($identityLocale);
+					if ($normalized !== null) {
+						return $normalized;
+					}
+				}
+			} catch (\Throwable) {
+				// Fall through to the session/user-value sources below.
+			}
+		}
+		if ($this->session !== null) {
+			try {
+				$sessionLang = trim((string)($this->session->get('guest_language') ?? ''));
+				if ($sessionLang !== '') {
+					$normalized = $this->normalizeGuestLocale($sessionLang);
+					if ($normalized !== null) {
+						return $normalized;
+					}
+				}
+			} catch (\Throwable) {
+				// Session may be unwired in CLI/background contexts.
+			}
+		}
+		try {
+			$user = $this->userSession->getUser();
+			if ($user !== null) {
+				$value = trim((string)$this->config->getUserValue($user->getUID(), Application::APP_ID, 'guest_language', ''));
+				if ($value !== '') {
+					return $this->normalizeGuestLocale($value);
+				}
+			}
+		} catch (\Throwable) {
+			return null;
+		}
+		return null;
+	}
+
+	/**
+	 * Select options for the external-guest language switcher: every shipped
+	 * locale with its native-language label. Native names come from intl when
+	 * available, falling back to a small static map, then the uppercased code.
+	 *
+	 * @return list<array{code:string,label:string,short:string}>
+	 */
+	public function guestLanguageOptions(): array
+	{
+		$staticLabels = [
+			'en' => 'English',
+			'de' => 'Deutsch',
+			'fr' => 'Français',
+			'es' => 'Español',
+			'it' => 'Italiano',
+			'nl' => 'Nederlands',
+			'pl' => 'Polski',
+			'pt' => 'Português',
+			'pt_BR' => 'Português (Brasil)',
+			'ru' => 'Русский',
+			'sv' => 'Svenska',
+			'nb' => 'Norsk bokmål',
+			'da' => 'Dansk',
+			'tr' => 'Türkçe',
+			'zh_CN' => '简体中文',
+			'zh_TW' => '繁體中文',
+		];
+		$options = [];
+		foreach ($this->availableLocales() as $code) {
+			$label = $staticLabels[$code] ?? null;
+			if ($label === null && class_exists(\Locale::class)) {
+				try {
+					$display = (string)\Locale::getDisplayLanguage($code, $code);
+					if ($display !== '' && $display !== $code) {
+						$label = $display;
+					}
+				} catch (\Throwable) {
+					$label = null;
+				}
+			}
+			$options[] = [
+				'code' => $code,
+				'label' => $label ?? strtoupper(str_replace('_', '-', $code)),
+				'short' => strtoupper(str_replace('_', '-', $code)),
+			];
+		}
+		return $options;
 	}
 
 	public function timezone(): \DateTimeZone

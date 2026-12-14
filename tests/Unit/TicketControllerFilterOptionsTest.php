@@ -6,6 +6,7 @@ namespace OCA\Ticketcheck\Tests\Unit;
 
 use OCA\Ticketcheck\Controller\TicketController;
 use OCA\Ticketcheck\Db\AttachmentMapper;
+use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Service\ActivityEventService;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
@@ -46,6 +47,8 @@ class TicketControllerFilterOptionsTest extends TestCase
     private ProjectService $projectService;
     /** @var IGroupManager&\PHPUnit\Framework\MockObject\MockObject */
     private IGroupManager $groupManager;
+    /** @var TicketMapper&\PHPUnit\Framework\MockObject\MockObject */
+    private TicketMapper $ticketMapper;
     private TicketController $controller;
 
     protected function setUp(): void
@@ -58,7 +61,8 @@ class TicketControllerFilterOptionsTest extends TestCase
         $mergeService = $this->createMock(MergeService::class);
         $this->projectService = $this->createMock(ProjectService::class);
         $deletionService = $this->createMock(DeletionService::class);
-        $ticketMapper = $this->createMock(TicketMapper::class);
+        $this->ticketMapper = $this->createMock(TicketMapper::class);
+        $ticketMapper = $this->ticketMapper;
         $attachmentMapper = $this->createMock(AttachmentMapper::class);
         $urlGenerator = $this->createMock(IURLGenerator::class);
         $userSession = $this->createMock(IUserSession::class);
@@ -231,6 +235,123 @@ class TicketControllerFilterOptionsTest extends TestCase
         self::assertCount(1, $data['options']);
         self::assertSame('team_a', $data['options'][0]['value']);
         self::assertSame('Project Alice (Project Team)', $data['options'][0]['label']);
+    }
+
+    private function stubProjectOnlyStaff(array $scopeIds): void
+    {
+        $this->permissionService->method('isGuest')->willReturn(false);
+        $this->permissionService->method('canViewHelpdeskOverview')->willReturn(false);
+        $this->permissionService->method('canViewStaffTicketList')->willReturn(true);
+        $this->permissionService->method('getStaffTicketListProjectIds')->willReturn($scopeIds);
+        $this->permissionService->method('canBrowseGlobalProjectDirectory')->willReturn(false);
+    }
+
+    public function testProjectOptionsForProjectOnlyStaffStayWithinScope(): void
+    {
+        // #18: scoped staff get member-project options confined to their
+        // effective projects — never the global directory, never other
+        // projects (even if a buggy directory handed them back).
+        $this->stubProjectOnlyStaff([10, 11]);
+        $this->projectService->expects(self::never())->method('getAllProjects');
+        $this->projectService->expects(self::never())->method('getAdministeredProjectsDirectory');
+        $this->projectService->method('getMemberProjectsDirectory')->willReturn([
+            'projects' => [
+                ['id' => 10, 'name' => 'Alpha', 'customer_name' => 'Acme'],
+                ['id' => 99, 'name' => 'Other Project', 'customer_name' => 'Outside'],
+                ['id' => 11, 'name' => 'Beta', 'customer_name' => ''],
+            ],
+            'customers' => [],
+        ]);
+        $this->stubParams(['type' => 'project', 'query' => '', 'limit' => 25]);
+
+        $data = $this->controller->searchFilterOptions()->getData();
+
+        self::assertTrue($data['success']);
+        self::assertSame(['10', '11'], array_column($data['options'], 'value'));
+    }
+
+    public function testCustomerOptionsForProjectOnlyStaffComeFromMemberDirectory(): void
+    {
+        $this->stubProjectOnlyStaff([10]);
+        $this->projectService->expects(self::never())->method('getAllCustomers');
+        $this->projectService->expects(self::never())->method('getAdministeredProjectsDirectory');
+        $this->projectService->method('getMemberProjectsDirectory')->willReturn([
+            'projects' => [['id' => 10, 'name' => 'Alpha', 'customer_name' => 'Acme']],
+            'customers' => [['id' => 7, 'name' => 'Acme', 'email' => 'a@example.com']],
+        ]);
+        $this->stubParams(['type' => 'customer', 'query' => '', 'limit' => 25]);
+
+        $data = $this->controller->searchFilterOptions()->getData();
+
+        self::assertTrue($data['success']);
+        self::assertSame([['value' => '7', 'label' => 'Acme']], $data['options']);
+    }
+
+    public function testAssigneeOptionsForProjectOnlyStaffUseScopeTeamsOnly(): void
+    {
+        $this->stubProjectOnlyStaff([10]);
+        $this->projectService->expects(self::once())
+            ->method('getEffectiveProjectMembers')
+            ->with(10)
+            ->willReturn([
+                ['user_id' => 'member1', 'user_name' => 'Member One'],
+                ['user_id' => 'member2', 'user_name' => 'Member Two'],
+            ]);
+        $this->groupManager->expects(self::never())->method('get');
+        $this->groupManager->method('isInGroup')->willReturn(false);
+        $this->stubParams(['type' => 'assignee', 'query' => '', 'limit' => 25]);
+
+        $data = $this->controller->searchFilterOptions()->getData();
+
+        self::assertTrue($data['success']);
+        self::assertSame(['member1', 'member2'], array_column($data['options'], 'value'));
+    }
+
+    public function testAssigneeOptionsForProjectOnlyStaffOutsideScopeAreEmpty(): void
+    {
+        $this->stubProjectOnlyStaff([10]);
+        $this->projectService->expects(self::never())->method('getEffectiveProjectMembers');
+        $this->groupManager->expects(self::never())->method('get');
+        $this->stubParams(['type' => 'assignee', 'query' => '', 'limit' => 25, 'project_id' => 99]);
+
+        $data = $this->controller->searchFilterOptions()->getData();
+
+        self::assertTrue($data['success']);
+        self::assertSame([], $data['options']);
+    }
+
+    public function testApiIndexForProjectOnlyStaffNeverLeaksOtherProjects(): void
+    {
+        // #18: apiIndex goes through the same scoped fetch as the HTML
+        // list (shared staffTicketListScope). The mapper receives the
+        // project_ids scope filter, and the controller post-filter drops
+        // any out-of-scope row a mapper path might hand back.
+        $this->stubProjectOnlyStaff([10, 11]);
+        $this->ticketMapper->expects(self::never())->method('findAll');
+        $inScope = new Ticket();
+        $inScope->setId(1);
+        $inScope->setProjectId(10);
+        $inScope->setTitle('In scope');
+        $outScope = new Ticket();
+        $outScope->setId(2);
+        $outScope->setProjectId(99);
+        $outScope->setTitle('Outside scope');
+        $noProject = new Ticket();
+        $noProject->setId(3);
+        $noProject->setProjectId(null);
+        $noProject->setTitle('No project');
+        $this->ticketMapper->method('search')->willReturnCallback(
+            static function (string $query, array $filters) use ($inScope, $outScope, $noProject): array {
+                self::assertSame([10, 11], $filters['project_ids'] ?? null);
+                return [$inScope, $outScope, $noProject];
+            }
+        );
+
+        $response = $this->controller->apiIndex();
+        $data = $response->getData();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame([1], array_column($data, 'id'));
     }
 
     public function testUnknownTypeReturns400(): void

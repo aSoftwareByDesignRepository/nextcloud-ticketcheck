@@ -188,7 +188,9 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                         <h3 id="project-tickets-empty-title" class="helpdesk-empty__title"><?php p($l->t('project_detail_no_recent_tickets')); ?></h3>
                         <p class="helpdesk-empty__text"><?php p($l->t('project_detail_no_recent_tickets_hint')); ?></p>
                         <div class="helpdesk-empty__actions">
+                            <?php if (!array_key_exists('canCreateTicket', $_) || !empty($_['canCreateTicket'])): ?>
                             <a href="<?php p($_['urlGenerator']->linkToRoute('ticketcheck.ticket.create')); ?>" class="helpdesk-btn helpdesk-btn--primary"><?php p($l->t('create_ticket')); ?></a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 <?php else: ?>

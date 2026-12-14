@@ -93,10 +93,10 @@ if ($showMemberPicker) {
                                 </div>
 
                                 <div class="helpdesk-form-group tc-field">
-                                    <label for="customer-select" class="helpdesk-form-label helpdesk-form-label--required">
-                                        <?php p($l->t('customer_label')); ?>
+                                    <label for="customer-select" class="helpdesk-form-label">
+                                        <?php p($l->t('customer_label')); ?> (<?php p($l->t('optional')); ?>)
                                     </label>
-                                    <select id="customer-select" name="customer_id" required aria-required="true" class="helpdesk-form-control">
+                                    <select id="customer-select" name="customer_id" class="helpdesk-form-control">
                                         <option value=""><?php p($l->t('select_a_customer')); ?></option>
                                         <?php foreach ($customers as $customer): ?>
                                             <?php $cid = (int)($customer['id'] ?? 0); ?>
@@ -157,6 +157,47 @@ if ($showMemberPicker) {
                                     </label>
                                 </div>
                             </fieldset>
+                            <?php if (!empty($_['canManageNotificationSettings'])): ?>
+                                <?php
+                                // FM-20 (#20): shared-mailbox fieldset — settings
+                                // holders only (AM-1); absent for project managers.
+                                $notificationModes = is_array($_['notificationDeliveryModes'] ?? null) && $_['notificationDeliveryModes'] !== []
+                                    ? $_['notificationDeliveryModes'] : ['none', 'only', 'plus_members'];
+                                $currentDelivery = (string)($project['notification_delivery'] ?? 'none');
+                                if (!in_array($currentDelivery, $notificationModes, true)) {
+                                    $currentDelivery = 'none';
+                                }
+                                ?>
+                                <fieldset class="tc-project-notification-field">
+                                    <legend class="helpdesk-form-label tc-project-notification-field__label"><?php p($l->t('project_notification_fieldset_legend')); ?></legend>
+                                    <div class="helpdesk-form-group tc-field">
+                                        <label for="notification_delivery" class="helpdesk-form-label"><?php p($l->t('project_notification_delivery_label')); ?></label>
+                                        <select id="notification_delivery"
+                                            name="notification_delivery"
+                                            class="helpdesk-form-control"
+                                            aria-describedby="notification-delivery-help">
+                                            <?php foreach ($notificationModes as $deliveryMode): ?>
+                                                <option value="<?php p($deliveryMode); ?>"<?php if ($deliveryMode === $currentDelivery) {
+                                                    p(' selected');
+                                                } ?>><?php p($l->t('project_notification_delivery_' . $deliveryMode)); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <span id="notification-delivery-help" class="helpdesk-form-help"><?php p($l->t('project_notification_delivery_help')); ?></span>
+                                    </div>
+                                    <div class="helpdesk-form-group tc-field">
+                                        <label for="notification_email" class="helpdesk-form-label"><?php p($l->t('project_notification_email_label')); ?></label>
+                                        <input type="email"
+                                            id="notification_email"
+                                            name="notification_email"
+                                            value="<?php p((string)($project['notification_email'] ?? '')); ?>"
+                                            autocomplete="email"
+                                            inputmode="email"
+                                            class="helpdesk-form-control"
+                                            aria-describedby="notification-email-help">
+                                        <span id="notification-email-help" class="helpdesk-form-help"><?php p($l->t('project_notification_delivery_help')); ?></span>
+                                    </div>
+                                </fieldset>
+                            <?php endif; ?>
                             <div class="helpdesk-alert tc-project-status-info" role="status">
                                 <div class="helpdesk-alert__content">
                                     <p class="helpdesk-alert__title"><?php p($l->t('what_happens')); ?></p>
@@ -187,6 +228,8 @@ if ($showMemberPicker) {
                                     <input type="search"
                                         id="project-member-search"
                                         class="helpdesk-form-control tc-entity-picker__q"
+                                        role="combobox"
+                                        aria-haspopup="listbox"
                                         autocomplete="off"
                                         aria-controls="project-member-search-results"
                                         aria-expanded="false"

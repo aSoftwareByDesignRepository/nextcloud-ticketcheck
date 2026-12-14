@@ -136,6 +136,7 @@ $createTicketUrl = $_['urlGenerator']->linkToRoute(
                                     <div id="feedback-message" class="tc-kb-feedback__message" role="status" aria-live="polite"></div>
                                 </div>
                             <?php endif; ?>
+                            <?php if (!empty($_['isGuest']) || !array_key_exists('canCreateTicket', $_) || !empty($_['canCreateTicket'])): ?>
                             <div class="tc-kb-support-cta" id="kb-support-cta">
                                 <h2 id="kb-still-need-help-title" class="tc-section__title"><?php p($l->t('still_need_help')); ?></h2>
                                 <p class="helpdesk-text-muted"><?php p($l->t('article_didnt_solve_problem')); ?></p>
@@ -143,6 +144,7 @@ $createTicketUrl = $_['urlGenerator']->linkToRoute(
                                     <?php p($l->t('create_support_ticket')); ?>
                                 </a>
                             </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </section>

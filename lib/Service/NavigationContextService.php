@@ -70,13 +70,24 @@ class NavigationContextService
 		}
 
 		$userId = $perm->getCurrentUserId();
-		if ($userId === null || !$perm->canViewHelpdeskOverview($userId)) {
+		if ($userId === null || $userId === '') {
 			return null;
 		}
-
+		if ($perm->canViewHelpdeskOverview($userId)) {
+			return [
+				'total' => $this->ticketMapper->countAllTickets(),
+				'open' => $this->ticketMapper->countOpenAllTickets(),
+			];
+		}
+		// Project-only staff (#18): footer counts stay inside their
+		// effective member projects — never global totals.
+		if (!$perm->canViewStaffTicketList($userId)) {
+			return null;
+		}
+		$scopeIds = $perm->getStaffTicketListProjectIds($userId) ?? [];
 		return [
-			'total' => $this->ticketMapper->countAllTickets(),
-			'open' => $this->ticketMapper->countOpenAllTickets(),
+			'total' => $this->ticketMapper->countInProjects($scopeIds, false),
+			'open' => $this->ticketMapper->countInProjects($scopeIds, true),
 		];
 	}
 
@@ -355,6 +366,12 @@ class NavigationContextService
 			} elseif ($perm->isAgent()) {
 				$roleLabel = $l->t('scope_role_agent');
 				$roleBadge = 'agent';
+			} elseif ($this->isProjectOnlyStaff()) {
+				// Project-only staff (#18) on the staff shell: project-member
+				// badge, never the requester label their NC-managed session
+				// would otherwise fall through to.
+				$roleLabel = $l->t('scope_role_project_member');
+				$roleBadge = 'project-member';
 			} elseif ($perm->isNcManagedPortalUser()) {
 				// NC-managed portal users are org staff, not "guests" — never
 				// the guest role label on their shell (spec §8 copy rules).
@@ -441,6 +458,21 @@ class NavigationContextService
 	}
 
 	/**
+	 * Project-only staff (#18): scoped staff-list access without global
+	 * overview. Guest containment always wins (mirrors PermissionService).
+	 */
+	private function isProjectOnlyStaff(): bool
+	{
+		$perm = $this->permissionService;
+		$uid = (string)($perm->getCurrentUserId() ?? '');
+		if ($uid === '' || $perm->isGuest()) {
+			return false;
+		}
+		return !$perm->canViewHelpdeskOverview($uid)
+			&& $perm->canViewStaffTicketList($uid);
+	}
+
+	/**
 	 * @param array<string,mixed> $urls
 	 * @return list<array{group:string,items:list<array{id:string,label:string,url:string,icon:string,active:bool,hint:string,children?:list<array{id:string,label:string,url:string,active:bool}>}>}>
 	 */
@@ -448,16 +480,19 @@ class NavigationContextService
 	{
 		$perm = $this->permissionService;
 		$uid = (string) ($perm->getCurrentUserId() ?? '');
-		if (!$perm->canViewHelpdeskOverview($uid)) {
+		$isOverview = $perm->canViewHelpdeskOverview($uid);
+		$isProjectOnly = !$isOverview && $this->isProjectOnlyStaff();
+		if (!$isOverview && !$isProjectOnly) {
 			return [];
 		}
 
 		$groups = [];
-		$operations = [
-			['id' => 'dashboard', 'label' => $l->t('dashboard'), 'icon' => 'layout-grid', 'url' => $urls['dashboard'], 'hint' => $l->t('dashboard_nav_hint')],
-			['id' => 'tickets', 'label' => $l->t('tickets'), 'icon' => 'ticket', 'url' => $urls['tickets'], 'hint' => $l->t('tickets_nav_hint')],
-			['id' => 'tickets-kanban', 'label' => $l->t('kanban_board'), 'icon' => 'columns', 'url' => $urls['ticketsKanban'], 'hint' => $l->t('kanban_nav_hint')],
-		];
+		$operations = [];
+		if ($isOverview) {
+			$operations[] = ['id' => 'dashboard', 'label' => $l->t('dashboard'), 'icon' => 'layout-grid', 'url' => $urls['dashboard'], 'hint' => $l->t('dashboard_nav_hint')];
+		}
+		$operations[] = ['id' => 'tickets', 'label' => $l->t('tickets'), 'icon' => 'ticket', 'url' => $urls['tickets'], 'hint' => $l->t('tickets_nav_hint')];
+		$operations[] = ['id' => 'tickets-kanban', 'label' => $l->t('kanban_board'), 'icon' => 'columns', 'url' => $urls['ticketsKanban'], 'hint' => $l->t('kanban_nav_hint')];
 		// Dual-role staff (requester-group member + staff scope) get the "My
 		// requests" surface for their own tickets (spec D-R10/US-R04). Hidden
 		// for pure staff — no dead nav item (contract G-8).
@@ -657,8 +692,11 @@ class NavigationContextService
 		$actions = [];
 
 		// Staff ticket lists: quick path to the create form (create page enforces
-		// its own permissions server-side; this is navigation only).
-		if (($pageId === 'tickets' || $pageId === 'tickets-kanban') && !$perm->isGuest()) {
+		// its own permissions server-side; this is navigation only). The create
+		// form is global-overview-only, so project-only staff (#18) get no
+		// dead create action on their scoped lists.
+		if (($pageId === 'tickets' || $pageId === 'tickets-kanban') && !$perm->isGuest()
+			&& $perm->canViewHelpdeskOverview((string)($perm->getCurrentUserId() ?? ''))) {
 			$actions[] = [$urls['ticketCreate'], $l->t('create_new_ticket'), true];
 		}
 		if ($pageId === 'customers' && $perm->canAccessCustomerAdministration()) {

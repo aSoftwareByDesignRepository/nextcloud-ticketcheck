@@ -112,7 +112,9 @@ $localeFormat = $_['localeFormat'] ?? null;
 
             <?php include __DIR__ . '/common/ticket-detail-quick-actions.php'; ?>
 
+            <?php if (!empty($_['timeCaptureEnabled'])): ?>
             <?php include __DIR__ . '/common/time-capture-panel.php'; ?>
+            <?php endif; ?>
 
             <div class="ticket-detail-layout">
             <div class="ticket-detail-layout__main">

@@ -6,6 +6,7 @@ namespace OCA\Ticketcheck\Tests\Unit\Service;
 
 use OCA\Ticketcheck\Service\GuestLayoutParamsProvider;
 use OCA\Ticketcheck\Service\GuestPortalPageService;
+use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -184,6 +185,66 @@ class GuestPortalPageServiceTest extends TestCase
 			$response->getParams()['portalSpeculationRules'] ?? null,
 			'unresolvable portal base must emit a null rules payload (template skips the tag)',
 		);
+	}
+
+	/**
+	 * Atlas round 6 Lens 5: external guests must render in their persisted
+	 * switcher language; NC-managed portal users keep the core locale.
+	 */
+	public function testRenderUsesGuestPreferredLocaleForExternalGuests(): void
+	{
+		$enL = $this->createMock(IL10N::class);
+		$frL = $this->createMock(IL10N::class);
+		$l10nFactory = $this->createMock(IFactory::class);
+		$l10nFactory->method('get')->willReturnCallback(
+			static fn (string $app, ?string $lang = null) => $lang === 'fr' ? $frL : $enL,
+		);
+		$localeFormat = $this->createMock(LocaleFormatService::class);
+		$localeFormat->method('guestPreferredLocale')->willReturn('fr');
+		$this->layoutParams->method('getParams')->willReturn([]);
+		$this->navigation->method('canGuestCreateTicket')->willReturn(true);
+		$this->permission->method('isNcManagedPortalUser')->willReturn(false);
+		$this->permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+
+		$service = new GuestPortalPageService(
+			$this->layoutParams,
+			$this->navigation,
+			$this->permission,
+			$this->urlGenerator,
+			$this->userSession,
+			$l10nFactory,
+			$localeFormat,
+		);
+		$response = $service->render('portal/index', 'portal-home');
+		$this->assertSame($frL, $response->getParams()['l']);
+	}
+
+	public function testRenderKeepsCoreLocaleForNcManagedPortalUsers(): void
+	{
+		$enL = $this->createMock(IL10N::class);
+		$frL = $this->createMock(IL10N::class);
+		$l10nFactory = $this->createMock(IFactory::class);
+		$l10nFactory->method('get')->willReturnCallback(
+			static fn (string $app, ?string $lang = null) => $lang === 'fr' ? $frL : $enL,
+		);
+		$localeFormat = $this->createMock(LocaleFormatService::class);
+		$localeFormat->method('guestPreferredLocale')->willReturn('fr');
+		$this->layoutParams->method('getParams')->willReturn([]);
+		$this->navigation->method('canGuestCreateTicket')->willReturn(true);
+		$this->permission->method('isNcManagedPortalUser')->willReturn(true);
+		$this->permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+
+		$service = new GuestPortalPageService(
+			$this->layoutParams,
+			$this->navigation,
+			$this->permission,
+			$this->urlGenerator,
+			$this->userSession,
+			$l10nFactory,
+			$localeFormat,
+		);
+		$response = $service->render('portal/index', 'portal-home');
+		$this->assertSame($enL, $response->getParams()['l']);
 	}
 
 	private function buildService(): GuestPortalPageService

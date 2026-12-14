@@ -598,9 +598,11 @@ class CustomerPortalControllerPortalSecurityTest extends TestCase
 
     public function testSetLanguageRejectsInvalidLanguageCode(): void
     {
+        // #23: validation is against the shipped l10n/*.json locales — a
+        // code the app does not ship ('xx') is still rejected with 400.
         $request = $this->createMock(IRequest::class);
         $request->method('getParam')->willReturnCallback(static fn(string $name, $default = null) => match ($name) {
-            'language' => 'fr',
+            'language' => 'xx',
             default => $default,
         });
 
@@ -610,6 +612,43 @@ class CustomerPortalControllerPortalSecurityTest extends TestCase
         $this->assertSame(400, $response->getStatus());
         $this->assertFalse($response->getData()['success'] ?? true);
         $this->assertSame('invalid_language_code', $response->getData()['error'] ?? null);
+    }
+
+    public function testSetLanguageAcceptsShippedLocaleForGuest(): void
+    {
+        // #23: 'fr' ships with the app, so an external/contained guest may
+        // pick it even though it is neither 'en' nor 'de'.
+        $request = $this->createMock(IRequest::class);
+        $request->method('getParam')->willReturnCallback(static fn(string $name, $default = null) => match ($name) {
+            'language' => 'fr',
+            default => $default,
+        });
+
+        $controller = $this->buildControllerWithRequest($request);
+        $response = $controller->setLanguage();
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertTrue($response->getData()['success'] ?? false);
+    }
+
+    public function testSetLanguageRejectsNcManagedPortalUser(): void
+    {
+        // #23: NC-managed portal users (internal requesters, dual-role
+        // staff) have their locale owned by their Nextcloud profile — the
+        // endpoint refuses server-side, not just in the hidden switcher.
+        $this->permissionService->method('isNcManagedPortalUser')->willReturn(true);
+        $request = $this->createMock(IRequest::class);
+        $request->method('getParam')->willReturnCallback(static fn(string $name, $default = null) => match ($name) {
+            'language' => 'de',
+            default => $default,
+        });
+
+        $controller = $this->buildControllerWithRequest($request);
+        $response = $controller->setLanguage();
+
+        $this->assertSame(403, $response->getStatus());
+        $this->assertFalse($response->getData()['success'] ?? true);
+        $this->assertSame('access_denied', $response->getData()['error'] ?? null);
     }
 
     public function testDismissPortalPrivacyNoticeReturns401WhenNotAuthenticated(): void

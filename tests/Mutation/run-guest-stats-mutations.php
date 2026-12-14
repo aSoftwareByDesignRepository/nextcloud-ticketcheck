@@ -65,8 +65,14 @@ $mutations = [
 	[
 		'label' => 'Guest scope loses email-addressed project tickets',
 		'file' => $mapperTarget,
-		'search' => "if (\$normalized !== '' && \$projectIds !== []) {",
-		'replace' => "if (false) {",
+		'search' => "if (\$normalized !== '') {\n                \$addressedProjectScope",
+		'replace' => "if (false) {\n                \$addressedProjectScope",
+	],
+	[
+		'label' => 'Guest scope loses addressed no-project tickets',
+		'file' => $mapperTarget,
+		'search' => "\$addressedProjectScope = \$projectIds === []\n                    ? \$expr->isNull('project_id')\n                    : \$expr->orX(\n                        \$expr->isNull('project_id'),\n                        \$expr->in('project_id', \$qb->createNamedParameter(\$projectIds, IQueryBuilder::PARAM_INT_ARRAY))\n                    );",
+		'replace' => "\$addressedProjectScope = \$expr->in('project_id', \$qb->createNamedParameter(\$projectIds === [] ? [0] : \$projectIds, IQueryBuilder::PARAM_INT_ARRAY));",
 	],
 	[
 		'label' => 'Guest scope: own tickets escape the project check',

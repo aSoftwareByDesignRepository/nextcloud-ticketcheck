@@ -205,6 +205,7 @@ $renderArticleCard = static function (KBArticle $article) use ($l, $_): void {
                 <?php endif; ?>
             </section>
 
+            <?php if (!empty($_['isGuest']) || !array_key_exists('canCreateTicket', $_) || !empty($_['canCreateTicket'])): ?>
             <section class="tc-section tc-kb-help-footer" aria-labelledby="kb-help-footer-title">
                 <div class="helpdesk-card">
                     <div class="helpdesk-card__body tc-kb-help-footer__body">
@@ -220,5 +221,6 @@ $renderArticleCard = static function (KBArticle $article) use ($l, $_): void {
                     </div>
                 </div>
             </section>
+            <?php endif; ?>
 
 <?php include __DIR__ . '/../common/page-end.php'; ?>

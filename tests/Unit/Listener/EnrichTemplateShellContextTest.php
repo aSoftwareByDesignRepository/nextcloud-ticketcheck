@@ -337,4 +337,113 @@ class EnrichTemplateShellContextTest extends TestCase
 
         $this->assertArrayNotHasKey('navigation', $response->getParams());
     }
+
+    /**
+     * #23 persona gate: a contained guest in guest mode gets the language
+     * switcher with the options LocaleFormatService provides; the listener
+     * must pass them through untouched (roster correctness is pinned by
+     * LocaleRosterContractTest against the shipped l10n catalogs).
+     */
+    public function testGuestLanguageSwitcherShownForContainedGuestWithOptions(): void
+    {
+        $options = [
+            ['code' => 'en', 'label' => 'English', 'short' => 'EN'],
+            ['code' => 'fr', 'label' => 'Français', 'short' => 'FR'],
+        ];
+
+        $navContext = $this->createMock(NavigationContextService::class);
+        $navContext->method('resolvePageIdFromPath')->willReturn('portal-home');
+        $navContext->method('buildNavigation')->willReturn([]);
+        $navContext->method('buildCanonicalUrls')->willReturn(['portalHome' => '/h']);
+        $navContext->method('buildScopeContext')->willReturn(['roleLabel' => 'Guest', 'roleBadge' => 'guest']);
+        $navContext->method('resolvePageMeta')->willReturn(['pageTitle' => 'Home', 'pageHelp' => '']);
+
+        $perm = $this->createMock(PermissionService::class);
+        $perm->method('isGuest')->willReturn(true);
+        $perm->method('isNcManagedPortalUser')->willReturn(false);
+        $perm->method('isHelpdeskAdmin')->willReturn(false);
+        $perm->method('isAgent')->willReturn(false);
+        $perm->method('canExportData')->willReturn(false);
+        $perm->method('isKnowledgeBaseIndexAvailable')->willReturn(false);
+        $perm->method('isKnowledgeBasePortalContentEnabled')->willReturn(false);
+
+        $localeFormat = $this->createMock(LocaleFormatService::class);
+        $localeFormat->method('clientHints')->willReturn(['locale' => 'en', 'htmlLang' => 'en']);
+        $localeFormat->expects($this->once())->method('guestLanguageOptions')->willReturn($options);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $l10nFactory->method('get')->willReturn($l10n);
+
+        $response = new TemplateResponse(Application::APP_ID, 'portal/index', [
+            'l' => $l10n,
+            'requesttoken' => 'unit-test-csrf',
+        ]);
+        $event = new BeforeTemplateRenderedEvent(true, $response);
+
+        $cspService = $this->createMock(CSPService::class);
+        $cspService->method('applyPolicyWithNonce')->willReturnArgument(0);
+        $userSession = $this->createMock(IUserSession::class);
+        $userSession->method('getUser')->willReturn(null);
+        $listener = new EnrichTemplateShellContext($navContext, $perm, $localeFormat, $this->createMock(FrontEndAssetService::class), $cspService, $this->createMock(IURLGenerator::class), $l10nFactory, $userSession, $this->createMock(IRequest::class));
+        $listener->handle($event);
+
+        $params = $response->getParams();
+        $this->assertTrue($params['showGuestLanguageSwitcher']);
+        $this->assertFalse($params['isNcManagedPortalUser']);
+        $this->assertSame($options, $params['guestLanguageOptions']);
+    }
+
+    /**
+     * #23 persona gate: an NC-managed portal user (internal requester or
+     * dual-role staff in guest mode) must NOT get the switcher — their
+     * locale belongs to their Nextcloud profile. Options must not even be
+     * computed for them.
+     */
+    public function testGuestLanguageSwitcherHiddenForNcManagedPortalUser(): void
+    {
+        $navContext = $this->createMock(NavigationContextService::class);
+        $navContext->method('resolvePageIdFromPath')->willReturn('portal-home');
+        $navContext->method('buildNavigation')->willReturn([]);
+        $navContext->method('buildCanonicalUrls')->willReturn(['portalHome' => '/h']);
+        $navContext->method('buildScopeContext')->willReturn(['roleLabel' => 'Requester', 'roleBadge' => 'requester']);
+        $navContext->method('resolvePageMeta')->willReturn(['pageTitle' => 'Home', 'pageHelp' => '']);
+
+        $perm = $this->createMock(PermissionService::class);
+        $perm->method('isGuest')->willReturn(false);
+        $perm->method('isRequester')->willReturn(true);
+        $perm->method('isNcManagedPortalUser')->willReturn(true);
+        $perm->method('isHelpdeskAdmin')->willReturn(false);
+        $perm->method('isAgent')->willReturn(false);
+        $perm->method('canExportData')->willReturn(false);
+        $perm->method('isKnowledgeBaseIndexAvailable')->willReturn(false);
+        $perm->method('isKnowledgeBasePortalContentEnabled')->willReturn(false);
+
+        $localeFormat = $this->createMock(LocaleFormatService::class);
+        $localeFormat->method('clientHints')->willReturn(['locale' => 'en', 'htmlLang' => 'en']);
+        $localeFormat->expects($this->never())->method('guestLanguageOptions');
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $l10nFactory->method('get')->willReturn($l10n);
+
+        $response = new TemplateResponse(Application::APP_ID, 'portal/index', [
+            'l' => $l10n,
+            'requesttoken' => 'unit-test-csrf',
+        ]);
+        $event = new BeforeTemplateRenderedEvent(true, $response);
+
+        $cspService = $this->createMock(CSPService::class);
+        $cspService->method('applyPolicyWithNonce')->willReturnArgument(0);
+        $userSession = $this->createMock(IUserSession::class);
+        $userSession->method('getUser')->willReturn(null);
+        $listener = new EnrichTemplateShellContext($navContext, $perm, $localeFormat, $this->createMock(FrontEndAssetService::class), $cspService, $this->createMock(IURLGenerator::class), $l10nFactory, $userSession, $this->createMock(IRequest::class));
+        $listener->handle($event);
+
+        $params = $response->getParams();
+        $this->assertSame('guest', $params['navMode']);
+        $this->assertFalse($params['showGuestLanguageSwitcher']);
+        $this->assertTrue($params['isNcManagedPortalUser']);
+        $this->assertSame([], $params['guestLanguageOptions']);
+    }
 }

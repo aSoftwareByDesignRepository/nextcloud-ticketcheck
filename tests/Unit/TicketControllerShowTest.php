@@ -19,6 +19,7 @@ use OCA\Ticketcheck\Service\AttachmentUploadService;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\TicketLinkService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
+use OCA\Ticketcheck\Service\ProjectCheckIntegrationService;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\TicketService;
@@ -59,6 +60,8 @@ class TicketControllerShowTest extends TestCase
     private SplitService $splitService;
     private ActivityEventService $activityEventService;
     private AttachmentUploadService $attachmentUploadService;
+    private LocaleFormatService $localeFormatService;
+    private NavigationContextService $navigationContextService;
 
     private TicketController $controller;
 
@@ -113,6 +116,7 @@ class TicketControllerShowTest extends TestCase
             'htmlLang' => 'en',
             'timezone' => 'UTC',
         ]);
+        $this->localeFormatService = $localeFormat;
 
         $navigationContext = $this->createMock(NavigationContextService::class);
         $navigationContext->method('buildNavigation')->willReturn([]);
@@ -120,6 +124,7 @@ class TicketControllerShowTest extends TestCase
             'dashboard' => '/apps/ticketcheck/',
             'tickets' => '/apps/ticketcheck/tickets',
         ]);
+        $this->navigationContextService = $navigationContext;
         $navigationContext->method('buildScopeContext')->willReturnCallback(static function (array $scopeContext): array {
             return array_merge([
                 'roleLabel' => 'scope_role_agent',
@@ -203,6 +208,74 @@ class TicketControllerShowTest extends TestCase
         $this->assertSame('error', $response->getTemplateName());
         $params = $response->getParams();
         $this->assertSame('access_denied', $params['message']);
+    }
+
+    public function testShowHidesTimeCapturePanelWhenDisabled(): void
+    {
+        // #21: admin toggle off → server renders ticket-detail without the
+        // time-capture panel (template includes it only when enabled).
+        $ticket = new Ticket();
+        $ticket->setProjectId(null);
+        $this->ticketMapper->method('find')->with(53)->willReturn($ticket);
+        $this->permissionService->method('canViewTicketWithProjectAccess')->with($ticket)->willReturn(true);
+
+        $response = $this->buildControllerWithTimeCapture(false)->show(53);
+
+        $this->assertInstanceOf(TemplateResponse::class, $response);
+        $params = $response->getParams();
+        $this->assertArrayHasKey('timeCaptureEnabled', $params);
+        $this->assertFalse($params['timeCaptureEnabled']);
+    }
+
+    public function testShowShowsTimeCapturePanelWhenEnabled(): void
+    {
+        $ticket = new Ticket();
+        $ticket->setProjectId(null);
+        $this->ticketMapper->method('find')->with(53)->willReturn($ticket);
+        $this->permissionService->method('canViewTicketWithProjectAccess')->with($ticket)->willReturn(true);
+
+        $response = $this->buildControllerWithTimeCapture(true)->show(53);
+
+        $this->assertInstanceOf(TemplateResponse::class, $response);
+        $params = $response->getParams();
+        $this->assertArrayHasKey('timeCaptureEnabled', $params);
+        $this->assertTrue($params['timeCaptureEnabled']);
+    }
+
+    private function buildControllerWithTimeCapture(bool $enabled): TicketController
+    {
+        $integration = $this->createMock(ProjectCheckIntegrationService::class);
+        $integration->method('isTimeCaptureEnabled')->willReturn($enabled);
+
+        return new TicketController(
+            'ticketcheck',
+            $this->request,
+            $this->ticketService,
+            $this->permissionService,
+            $this->mergeService,
+            $this->projectService,
+            $this->deletionService,
+            $this->ticketMapper,
+            $this->attachmentMapper,
+            $this->urlGenerator,
+            $this->userSession,
+            $this->safeFilenameService,
+            $this->l10nFactory,
+            $this->config,
+            $this->groupManager,
+            $this->userManager,
+            $this->logger,
+            $this->ticketLinkService,
+            $this->ticketWatcherService,
+            $this->splitService,
+            $this->activityEventService,
+            $this->attachmentUploadService,
+            $this->localeFormatService,
+            $this->navigationContextService,
+            $this->createMock(FrontEndAssetService::class),
+            new AttachmentDeliveryService($this->createMock(IConfig::class), new SafeFilenameService()),
+            projectCheckIntegration: $integration,
+        );
     }
 
     public function testShowReturnsTicketNotFoundForInvalidId(): void

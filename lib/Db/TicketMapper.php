@@ -649,8 +649,13 @@ class TicketMapper extends QBMapper
     /**
      * Count tickets a guest can see — mirrors PermissionService::canViewTicketWithProjectAccess
      * for guests: own tickets without a project or in accessible projects
-     * (created_by match), plus tickets in accessible projects addressed to the
-     * guest's customer_email.
+     * (created_by match), plus tickets addressed to the guest's
+     * customer_email that sit without a project or inside an accessible
+     * project. The no-project addressed branch is load-bearing: permission
+     * semantics make inbound-email/staff-created no-project tickets visible
+     * to the addressed customer, and the portal list loads them by email —
+     * excluding them here made the sidebar total disagree with the home
+     * list by exactly those rows (Atlas round 6, 22 vs 20).
      *
      * @param string $userId guest uid
      * @param string $customerEmail guest email (matched case-insensitively)
@@ -686,11 +691,19 @@ class TicketMapper extends QBMapper
                 ));
             }
 
-            // Tickets addressed to the guest inside accessible projects only.
-            if ($normalized !== '' && $projectIds !== []) {
+            // Tickets addressed to the guest: without a project (visible to
+            // the addressed customer per canViewTicket) or inside an
+            // accessible project. Inaccessible projects stay excluded.
+            if ($normalized !== '') {
+                $addressedProjectScope = $projectIds === []
+                    ? $expr->isNull('project_id')
+                    : $expr->orX(
+                        $expr->isNull('project_id'),
+                        $expr->in('project_id', $qb->createNamedParameter($projectIds, IQueryBuilder::PARAM_INT_ARRAY))
+                    );
                 $or->add($expr->andX(
                     $expr->eq($qb->func()->lower('customer_email'), $qb->createNamedParameter($normalized)),
-                    $expr->in('project_id', $qb->createNamedParameter($projectIds, IQueryBuilder::PARAM_INT_ARRAY))
+                    $addressedProjectScope
                 ));
             }
 
@@ -743,6 +756,38 @@ class TicketMapper extends QBMapper
             $qb = $this->db->getQueryBuilder();
             $qb->select($qb->createFunction('COUNT(*)'))
                 ->from($this->getTableName());
+            $result = $qb->executeQuery();
+            $count = (int)$result->fetchOne();
+            $result->closeCursor();
+            return $count;
+        } catch (\Throwable $e) {
+            if (DbQueryGuard::isMissingSchemaObject($e)) {
+                return 0;
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Count tickets inside an explicit project set (staff sidebar footer for
+     * project-only staff, #18). Empty set counts nothing — never all rows.
+     *
+     * @param list<int> $projectIds
+     */
+    public function countInProjects(array $projectIds, bool $openOnly = false): int
+    {
+        $projectIds = array_values(array_unique(array_filter(array_map('intval', $projectIds), static fn (int $id): bool => $id > 0)));
+        if ($projectIds === []) {
+            return 0;
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->createFunction('COUNT(*)'))
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('project_id', $qb->createNamedParameter($projectIds, IQueryBuilder::PARAM_INT_ARRAY)));
+            if ($openOnly) {
+                $qb->andWhere($qb->expr()->notIn('status', $qb->createNamedParameter(self::DONE_STATUSES, IQueryBuilder::PARAM_STR_ARRAY)));
+            }
             $result = $qb->executeQuery();
             $count = (int)$result->fetchOne();
             $result->closeCursor();
@@ -1159,6 +1204,7 @@ class TicketMapper extends QBMapper
      *   category?: string,
      *   assigned_to?: string,
      *   project_id?: int,
+     *   project_ids?: list<int>,
      *   customer_id?: int,
      *   ticket_ids_in?: list<int>
      * } $filters
@@ -1209,6 +1255,20 @@ class TicketMapper extends QBMapper
         }
         if (isset($filters['project_id'])) {
             $qb->andWhere($qb->expr()->eq('project_id', $qb->createNamedParameter($filters['project_id'], IQueryBuilder::PARAM_INT)));
+        }
+        // Staff-list project scope (#18): an explicitly present project_ids
+        // filter always restricts — an empty set yields no rows (fail
+        // closed), never an unfiltered list. Absent key = no restriction
+        // (global overview callers stay unchanged).
+        if (array_key_exists('project_ids', $filters)) {
+            $scopedIds = is_array($filters['project_ids'])
+                ? array_values(array_unique(array_filter(array_map('intval', $filters['project_ids']), static fn (int $id): bool => $id > 0)))
+                : [];
+            if ($scopedIds === []) {
+                $qb->andWhere($qb->expr()->eq('id', $qb->createNamedParameter(-1, IQueryBuilder::PARAM_INT)));
+            } else {
+                $qb->andWhere($qb->expr()->in('project_id', $qb->createNamedParameter($scopedIds, IQueryBuilder::PARAM_INT_ARRAY)));
+            }
         }
         if (isset($filters['customer_id'])) {
             $qb->andWhere($qb->expr()->eq('customer_id', $qb->createNamedParameter($filters['customer_id'], IQueryBuilder::PARAM_INT)));

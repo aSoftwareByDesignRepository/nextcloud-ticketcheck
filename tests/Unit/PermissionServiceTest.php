@@ -449,6 +449,113 @@ class PermissionServiceTest extends TestCase
         $this->mockProjectMemberCount = 0;
     }
 
+    public function testStaffTicketListAllowsProjectMemberWithoutGlobalOverview(): void
+    {
+        // #18: a project-only member (no agent/admin group) may list staff
+        // tickets scoped to their projects, but never gains the global
+        // overview used by dashboard/stats surfaces.
+        $this->groupManager->method('isAdmin')->with('proj_user')->willReturn(false);
+        $this->groupManager->method('isInGroup')->willReturn(false);
+        $this->mockProjectMemberCount = 1;
+
+        self::assertFalse($this->permissionService->canViewHelpdeskOverview('proj_user'));
+        self::assertTrue($this->permissionService->canViewStaffTicketList('proj_user'));
+        self::assertTrue($this->permissionService->hasAnyProjectMembership('proj_user'));
+        $this->mockProjectMemberCount = 0;
+    }
+
+    public function testStaffTicketListDeniesNonMemberAndGuestContainedUser(): void
+    {
+        $this->groupManager->method('isAdmin')->willReturn(false);
+        $this->groupManager->method('isInGroup')->willReturnMap([
+            ['plain1', PermissionService::GROUP_HELPDESK_CUSTOMERS, false],
+            ['plain1', PermissionService::GROUP_HELPDESK_AGENTS, false],
+            ['plain1', PermissionService::GROUP_HELPDESK_ADMINS, false],
+            ['dual1', PermissionService::GROUP_HELPDESK_CUSTOMERS, true],
+            ['dual1', PermissionService::GROUP_HELPDESK_AGENTS, true],
+            ['dual1', PermissionService::GROUP_HELPDESK_ADMINS, false],
+        ]);
+
+        // No membership anywhere: denied, empty scope (fail-closed).
+        self::assertFalse($this->permissionService->canViewStaffTicketList('plain1'));
+        self::assertSame([], $this->permissionService->getStaffTicketListProjectIds('plain1'));
+
+        // Guest containment wins even for a dual-role member (#18 precedence):
+        // membership must not reopen the staff list for contained guests.
+        $this->mockProjectMemberCount = 1;
+        self::assertFalse($this->permissionService->canViewStaffTicketList('dual1'));
+        self::assertSame([], $this->permissionService->getStaffTicketListProjectIds('dual1'));
+        $this->mockProjectMemberCount = 0;
+    }
+
+    public function testStaffTicketListProjectIdsAreDirectMembershipsForProjectMember(): void
+    {
+        // Resolver-less fallback: scope ids come from hd_proj_members rows.
+        $result = $this->createMock(\OCP\DB\IResult::class);
+        $result->method('fetchOne')->willReturn(1);
+        $memberRows = [
+            ['project_id' => 11],
+            ['project_id' => 10],
+            ['project_id' => 10],
+            false,
+        ];
+        $result->method('fetch')->willReturnCallback(static function () use (&$memberRows) {
+            return array_shift($memberRows);
+        });
+        $result->method('closeCursor')->willReturn(true);
+
+        $qb = $this->createMock(IQueryBuilder::class);
+        $expr = $this->createMock(\OCP\DB\QueryBuilder\IExpressionBuilder::class);
+        $expr->method('eq')->willReturn('1=1');
+        $qb->method('expr')->willReturn($expr);
+        $qb->method('func')->willReturn(new class {
+            public function count(string $column): string
+            {
+                return 'COUNT(' . $column . ')';
+            }
+        });
+        $qb->method('createNamedParameter')->willReturn('proj_user');
+        $qb->method('select')->willReturnSelf();
+        $qb->method('from')->willReturnSelf();
+        $qb->method('where')->willReturnSelf();
+        $qb->method('andWhere')->willReturnSelf();
+        $qb->method('executeQuery')->willReturn($result);
+
+        $db = $this->createMock(IDBConnection::class);
+        $db->method('getQueryBuilder')->willReturn($qb);
+
+        $groupManager = $this->createMock(IGroupManager::class);
+        $groupManager->method('isAdmin')->willReturn(false);
+        $groupManager->method('isInGroup')->willReturn(false);
+
+        $service = new PermissionService(
+            $this->createMock(IUserSession::class),
+            $groupManager,
+            $this->createMock(IConfig::class),
+            $this->createMock(GuestProjectAccessMapper::class),
+            $db
+        );
+
+        self::assertFalse($service->canViewHelpdeskOverview('proj_user'));
+        self::assertTrue($service->canViewStaffTicketList('proj_user'));
+        self::assertSame([10, 11], $service->getStaffTicketListProjectIds('proj_user'));
+    }
+
+    public function testStaffTicketListGlobalAgentIsUnrestricted(): void
+    {
+        $this->groupManager->method('isAdmin')->with('agent1')->willReturn(false);
+        $this->groupManager->method('isInGroup')->willReturnMap([
+            ['agent1', PermissionService::GROUP_HELPDESK_AGENTS, true],
+            ['agent1', PermissionService::GROUP_HELPDESK_CUSTOMERS, false],
+            ['agent1', PermissionService::GROUP_HELPDESK_ADMINS, false],
+        ]);
+
+        self::assertTrue($this->permissionService->canViewHelpdeskOverview('agent1'));
+        self::assertTrue($this->permissionService->canViewStaffTicketList('agent1'));
+        // null = unrestricted (global) scope, never a project list.
+        self::assertNull($this->permissionService->getStaffTicketListProjectIds('agent1'));
+    }
+
     public function testIsKnowledgeBaseIndexAvailable_ReturnsFalseWhenKbDisabled(): void
     {
         $this->config->method('getAppValue')->willReturnMap([

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Controller;
 
+use OCA\Ticketcheck\Exception\ValidationException;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\ProjectMemberService;
 use OCA\Ticketcheck\Service\ProjectGroupService;
@@ -183,7 +184,9 @@ class ProjectController extends Controller
             '',
             null,
             'staff',
-            ['contextLine' => $l->t('scope_all_projects')],
+            ['contextLine' => $this->permissionService->canViewHelpdeskOverview($overviewUid)
+                ? $l->t('scope_all_projects')
+                : $l->t('scope_my_projects')],
         );
 
         return $this->configureCSPWithNonce($response, 'main');
@@ -409,6 +412,9 @@ class ProjectController extends Controller
                     'projectAnalytics' => $projectAnalytics,
                     'recentTickets' => $recentTickets,
                     'canManage' => $canManage,
+                    // Create-ticket is overview-gated server-side; project-only
+                    // staff must not see a link that 403s (Atlas round 6 Lens 4).
+                    'canCreateTicket' => $this->permissionService->canViewHelpdeskOverview((string)($this->permissionService->getCurrentUserId() ?? '')),
                     'isNcAdmin' => $isNcAdmin,
                     'canManageGuests' => $this->permissionService->canAccessGuestUserAdministration(),
                 ],
@@ -470,6 +476,9 @@ class ProjectController extends Controller
                     'returnTo' => $returnTo,
                     'mode' => 'create',
                     'availableUsers' => [],
+                    // FM-20/AM-1: create is already settings-gated above.
+                    'canManageNotificationSettings' => true,
+                    'notificationDeliveryModes' => ProjectService::DELIVERY_MODES,
                 ],
                 'project-form',
                 $l->t('create_project'),
@@ -535,6 +544,9 @@ class ProjectController extends Controller
                     'mode' => 'edit',
                     'availableUsers' => $availableUsers,
                     'returnTo' => '',
+                    // FM-20/AM-1: fieldset renders only for settings holders.
+                    'canManageNotificationSettings' => $this->permissionService->canManageSettings(),
+                    'notificationDeliveryModes' => ProjectService::DELIVERY_MODES,
                 ],
                 'project-form',
                 $l->t('edit_project'),
@@ -548,6 +560,38 @@ class ProjectController extends Controller
             ),
             'main',
         );
+    }
+
+    /**
+     * FM-20 (#20): shared-mailbox params with presence detection (absent =
+     * null = keep; present-but-empty email clears). Presence matters for
+     * the AM-1 write gate on update().
+     *
+     * @return array{email_present: bool, email: ?string, delivery_present: bool, delivery: ?string}
+     */
+    private function notificationParams(): array
+    {
+        $emailRaw = $this->request->getParam('notification_email', null);
+        $deliveryRaw = $this->request->getParam('notification_delivery', null);
+        return [
+            'email_present' => $emailRaw !== null,
+            'email' => $emailRaw !== null ? (string)$emailRaw : null,
+            'delivery_present' => $deliveryRaw !== null,
+            'delivery' => $deliveryRaw !== null ? (string)$deliveryRaw : null,
+        ];
+    }
+
+    /** @param array<string,string> $errors field => l10n key (service layer) */
+    private function notificationValidationResponse(IL10N $l, array $errors): DataResponse
+    {
+        $fields = [];
+        foreach ($errors as $field => $messageKey) {
+            $fields[(string)$field] = $l->t((string)$messageKey);
+        }
+        return new DataResponse([
+            'error' => $l->t('validation_failed'),
+            'fields' => $fields,
+        ], 422);
     }
 
     /**
@@ -586,13 +630,23 @@ class ProjectController extends Controller
                 return new DataResponse(['error' => $l->t('user_not_authenticated')], 401);
             }
 
-            $projectId = $this->projectService->createProject($name, $description, $customerId, $user->getUID(), $active);
+            $notification = $this->notificationParams();
 
+            $projectId = $this->projectService->createProject(
+                $name, $description, $customerId, $user->getUID(), $active,
+                $notification['email'], $notification['delivery'], $user->getUID()
+            );
+
+            $savedEmail = $notification['email'] !== null ? (strtolower(trim($notification['email'])) ?: null) : null;
             return new DataResponse([
                 'success' => true,
                 'project_id' => $projectId,
                 'message' => $l->t('project_created_successfully'),
+                'notification_email' => $savedEmail,
+                'notification_delivery' => $notification['delivery'] !== null ? trim($notification['delivery']) : 'none',
             ]);
+        } catch (ValidationException $e) {
+            return $this->notificationValidationResponse($l, $e->getErrors());
         } catch (\Throwable $e) {
             $this->logger->error('Project operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);
@@ -610,9 +664,26 @@ class ProjectController extends Controller
             return new DataResponse(['error' => $l->t('access_denied')], 403);
         }
 
+        // FM-20/AM-1 (TH-01): notification_* is writable only by settings
+        // managers. A project manager carrying either param (present, any
+        // value) gets a 422 fields rejection — nothing is persisted.
+        $notification = $this->notificationParams();
+        if (($notification['email_present'] || $notification['delivery_present'])
+            && !$this->permissionService->canManageSettings()) {
+            $errors = [];
+            if ($notification['email_present']) {
+                $errors['notification_email'] = 'project_notification_managers_only';
+            }
+            if ($notification['delivery_present']) {
+                $errors['notification_delivery'] = 'project_notification_managers_only';
+            }
+            return $this->notificationValidationResponse($l, $errors);
+        }
+
         try {
             // Uniform 404: a zero-row UPDATE must not masquerade as success.
-            if ($this->projectService->getProject($id) === null) {
+            $existingProject = $this->projectService->getProject($id);
+            if ($existingProject === null) {
                 return new DataResponse(['error' => $l->t('project_not_found')], 404);
             }
             $name = trim((string)$this->request->getParam('name'));
@@ -627,12 +698,24 @@ class ProjectController extends Controller
             $active = $this->request->getParam('active');
             $activeBool = $active !== null ? filter_var($active, FILTER_VALIDATE_BOOLEAN) : null;
 
-            $this->projectService->updateProject($id, $name, $customerId, $description, $activeBool);
+            $actorUid = $this->userSession->getUser()?->getUID();
+            $this->projectService->updateProject(
+                $id, $name, $customerId, $description, $activeBool,
+                $notification['email'], $notification['delivery'], $actorUid
+            );
 
             return new DataResponse([
                 'success' => true,
                 'message' => $l->t('project_updated_successfully'),
+                'notification_email' => $notification['email_present']
+                    ? (strtolower(trim((string)$notification['email'])) ?: null)
+                    : ($existingProject['notification_email'] ?? null),
+                'notification_delivery' => $notification['delivery_present']
+                    ? trim((string)$notification['delivery'])
+                    : ($existingProject['notification_delivery'] ?? 'none'),
             ]);
+        } catch (ValidationException $e) {
+            return $this->notificationValidationResponse($l, $e->getErrors());
         } catch (\Throwable $e) {
             $this->logger->error('Project operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);

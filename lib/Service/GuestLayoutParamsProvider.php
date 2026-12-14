@@ -35,7 +35,32 @@ class GuestLayoutParamsProvider
         private readonly array $enabledThemes = [],
         private readonly ?\OCA\Ticketcheck\Service\PortalActorResolver $actorResolver = null,
         private readonly ?\OCA\Ticketcheck\Db\GuestPrefMapper $guestPrefs = null,
+        private readonly ?LocaleFormatService $localeFormat = null,
     ) {
+    }
+
+    /**
+     * IL10N for guest rendering: the guest's persisted portal language when
+     * one exists (identity/session/user value), else the Nextcloud default.
+     * Nextcloud-managed actors (kind 'staff') always keep the core-resolved
+     * instance — their locale belongs to their NC profile (#23).
+     */
+    private function portalL10n(): \OCP\IL10N
+    {
+        if ($this->localeFormat !== null) {
+            try {
+                $kind = $this->actorResolver?->kind();
+                if ($kind !== 'staff') {
+                    $guestLang = $this->localeFormat->guestPreferredLocale();
+                    if ($guestLang !== null) {
+                        return $this->l10nFactory->get(self::APP_ID, $guestLang);
+                    }
+                }
+            } catch (\Throwable) {
+                // Fall through to the core-resolved instance.
+            }
+        }
+        return $this->l10nFactory->get(self::APP_ID);
     }
 
     /**
@@ -44,7 +69,8 @@ class GuestLayoutParamsProvider
      */
     public function getParams(): array
     {
-        $l = $this->l10nFactory->get(self::APP_ID);
+        $l = $this->portalL10n();
+        $bundle = $this->loadBundle($l->getLanguageCode());
         $user = $this->userSession->getUser();
         $gdprDismissed = false;
         if ($user !== null) {
@@ -64,8 +90,11 @@ class GuestLayoutParamsProvider
 
         return [
             'theme_color' => $this->themeColor,
-            'helpdesk_translations' => $this->loadTranslations($l->getLanguageCode()),
-            'plural_form' => self::DEFAULT_PLURAL_FORM,
+            'helpdesk_translations' => $bundle['translations'],
+            // Per-locale plural rule from the shipped catalog itself — the
+            // previous hardcoded (n != 1) form mis-pluralized fr/pt_BR/pl/
+            // ru/tr/zh_* in guest JS (Atlas round 6 Lens 5).
+            'plural_form' => $bundle['pluralForm'] !== '' ? $bundle['pluralForm'] : self::DEFAULT_PLURAL_FORM,
             'enabledThemes' => $this->enabledThemes,
             'l' => $l,
             'user_display_name' => $user !== null ? $user->getDisplayName()
@@ -77,40 +106,54 @@ class GuestLayoutParamsProvider
     }
 
     /**
-     * Load translations from l10n/{locale}.json with path traversal protection.
+     * Load translations (+ plural form) from l10n/{locale}.json with path
+     * traversal protection.
      *
-     * @return array<string, string>
+     * @return array{translations: array<string, string>, pluralForm: string}
      */
-    private function loadTranslations(string $locale): array
+    private function loadBundle(string $locale): array
     {
         $appPath = $this->appManager->getAppPath(self::APP_ID);
         if ($appPath === null || $appPath === '') {
-            return [];
+            return ['translations' => [], 'pluralForm' => ''];
         }
 
-        $shortLocale = preg_match('/^[a-z]{2}(-[a-z]{2,4})?$/i', trim($locale))
-            ? strtolower(explode('-', $locale)[0])
-            : 'en';
+        // Canonical shipped form (pt_BR, zh_CN): normalize separators/case,
+        // preserve the region — the previous primary-subtag-only reduction
+        // served en/pt where pt_BR/zh_CN bundles exist.
+        $normalizedLocale = str_replace('-', '_', trim($locale));
+        $shortLocale = 'en';
+        if (preg_match('/^([a-z]{2,3})(?:_([a-z]{2,4}))?$/i', $normalizedLocale, $m) === 1) {
+            $shortLocale = strtolower($m[1]) . ((isset($m[2]) && $m[2] !== '') ? '_' . strtoupper($m[2]) : '');
+        }
         $l10nDir = $appPath . '/l10n';
-        $requestedFile = $l10nDir . '/' . basename($shortLocale . '.json');
-
         $baseReal = realpath($l10nDir);
-        $fileReal = $requestedFile !== '' ? realpath($requestedFile) : false;
-        if ($baseReal === false || $fileReal === false || !str_starts_with($fileReal, $baseReal)) {
-            $requestedFile = $l10nDir . '/en.json';
-            $fileReal = realpath($requestedFile);
+        if ($baseReal === false) {
+            return ['translations' => [], 'pluralForm' => ''];
         }
-
-        if ($fileReal === false || !file_exists($fileReal)) {
-            return [];
+        $primaryLocale = explode('_', $shortLocale)[0];
+        $candidates = array_values(array_unique([$shortLocale, $primaryLocale, 'en']));
+        $fileReal = false;
+        foreach ($candidates as $candidate) {
+            $candidateReal = realpath($l10nDir . '/' . basename($candidate . '.json'));
+            if ($candidateReal !== false && str_starts_with($candidateReal, $baseReal) && is_file($candidateReal)) {
+                $fileReal = $candidateReal;
+                break;
+            }
+        }
+        if ($fileReal === false) {
+            return ['translations' => [], 'pluralForm' => ''];
         }
 
         $content = file_get_contents($fileReal);
         $json = json_decode($content, true);
         if (!is_array($json) || !isset($json['translations']) || !is_array($json['translations'])) {
-            return [];
+            return ['translations' => [], 'pluralForm' => ''];
         }
 
-        return $json['translations'];
+        return [
+            'translations' => $json['translations'],
+            'pluralForm' => trim((string)($json['pluralForm'] ?? '')),
+        ];
     }
 }

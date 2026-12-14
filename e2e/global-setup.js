@@ -5,6 +5,8 @@
  * Optional: log in once and write Playwright storage state when credentials are set.
  * - E2E_USER + E2E_PASSWORD → .auth/storage-state.json (agent / staff)
  * - E2E_GUEST_USER + E2E_GUEST_PASSWORD → .auth/guest-storage-state.json (portal)
+ * - E2E_PROJECTMEMBER_USER + E2E_PROJECTMEMBER_PASSWORD → .auth/projectmember-storage-state.json
+ *   (project-only staff, #18 persona gate — see persona-scope-gates.contract.spec.js)
  * Enables CI/local runs without manual npm run e2e:auth.
  */
 const fs = require('fs');
@@ -121,6 +123,7 @@ module.exports = async function globalSetup() {
 		['REQUESTER2', 'requester2'],
 		['REQUESTEREMPTY', 'requesterempty'],
 		['DUALROLE', 'dualrole'],
+		['PROJECTMEMBER', 'projectmember'],
 	];
 	for (const [envLabel, label] of extraFixtures) {
 		const user = process.env[`E2E_${envLabel}_USER`];

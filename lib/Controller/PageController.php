@@ -68,6 +68,15 @@ class PageController extends Controller
 			return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.customerPortal.index'));
 		}
 
+		// Project-only staff (#18) have no global dashboard: land on the
+		// projects page (their ticket list is project-scoped) instead of a
+		// dashboard 403. Global overview users keep the dashboard.
+		$uid = (string)($this->permissionService->getCurrentUserId() ?? '');
+		if (!$this->permissionService->canViewHelpdeskOverview($uid)
+			&& $this->permissionService->canViewStaffTicketList($uid)) {
+			return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.project.index'));
+		}
+
 		// Redirect agents/admins to dashboard
 		return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.dashboard.index'));
 	}

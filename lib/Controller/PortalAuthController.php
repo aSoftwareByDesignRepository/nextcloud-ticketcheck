@@ -19,8 +19,10 @@ use OCA\Ticketcheck\Db\GuestIdentityMapper;
 use OCA\Ticketcheck\Service\GuestAuthConfig;
 use OCA\Ticketcheck\Service\GuestMailOutboxService;
 use OCA\Ticketcheck\Service\GuestPortalPageService;
+use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCA\Ticketcheck\Service\PortalOtpService;
+use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\PortalSessionService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -54,6 +56,8 @@ class PortalAuthController extends Controller
         private readonly IFactory $l10nFactory,
         private readonly IThrottler $throttler,
         private readonly GuestPortalPageService $portalPages,
+        private readonly ?LocaleFormatService $localeFormat = null,
+        private readonly ?PermissionService $permissions = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -73,6 +77,11 @@ class PortalAuthController extends Controller
         if ($this->actors->kind() === 'staff') {
             return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.page.index'));
         }
+        // FM-24 (#24): full identity door — while external access is off,
+        // anonymous visitors get the unavailable page (403), no OTP form.
+        if (!$this->externalAccessOpen()) {
+            return $this->loginUnavailable($this->portalL10n()->t('portal_external_access_off'));
+        }
         // HTTPS-only by spec — loopback/dev hosts are exempt (same secure-
         // context treatment browsers give localhost).
         $host = $this->serverHostName();
@@ -81,7 +90,7 @@ class PortalAuthController extends Controller
             || str_ends_with($host, '.test')
             || str_ends_with($host, '.local');
         if (!$loopback && !str_starts_with((string)$this->request->getServerProtocol(), 'https')) {
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             $r = $this->renderPortalPage('portal/login-unavailable', 'portal-login', [
                 'reason' => $l->t('portal_login_https_required'),
             ], $l->t('portal_sign_in'), '');
@@ -123,6 +132,12 @@ class PortalAuthController extends Controller
         $ip = (string)($this->request->getRemoteAddress() ?: 'unknown');
         $this->throttler->sleepDelay($ip, 'tkc_otp_send');
         $this->throttler->registerAttempt($ip, 'tkc_otp_send', ['action' => 'tkc_otp_send']);
+        if (!$this->externalAccessOpen()) {
+            // FM-24 (TH-03/NN-02): uniform no-op after the retained delay —
+            // identical 202 shape, nothing issued/enqueued (no oracle).
+            $this->audit->log('anonymous', 'otp_send_portal_off', null, ['email_hash' => hash('sha256', $email)]);
+            return $resp;
+        }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->audit->log('anonymous', 'otp_send_invalid', null, []);
             return $resp;
@@ -165,6 +180,11 @@ class PortalAuthController extends Controller
         $ip = (string)($this->request->getRemoteAddress() ?: 'unknown');
         $this->throttler->sleepDelay($ip, 'tkc_otp_verify');
         $email = strtolower(trim((string)$this->request->getParam('email', '')));
+        if (!$this->externalAccessOpen()) {
+            // FM-24: door off — correct code mints nothing, code not consumed.
+            $this->audit->log('anonymous', 'otp_verify_portal_off', null, ['email_hash' => hash('sha256', $email)]);
+            return $this->invalidCode();
+        }
         $code = preg_replace('/\D/', '', (string)$this->request->getParam('code', ''));
         $identityId = $code !== '' ? $this->otp->verify($email, $code) : null;
         if ($identityId === null) {
@@ -185,7 +205,11 @@ class PortalAuthController extends Controller
             // NC-session actors resolve their own scope at the app root (E-19).
             return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.page.index'));
         }
-        $l = $this->l10nFactory->get($this->appName);
+        if (!$this->externalAccessOpen()) {
+            // FM-24: token is not passed to the template while off.
+            return $this->loginUnavailable($this->portalL10n()->t('portal_external_access_off'));
+        }
+        $l = $this->portalL10n();
         return $this->renderPortalPage('portal/magic-confirm', 'portal-login', [
             'token' => $token,
             'magicUrl' => $this->urlGenerator->linkToRoute('ticketcheck.portalAuth.magic', ['token' => $token]),
@@ -204,6 +228,11 @@ class PortalAuthController extends Controller
             return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.page.index'));
         }
         $ip = (string)($this->request->getRemoteAddress() ?: 'unknown');
+        if (!$this->externalAccessOpen()) {
+            // FM-24: exactly the existing failure shape; token unconsumed.
+            $this->throttler->registerAttempt($ip, 'tkc_otp_verify', ['action' => 'tkc_otp_verify']);
+            return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.portalAuth.login'));
+        }
         $identityId = $this->otp->consumeMagic($token);
         if ($identityId === null) {
             $this->throttler->registerAttempt($ip, 'tkc_otp_verify', ['action' => 'tkc_otp_verify']);
@@ -236,7 +265,7 @@ class PortalAuthController extends Controller
             ];
         }
         $masked = self::maskEmail((string)$identity->getEmail());
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         return $this->portalPages->render('portal/sign-in', 'portal-signin', [
             'sessions' => $sessions,
             'maskedEmail' => $masked,
@@ -284,6 +313,10 @@ class PortalAuthController extends Controller
         if ($identity === null) {
             return new JSONResponse(['ok' => false], 403);
         }
+        if (!$this->externalAccessOpen()) {
+            // FM-24: session-gated shape while off — nothing issued/enqueued.
+            return new JSONResponse(['ok' => false, 'error' => ['code' => 'PORTAL_ACCESS_OFF']], 403);
+        }
         $email = (string)$identity->getEmail();
         $ip = (string)($this->request->getRemoteAddress() ?: 'unknown');
         [$code, $magic, $otpId] = $this->otp->issue($email, (int)$identity->getId(), $ip);
@@ -301,9 +334,29 @@ class PortalAuthController extends Controller
         return new JSONResponse(['sent' => true], 202);
     }
 
+    /**
+     * FM-24 central door read (delegates to PermissionService; fail-closed
+     * there on config error). Null service (legacy manual constructions in
+     * tests) preserves today's behaviour — door on.
+     */
+    private function externalAccessOpen(): bool
+    {
+        return $this->permissions === null || $this->permissions->externalCustomerAccessEnabled();
+    }
+
+    private function loginUnavailable(string $reason): TemplateResponse
+    {
+        $l = $this->portalL10n();
+        $r = $this->renderPortalPage('portal/login-unavailable', 'portal-login', [
+            'reason' => $reason,
+        ], $l->t('portal_sign_in'), '');
+        $r->setStatus(Http::STATUS_FORBIDDEN);
+        return $r;
+    }
+
     private function invalidCode(): JSONResponse
     {
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         return new JSONResponse([
             'ok' => false,
             'error' => ['code' => 'INVALID_CODE', 'message' => $l->t('portal_code_invalid')],
@@ -391,7 +444,7 @@ class PortalAuthController extends Controller
 
     private function deviceLabel(string $ua): string
     {
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         return match (true) {
             stripos($ua, 'Mobile') !== false || stripos($ua, 'Android') !== false => $l->t('portal_device_mobile'),
             $ua === '' => $l->t('portal_device_unknown'),
@@ -400,11 +453,27 @@ class PortalAuthController extends Controller
     }
 
     /**
+     * IL10N for portal auth pages: a persisted guest switcher choice
+     * (session/identity) wins for non-staff actors; NC-managed users keep
+     * their NC-profile locale (#23, Atlas round 6 Lens 5).
+     */
+    private function portalL10n(): \OCP\IL10N
+    {
+        if ($this->localeFormat !== null && $this->actors->kind() !== 'staff') {
+            $guestLang = $this->localeFormat->guestPreferredLocale();
+            if ($guestLang !== null) {
+                return $this->l10nFactory->get($this->appName, $guestLang);
+            }
+        }
+        return $this->l10nFactory->get($this->appName /* core default */);
+    }
+
+    /**
      * @param array<string,mixed> $params
      */
     private function renderPortalPage(string $template, string $pageId, array $params, string $title = '', string $help = ''): TemplateResponse
     {
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         $response = new TemplateResponse($this->appName, $template, $params + [
             'pageId' => $pageId,
             'pageTitle' => $title !== '' ? $title : $l->t('portal_sign_in'),

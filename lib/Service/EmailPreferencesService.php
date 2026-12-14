@@ -14,6 +14,7 @@ namespace OCA\Ticketcheck\Service;
 
 use OCA\Ticketcheck\Db\GuestPrefMapper;
 use OCP\IConfig;
+use Psr\Log\LoggerInterface;
 
 /**
  * Manages per-user email notification preferences.
@@ -61,12 +62,89 @@ class EmailPreferencesService
         return array_merge(self::VALID_KEYS, self::GUEST_VALID_KEYS);
     }
 
+    /**
+     * FM-19 (#19): canonical PREF key -> global app-value map (single source;
+     * service check, settings payload, template roster and transfer manifest
+     * all derive from it). Missing global key = enabled = today's behaviour.
+     * Auth/test/SLA/null-type watcher mail is never in this map (NN-01/NN-03).
+     */
+    public const PREF_TO_GLOBAL_KEY = [
+        self::PREF_DAILY_DIGEST => 'daily_digest_enabled',
+        self::PREF_WEEKLY_DIGEST => 'weekly_digest_enabled',
+        self::PREF_TICKET_ASSIGNMENT => 'ticket_assignment_email_enabled',
+        self::PREF_NEW_TICKET_IN_PROJECT => 'new_ticket_in_project_email_enabled',
+        self::PREF_CUSTOMER_REPLY => 'customer_reply_email_enabled',
+        self::PREF_PROJECT_MEMBER_ADDED => 'project_member_added_email_enabled',
+        self::PREF_GUEST_TICKET_CREATED => 'guest_ticket_created_email_enabled',
+        self::PREF_GUEST_TICKET_UPDATED => 'guest_ticket_updated_email_enabled',
+        self::PREF_GUEST_TICKET_STATUS_CHANGED => 'guest_ticket_status_changed_email_enabled',
+        self::PREF_GUEST_TICKET_COMMENT => 'guest_ticket_comment_email_enabled',
+    ];
+
+    /** The 8 FM-19 per-type globals added by #19 (digests pre-existed). */
+    public const NEW_GLOBAL_KEYS = [
+        'ticket_assignment_email_enabled',
+        'new_ticket_in_project_email_enabled',
+        'customer_reply_email_enabled',
+        'project_member_added_email_enabled',
+        'guest_ticket_created_email_enabled',
+        'guest_ticket_updated_email_enabled',
+        'guest_ticket_status_changed_email_enabled',
+        'guest_ticket_comment_email_enabled',
+    ];
+
     private const DEFAULT_VALUE = 'yes';
 
     public function __construct(
         private IConfig $config,
-        private ?GuestPrefMapper $guestPrefs = null
+        private ?GuestPrefMapper $guestPrefs = null,
+        private ?LoggerInterface $logger = null
     ) {
+    }
+
+    /** Global app-value for a PREF key (FM-19 map), or null for unknown keys. */
+    public static function globalKeyFor(string $preferenceKey): ?string
+    {
+        return self::PREF_TO_GLOBAL_KEY[$preferenceKey] ?? null;
+    }
+
+    /**
+     * FM-19 step 3: is this mail type globally enabled (no user involved)?
+     * Used by FM-20's mailbox leg. Unknown key -> false (fail closed).
+     * Pure read — no logging (suppression logging lives in userWantsEmail()).
+     */
+    public function globalTypeEnabled(string $preferenceKey): bool
+    {
+        $globalKey = self::globalKeyFor($preferenceKey);
+        if ($globalKey === null) {
+            return false;
+        }
+        return $this->config->getAppValue(self::APP_ID, $globalKey, 'yes') === 'yes';
+    }
+
+    /**
+     * Map check with the layer-distinguishing log line (AC-19.1): one line per
+     * suppressed evaluation, preference/global keys only — no uid, no address.
+     */
+    private function globalTypeAllows(string $preferenceKey): bool
+    {
+        $globalKey = self::globalKeyFor($preferenceKey);
+        if ($globalKey === null) {
+            return false;
+        }
+        if ($this->config->getAppValue(self::APP_ID, $globalKey, 'yes') === 'yes') {
+            return true;
+        }
+        try {
+            $logger = $this->logger ?? \OCP\Server::get(LoggerInterface::class);
+            $logger->info('ticketcheck.email_global_type_off', [
+                'preference_key' => $preferenceKey,
+                'global_key' => $globalKey,
+            ]);
+        } catch (\Throwable) {
+            // Logging must never break preference evaluation.
+        }
+        return false;
     }
 
     /**
@@ -89,18 +167,10 @@ class EmailPreferencesService
             return false;
         }
 
-        // Digest-specific global switches (admin can disable digests for everyone)
-        if ($preferenceKey === self::PREF_DAILY_DIGEST) {
-            $digestEnabled = $this->config->getAppValue(self::APP_ID, 'daily_digest_enabled', 'yes') === 'yes';
-            if (!$digestEnabled) {
-                return false;
-            }
-        }
-        if ($preferenceKey === self::PREF_WEEKLY_DIGEST) {
-            $weeklyEnabled = $this->config->getAppValue(self::APP_ID, 'weekly_digest_enabled', 'yes') === 'yes';
-            if (!$weeklyEnabled) {
-                return false;
-            }
+        // FM-19: per-type global switch via the canonical map (subsumes the
+        // former digest-only branches; same keys/defaults, plus the log line).
+        if (!$this->globalTypeAllows($preferenceKey)) {
+            return false;
         }
 
         // No user ID
@@ -221,6 +291,10 @@ class EmailPreferencesService
      */
     public function userWantsDailyDigest(string $userId): bool
     {
+        // FM-19/AC-19.3: the legacy path must not bypass the daily global.
+        if (!$this->globalTypeAllows(self::PREF_DAILY_DIGEST)) {
+            return false;
+        }
         // Support legacy key for existing installations
         $legacy = $this->config->getUserValue($userId, self::APP_ID, 'receive_digest', '');
         if ($legacy !== '') {

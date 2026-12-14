@@ -101,6 +101,7 @@ class CustomerPortalController extends Controller
     private ?\OCA\Ticketcheck\Service\TicketNotificationDispatcher $notificationDispatcher = null;
     private ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null;
     private ?\OCA\Ticketcheck\Service\RequestTemplateService $requestTemplates = null;
+    private ?\OCA\Ticketcheck\Service\LocaleFormatService $localeFormat = null;
 
     /** Maximum tickets loaded for guest list pages (email-scoped). */
     private const PORTAL_TICKET_LIST_LIMIT = 500;
@@ -143,7 +144,9 @@ class CustomerPortalController extends Controller
         ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
         ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentityService = null,
         ?\OCA\Ticketcheck\Service\RequestTemplateService $requestTemplates = null,
+        ?\OCA\Ticketcheck\Service\LocaleFormatService $localeFormatSvc = null,
     ) {
+        $this->localeFormat = $localeFormatSvc;
         $this->requestTemplates = $requestTemplates;
         $this->notificationDispatcher = $notificationDispatcher;
         $this->filesAttachments = $filesAttachments;
@@ -194,12 +197,15 @@ class CustomerPortalController extends Controller
     private function categoryTemplateParams(bool $includeDisabled = false): array
     {
         if ($this->ticketCategories !== null) {
+            // Portal language explicitly: guests render in their persisted
+            // switcher language, not the instance default (Lens 5).
+            $locale = $this->portalL10n()->getLanguageCode();
             return [
-                'categories' => $this->ticketCategories->options(null, $includeDisabled),
-                'categoryLabelMap' => $this->ticketCategories->labelMap(),
+                'categories' => $this->ticketCategories->options($locale !== '' ? $locale : null, $includeDisabled),
+                'categoryLabelMap' => $this->ticketCategories->labelMap($locale !== '' ? $locale : null),
             ];
         }
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         $keys = Ticket::getCategories();
         $map = [];
         foreach ($keys as $key) {
@@ -373,7 +379,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
     public function projectTickets(int $projectId): TemplateResponse
     {
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         $userId = (string)($this->permissionService->getCurrentUserId() ?? '');
         // Verify user has access to this project. Guests keep the shipped
         // canAccessProject rule; uid actors may also reach a project they
@@ -477,7 +483,7 @@ class CustomerPortalController extends Controller
         $recentCount = $this->ticketService->countRecentPortalActionsByUser($userId, $since);
 
         if (!$this->permissionService->checkRateLimit($recentCount)) {
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             return $this->renderPortalPage(
                 'portal/rate-limit',
                 'rate-limit',
@@ -514,12 +520,14 @@ class CustomerPortalController extends Controller
         }
 
         $hasActiveProjects = $projects !== [];
-        // Requester-scope creates never require a project (D-R09/D-03): the
-        // general-request option stays legal. The project gate is guest-only.
+        // FM-22 (#22): requester-scope creates require a project only when
+        // the admin toggle is on; toggle off keeps D-R09/D-03 byte-identical
+        // (general-request option stays legal). The guest gate is unchanged.
+        $requesterRequireProject = !$isGuestActor && $this->permissionService->requesterProjectRequired();
         $canCreateTicket = $isGuestActor
             ? ($this->navigationContext->canGuestCreateTicket() && $hasActiveProjects)
-            : true;
-        $l = $this->l10nFactory->get($this->appName);
+            : (!$requesterRequireProject || $hasActiveProjects);
+        $l = $this->portalL10n();
 
         // Request templates (FM-06): delivered ONLY for the exact
         // projects already in the picker above (guest-granted ∪
@@ -558,6 +566,7 @@ class CustomerPortalController extends Controller
                 'projects' => $projects,
                 'defaultProjectId' => $defaultProjectId,
                 'isGuestActor' => $isGuestActor,
+                'requesterRequireProject' => $requesterRequireProject,
                 'hasAccessibleProjects' => $hasAccessibleProjects,
                 'hasActiveProjects' => $hasActiveProjects,
                 'canCreateTicket' => $canCreateTicket,
@@ -578,7 +587,7 @@ class CustomerPortalController extends Controller
         public function storeTicket(): JSONResponse
     {
         try {
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             $userId = (string)($this->permissionService->getCurrentUserId() ?? '');
 
             // The portal create endpoint is portal-scope only: a staff POST
@@ -726,6 +735,14 @@ class CustomerPortalController extends Controller
                         ], 403);
                     }
                 } else {
+                    // FM-22 (#22): toggle on — requester-scope creates must
+                    // carry a project (same 400 string/shape as the guest
+                    // branch). Toggle off: general request as today (D-R09).
+                    if ($this->permissionService->requesterProjectRequired()) {
+                        return new JSONResponse([
+                            'error' => $l->t('project_required_for_ticket')
+                        ], 400);
+                    }
                     $projectId = null;
                 }
             }
@@ -942,12 +959,12 @@ class CustomerPortalController extends Controller
             $this->logger->error('Portal store ticket failed', ['exception' => $e]);
             if ($this->isUniformTicketNotFound($e)) {
                 return new JSONResponse([
-                    'error' => $this->l10nFactory->get($this->appName)->t('ticket_not_found'),
-                    'message' => $this->l10nFactory->get($this->appName)->t('ticket_not_found'),
+                    'error' => $this->portalL10n()->t('ticket_not_found'),
+                    'message' => $this->portalL10n()->t('ticket_not_found'),
                 ], 404);
             }
             return new JSONResponse([
-                'error' => $this->l10nFactory->get($this->appName)->t('an_error_occurred')
+                'error' => $this->portalL10n()->t('an_error_occurred')
             ], 400);
         }
     }
@@ -1051,7 +1068,7 @@ class CustomerPortalController extends Controller
             return null;
         }
 
-        $message = (string)($validation['message'] ?? $this->l10nFactory->get('ticketcheck')->t('upload_limit_exceeded'));
+        $message = (string)($validation['message'] ?? $this->portalL10n()->t('upload_limit_exceeded'));
         return new JSONResponse([
             'success' => false,
             'error' => $message,
@@ -1121,7 +1138,7 @@ class CustomerPortalController extends Controller
      */
     private function processSingleFileUpload(int $ticketId, array $fileData): array
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $validation = $this->validateGuestUploadedFile($fileData);
             if ($validation['success'] !== true) {
@@ -1181,7 +1198,7 @@ class CustomerPortalController extends Controller
             // (catch below) and for rows the caller cannot see, so an
             // attacker cannot enumerate ticket ids.
             if (!$this->permissionService->canPortalViewTicket($ticket)) {
-                $l = $this->l10nFactory->get($this->appName);
+                $l = $this->portalL10n();
                 $denied = $this->renderPortalPage(
                     'portal/error',
                     'error',
@@ -1201,7 +1218,7 @@ class CustomerPortalController extends Controller
                         'ticket_id' => $id,
                         'exception' => $e,
                     ]);
-                    $l = $this->l10nFactory->get($this->appName);
+                    $l = $this->portalL10n();
                     return $this->renderPortalPage(
                         'portal/error',
                         'error',
@@ -1295,7 +1312,7 @@ class CustomerPortalController extends Controller
                 }
             }
 
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             $projectName = '';
             if ($projects !== []) {
                 $projectName = (string)($projects[0]['name'] ?? '');
@@ -1331,7 +1348,7 @@ class CustomerPortalController extends Controller
                 scopeContext: $scopeContext,
             );
         } catch (\Exception $e) {
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             $this->logger->warning('Portal viewTicket failed', ['exception' => $e]);
             $notFound = $this->renderPortalPage(
                 'portal/error',
@@ -1351,7 +1368,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function submitSurvey(int $id): JSONResponse
     {
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         try {
             $ticket = $this->ticketMapper->find($id);
 
@@ -1452,7 +1469,7 @@ class CustomerPortalController extends Controller
     #[NoAdminRequired]
     public function getTicketLinks(int $id): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $ticket = $this->ticketMapper->find($id);
             // SECURITY: collapse "missing" and "inaccessible" into a single
@@ -1496,7 +1513,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function addReply(int $id): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $comment = $this->request->getParam('comment');
 
@@ -1817,7 +1834,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function uploadAttachment(int $id): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $ticket = $this->ticketMapper->find($id);
 
@@ -1971,7 +1988,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
     public function attachFileFromFiles(int $id): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $ticket = $this->ticketMapper->find($id);
             if (!$this->permissionService->canPortalViewTicket($ticket)) {
@@ -2194,7 +2211,7 @@ class CustomerPortalController extends Controller
     #[NoAdminRequired]
     public function checkRateLimitStatus(): JSONResponse
     {
-        $l = $this->l10nFactory->get($this->appName);
+        $l = $this->portalL10n();
         if (!$this->canUsePortalCreate()) {
             return new JSONResponse([
                 'success' => false,
@@ -2214,7 +2231,7 @@ class CustomerPortalController extends Controller
             ]);
         } catch (\Exception $e) {
             $this->logger->error('Portal check rate limit failed', ['exception' => $e]);
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             return new JSONResponse([
                 'success' => false,
                 'error' => $l->t('an_error_occurred')
@@ -2235,7 +2252,7 @@ class CustomerPortalController extends Controller
             return $this->renderPortalPage(
                 'portal/error',
                 'error',
-                ['message' => $this->l10nFactory->get('ticketcheck')->t('knowledge_base_disabled_message')],
+                ['message' => $this->portalL10n()->t('knowledge_base_disabled_message')],
             );
         }
         try {
@@ -2280,7 +2297,7 @@ class CustomerPortalController extends Controller
             return $this->renderPortalPage(
                 'portal/error',
                 'error',
-                ['message' => $this->l10nFactory->get('ticketcheck')->t('failed_to_load_knowledge_base')],
+                ['message' => $this->portalL10n()->t('failed_to_load_knowledge_base')],
             );
         }
     }
@@ -2307,7 +2324,7 @@ class CustomerPortalController extends Controller
             return $this->renderPortalPage(
                 'portal/error',
                 'error',
-                ['message' => $this->l10nFactory->get('ticketcheck')->t('knowledge_base_disabled_message')],
+                ['message' => $this->portalL10n()->t('knowledge_base_disabled_message')],
             );
         }
         try {
@@ -2318,7 +2335,7 @@ class CustomerPortalController extends Controller
                 return $this->renderPortalPage(
                     'portal/error',
                     'error',
-                    ['message' => $this->l10nFactory->get('ticketcheck')->t('article_not_found')],
+                    ['message' => $this->portalL10n()->t('article_not_found')],
                 );
             }
 
@@ -2340,7 +2357,7 @@ class CustomerPortalController extends Controller
             return $this->renderPortalPage(
                 'portal/error',
                 'error',
-                ['message' => $this->l10nFactory->get('ticketcheck')->t('article_not_found')],
+                ['message' => $this->portalL10n()->t('article_not_found')],
             );
         }
     }
@@ -2413,7 +2430,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function updatePassword(): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         if (!$this->permissionService->isGuest()
             || \OCA\Ticketcheck\Service\PortalActorResolver::isIdentityActor($this->permissionService->getCurrentUserId())) {
             return new JSONResponse(['success' => false, 'error' => $l->t('permission_denied')], 403);
@@ -2429,7 +2446,7 @@ class CustomerPortalController extends Controller
 
             // SECURITY: Require current password to prevent session hijack account takeover
             if (empty($currentPassword) || trim($currentPassword) === '') {
-                $l = $this->l10nFactory->get($this->appName);
+                $l = $this->portalL10n();
                 return new JSONResponse([
                     'success' => false,
                     'error' => $l->t('current_password_required')
@@ -2521,7 +2538,7 @@ class CustomerPortalController extends Controller
 
             // Session token refresh is handled by core auth/session flow.
 
-            $l = $this->l10nFactory->get($this->appName);
+            $l = $this->portalL10n();
             return new JSONResponse([
                 'success' => true,
                 'message' => $l->t('password_changed_successfully')
@@ -2540,7 +2557,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function requestAccountDeletion(): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $user = $this->userSession->getUser();
             $identity = null;
@@ -2690,7 +2707,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function dismissPortalPrivacyNotice(): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         $portalToken = $this->request->getCookie(\OCA\Ticketcheck\Service\PortalSessionService::COOKIE);
         if (is_string($portalToken) && $portalToken !== '' && $this->portalSessions !== null && $this->guestIdentityService !== null) {
             $portalSession = $this->portalSessions->resolve($portalToken);
@@ -2716,6 +2733,56 @@ class CustomerPortalController extends Controller
     }
 
     /**
+     * IL10N for portal responses: external/contained guests get their
+     * persisted switcher language; Nextcloud-managed portal users keep the
+     * core-resolved instance (#23). Falls back to the default instance when
+     * LocaleFormatService is not wired (manual construction in tests).
+     */
+    private function portalL10n(): \OCP\IL10N
+    {
+        if ($this->localeFormat !== null && !$this->permissionService->isNcManagedPortalUser()) {
+            $guestLang = $this->localeFormat->guestPreferredLocale();
+            if ($guestLang !== null) {
+                return $this->l10nFactory->get($this->appName, $guestLang);
+            }
+        }
+        return $this->l10nFactory->get($this->appName /* core default */);
+    }
+
+    /**
+     * Canonical shipped-locale code for a guest language value, or null.
+     * Delegates to LocaleFormatService; when it is not wired (manual
+     * construction in tests), derives the shipped set from l10n/*.json the
+     * same way — the EN/DE hardcode this replaces is gone either way.
+     */
+    private function normalizeGuestLanguage(string $raw): ?string
+    {
+        if ($this->localeFormat !== null) {
+            return $this->localeFormat->normalizeGuestLocale($raw);
+        }
+        try {
+            $service = \OCP\Server::get(\OCA\Ticketcheck\Service\LocaleFormatService::class);
+            if ($service instanceof \OCA\Ticketcheck\Service\LocaleFormatService) {
+                return $service->normalizeGuestLocale($raw);
+            }
+        } catch (\Throwable) {
+            // No booted container (unit tests) — filesystem fallback below.
+        }
+        $normalized = str_replace('-', '_', trim($raw));
+        if ($normalized === '') {
+            return null;
+        }
+        $dir = dirname(__DIR__, 2) . '/l10n';
+        foreach (glob($dir . '/*.json') ?: [] as $file) {
+            $code = basename($file, '.json');
+            if (preg_match('/^[a-z]{2,3}(_[A-Za-z]{2,4})?$/', $code) === 1 && strcasecmp($code, $normalized) === 0) {
+                return $code;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Set guest user language preference
      *
      * @UseSession
@@ -2725,12 +2792,21 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
         public function setLanguage(): JSONResponse
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
-            $language = $this->request->getParam('language', 'en');
+            // #23: Nextcloud-managed portal users (internal requesters and
+            // dual-role staff) have their locale owned by their Nextcloud
+            // profile — the switcher is hidden for them, and the endpoint
+            // refuses to overwrite core 'lang' behind their back.
+            if ($this->permissionService->isNcManagedPortalUser()) {
+                return new JSONResponse(['success' => false, 'error' => $l->t('access_denied')], 403);
+            }
 
-            // Validate language code
-            if (!in_array($language, ['en', 'de'])) {
+            $language = $this->normalizeGuestLanguage((string)$this->request->getParam('language', 'en'));
+
+            // Validate against the locales the app actually ships (#23) —
+            // never a hardcoded EN/DE pair.
+            if ($language === null) {
                 return new JSONResponse(['success' => false, 'error' => $l->t('invalid_language_code')], 400);
             }
 
@@ -2777,7 +2853,7 @@ class CustomerPortalController extends Controller
     #[NoCSRFRequired]
     public function downloadAttachment(int $id, int $attachmentId): \OCP\AppFramework\Http\Response
     {
-        $l = $this->l10nFactory->get('ticketcheck');
+        $l = $this->portalL10n();
         try {
             $ticket = $this->ticketMapper->find($id);
             // SECURITY: do not disclose ticket existence to unauthorised
@@ -3192,7 +3268,7 @@ class CustomerPortalController extends Controller
             }
         }
 
-        return $this->l10nFactory->get($this->appName)->t('unknown');
+        return $this->portalL10n()->t('unknown');
     }
 
     /**

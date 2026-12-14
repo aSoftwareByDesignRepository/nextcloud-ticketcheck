@@ -19,6 +19,31 @@ use Psr\Log\LoggerInterface;
 
 class UserPreferencesControllerTest extends TestCase
 {
+    /**
+     * Atlas round 6 Lens 4/6: identity portal sessions have no NC user, so
+     * without #[PublicPage] the dispatcher 401s autosave before the
+     * controller's actor checks ever run. CSRF stays enforced by
+     * SessionCsrfMiddleware (tkc_csrf identity branch / requesttoken NC
+     * branch), hence #[NoCSRFRequired] here mirrors the portal endpoints.
+     */
+    public function testEmailPreferenceEndpointsAdmitIdentitySessions(): void
+    {
+        $save = new \ReflectionMethod(UserPreferencesController::class, 'saveEmailPreferences');
+        $saveAttrs = array_map(
+            static fn (\ReflectionAttribute $a): string => $a->getName(),
+            $save->getAttributes(),
+        );
+        self::assertContains('OCP\\AppFramework\\Http\\Attribute\\PublicPage', $saveAttrs);
+        self::assertContains('OCP\\AppFramework\\Http\\Attribute\\NoCSRFRequired', $saveAttrs);
+
+        $get = new \ReflectionMethod(UserPreferencesController::class, 'getEmailPreferences');
+        $getAttrs = array_map(
+            static fn (\ReflectionAttribute $a): string => $a->getName(),
+            $get->getAttributes(),
+        );
+        self::assertContains('OCP\\AppFramework\\Http\\Attribute\\PublicPage', $getAttrs);
+    }
+
     public function testSaveEmailPreferencesForGuestOnlySavesGuestKeys(): void
     {
         $request = $this->createMock(IRequest::class);

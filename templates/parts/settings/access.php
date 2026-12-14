@@ -134,6 +134,7 @@ $appAccess = $_['appAccessSettings'] ?? [];
 									p('checked');
 								} ?>>
 							<label for="app-access-helpdesk-customers"><?php p($l->t('allow_helpdesk_customers_access')); ?></label>
+							<span class="helpdesk-form-help"><?php p($l->t('allow_helpdesk_customers_door_help')); ?></span>
 						</div>
 						<?php
 						$extraGroupsPicker = is_array($_['appAccessExtraGroupsPicker'] ?? null)
@@ -253,6 +254,17 @@ $appAccess = $_['appAccessSettings'] ?? [];
 								} ?>>
 							<label for="app-access-requester-project-access"><?php p($l->t('requester_project_access_label')); ?></label>
 							<span class="helpdesk-form-help"><?php p($l->t('requester_project_access_help')); ?></span>
+						</div>
+						<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
+							<input type="checkbox"
+								name="requester_require_project"
+								id="app-access-requester-require-project"
+								aria-describedby="app-access-requester-require-project-help"
+								<?php if (($appAccess['requester_require_project'] ?? false) === true) {
+									p('checked');
+								} ?>>
+							<label for="app-access-requester-require-project"><?php p($l->t('requester_require_project_label')); ?></label>
+							<span id="app-access-requester-require-project-help" class="helpdesk-form-help"><?php p($l->t('requester_require_project_help')); ?></span>
 						</div>
 						<div class="helpdesk-form-group tc-field tc-field--full-width">
 							<p class="helpdesk-form-help tc-settings__requesters-notes">
