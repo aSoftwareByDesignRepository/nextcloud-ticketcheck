@@ -7,32 +7,32 @@
 	<id>ticketcheck</id>
 	<name>TicketCheck</name>
 	<summary>Helpdesk with a guest portal: tickets, Kanban, SLA alerts, knowledge base and two-way email on your Nextcloud</summary>
-	<summary lang="de">Helpdesk mit Gästeportal: Tickets, Kanban, SLA-Warnungen, Wissensdatenbank und E-Mail-Anbindung in Ihrer Nextcloud</summary>
-	<summary lang="fr">Helpdesk avec portail invité : tickets, Kanban, alertes SLA, base de connaissances et e-mail bidirectionnel dans votre Nextcloud</summary>
-	<summary lang="es">Helpdesk con portal de invitados: tickets, Kanban, alertas SLA, base de conocimientos y correo bidireccional en su Nextcloud</summary>
-	<summary lang="da">Helpdesk med gæsteportal: sager, Kanban, SLA-alarmer, vidensbase og tovejs-e-mail i jeres Nextcloud</summary>
-	<summary lang="nl">Helpdesk met gastenportaal: tickets, Kanban, SLA-meldingen, kennisbank en e-mail in twee richtingen in uw Nextcloud</summary>
-	<summary lang="it">Helpdesk con portale per gli ospiti: ticket, Kanban, avvisi SLA, knowledge base ed e-mail bidirezionale nel vostro Nextcloud</summary>
-	<summary lang="pl">Helpdesk z portalem gościnnym: zgłoszenia, Kanban, alerty SLA, baza wiedzy i dwukierunkowa poczta w Państwa Nextcloud</summary>
-	<summary lang="sv">Helpdesk med gästportal: ärenden, Kanban, SLA-larm, kunskapsbas och tvåvägs-e-post i er Nextcloud</summary>
-	<summary lang="nb">Helpdesk med gjesteportal: saker, Kanban, SLA-varsler, kunnskapsbase og toveis e-post i Nextcloud-en deres</summary>
-	<summary lang="pt">Helpdesk com portal de convidados: tickets, Kanban, alertas SLA, base de conhecimento e e-mail bidirecional no vosso Nextcloud</summary>
-	<summary lang="tr">Misafir portalli destek masası: talepler, Kanban, SLA uyarıları, bilgi tabanı ve Nextcloud'unuzda çift yönlü e-posta</summary>
-	<summary lang="ru">Хелпдеск с гостевым порталом: тикеты, Kanban, SLA-оповещения, база знаний и двусторонняя почта на вашем Nextcloud</summary>
+	<summary lang="de">Helpdesk mit Gästeportal, Tickets, Kanban, SLA-Warnungen, Wissensdatenbank und E-Mail-Anbindung in Ihrer Nextcloud</summary>
+	<summary lang="fr">Helpdesk avec portail invité : tickets, Kanban, alertes SLA, base de connaissances et e-mail bidirectionnel dans votre Nextcloud.</summary>
+	<summary lang="es">Helpdesk con portal de invitados: tickets, Kanban, alertas SLA, base de conocimientos y correo bidireccional en su Nextcloud.</summary>
+	<summary lang="da">Helpdesk med gæsteportal, sager, Kanban, SLA advarsler, vidensdatabase og e-mail forbindelse i din Nextcloud</summary>
+	<summary lang="nl">Helpdesk met gastenportaal, tickets, Kanban, SLA-waarschuwingen, een kennisbank en e-mailkoppeling in je Nextcloud.</summary>
+	<summary lang="it">Helpdesk con portale per gli ospiti in Nextcloud: ticket, Kanban, avvisi SLA, knowledge base e posta elettronica bidirezionale.</summary>
+	<summary lang="pl">Helpdesk z portalem gościa w Nextcloud: zgłoszenia, Kanban, alerty SLA, baza wiedzy i dwukierunkowa poczta e-mail.</summary>
+	<summary lang="sv">Helpdesk med gästportal: ärenden, Kanban, SLA-varningar, kunskapsbas och tvåvägsmejl i din Nextcloud.</summary>
+	<summary lang="nb">Helpdesk med gjesteportal: saker, Kanban, SLA-varsler, kunnskapsbase og toveis e-post i din Nextcloud.</summary>
+	<summary lang="pt">Helpdesk com portal de convidados no seu Nextcloud: tickets, Kanban, alertas de SLA, base de conhecimento e e-mail bidirecional.</summary>
+	<summary lang="tr">Misafir portalı olan yardım masası: talepler, Kanban, SLA uyarıları, bilgi bankası ve Nextcloud'unuzda çift yönlü e-posta</summary>
+	<summary lang="ru">Служба поддержки с гостевым порталом: заявки, канбан, предупреждения SLA, база знаний и связь по электронной почте в вашем Nextcloud</summary>
 	<summary lang="zh-hans">带访客门户的客服台：工单、看板、SLA 告警、知识库与双向邮件，尽在您的 Nextcloud</summary>
-	<summary lang="zh-hant">帶訪客入口的客服台：工單、看板、SLA 告警、知識庫與雙向郵件，盡在您的 Nextcloud</summary>
+	<summary lang="zh-hant">附訪客入口的服務台：工單、看板、SLA 警示、知識庫與雙向郵件，盡在您的 Nextcloud。</summary>
 	<description><![CDATA[# TicketCheck: the helpdesk that lives where your data does
 
-Full customer support inside your own Nextcloud: tickets with priorities, categories and assignments, a Kanban board, SLA clocks with breach alerts and escalations, a searchable knowledge base, and a guest portal your customers sign in to without a Nextcloud account.
+Run full customer support inside your own Nextcloud. Tickets carry priorities, categories and assignments. A Kanban board shows the queue. SLA clocks raise breach alerts and escalations. A searchable knowledge base answers repeat questions. Guests sign in to a portal without a Nextcloud account.
 
-No per-agent pricing. No SaaS middleman. No support conversations leaving your server.
+No per-agent pricing applies. No SaaS middleman is involved. Support conversations stay on your server.
 
 ## Why teams install it
 
 - **Everything in one queue**: list and Kanban views, quick filters, bulk actions, attachments with image previews
-- **A portal guests actually use**: customers get a helpdesk-only login: open tickets, track progress, browse the knowledge base; nothing else is reachable
+- **A portal guests actually use**: customers get a helpdesk-only login. They open tickets, track progress, and browse the knowledge base. Nothing else is reachable.
 - **SLA clocks that mean it**: targets per project, breach alerts and escalations before deadlines slip
-- **Mail in both directions**: incoming mail becomes tickets via IMAP; replies and a daily digest go out via SMTP
+- **Mail in both directions**: incoming mail becomes tickets via IMAP. Replies and a daily digest go out via SMTP.
 - **Knowledge base that deflects tickets**: rich-text articles in categories, linked in the portal
 - **Built for several customers**: projects keep each client's tickets, contacts and portal users cleanly separated
 - **Numbers when needed**: charts and CSV export
@@ -40,7 +40,7 @@ No per-agent pricing. No SaaS middleman. No support conversations leaving your s
 
 ## Clear limits
 
-- Inbound mail is polled on a schedule, not real-time push.
+- Inbound mail is polled on a schedule. It is not real-time push.
 - Audit entries are append-only.
 - Declared databases: MySQL/MariaDB and PostgreSQL.
 
@@ -58,28 +58,29 @@ TicketCheck (grant project NEXTICK) is funded by the German Federal Ministry of 
 - PHP 8.2–8.5
 - MySQL/MariaDB or PostgreSQL]]></description>
 
-	<description lang="de"><![CDATA[# TicketCheck: das Helpdesk dort, wo Ihre Daten liegen
+	<description lang="de"><![CDATA[
+# TicketCheck: das Helpdesk dort, wo Ihre Daten liegen
 
-Vollständiger Kundensupport in Ihrer eigenen Nextcloud: Tickets mit Prioritäten, Kategorien und Zuweisungen, ein Kanban-Board, SLA-Uhren mit Verstoßwarnungen und Eskalationen, eine durchsuchbare Wissensdatenbank, und ein Gästeportal, in das sich Ihre Kunden ohne Nextcloud-Konto einloggen.
+Vollständiger Kundensupport in Ihrer eigenen Nextcloud. Dazu gehören Tickets mit Prioritäten, Kategorien und Zuweisungen, ein Kanban-Board, SLA-Uhren mit Verstoßwarnungen und Eskalationen, eine durchsuchbare Wissensdatenbank und ein Gästeportal, in das sich Ihre Kunden ohne Nextcloud-Konto einloggen.
 
-Keine Lizenz pro Agent. Kein SaaS-Zwischenhändler. Keine Support-Gespräche, die Ihren Server verlassen.
+Keine Lizenz pro Agent für die Web-App. Kein SaaS-Zwischenhändler. Support-Gespräche verlassen Ihren Server nicht.
 
-## Warum Teams es installieren
+## Warum Teams diese App installieren
 
-- **Alles in einer Warteschlange**: Listen- und Kanban-Ansicht, Schnellfilter, Sammelaktionen, Anhänge mit Bildvorschau
-- **Ein Portal, das Gäste wirklich nutzen**: Kunden erhalten einen reinen Helpdesk-Login: Tickets anlegen, Verlauf verfolgen, die Wissensdatenbank durchsuchen; sonst ist nichts erreichbar
-- **SLA-Uhren, die es ernst meinen**: Ziele pro Projekt, Verstoßwarnungen und Eskalationen, bevor Fristen reißen
-- **Mail in beide Richtungen**: eingehende Mails werden per IMAP zu Tickets; Antworten und eine tägliche Zusammenfassung gehen per SMTP raus
-- **Wissensdatenbank, die Tickets abfängt**: Rich-Text-Artikel in Kategorien, direkt im Portal verlinkt
-- **Für mehrere Kunden gebaut**: Projekte halten Tickets, Kontakte und Portal-Nutzer jedes Kunden sauber getrennt
-- **Zahlen bei Bedarf**: Diagramme und CSV-Export
-- **Oberfläche in 13 Sprachen**
+- **Alles in einer Warteschlange.** Listen- und Kanban-Ansicht, Schnellfilter, Sammelaktionen und Anhänge mit Bildvorschau.
+- **Ein Portal, das Gäste wirklich nutzen.** Kunden erhalten einen reinen Helpdesk-Login. Sie legen Tickets an, verfolgen den Verlauf und durchsuchen die Wissensdatenbank. Sonst ist nichts erreichbar.
+- **SLA-Uhren, die es ernst meinen.** Ziele pro Projekt, Verstoßwarnungen und Eskalationen erscheinen, bevor Fristen reißen.
+- **Mail in beide Richtungen.** Eingehende Mails werden per IMAP zu Tickets. Antworten und eine tägliche Zusammenfassung gehen per SMTP hinaus.
+- **Wissensdatenbank, die Tickets abfängt.** Rich-Text-Artikel in Kategorien sind direkt im Portal verlinkt.
+- **Für mehrere Kunden gebaut.** Projekte halten Tickets, Kontakte und Portal-Nutzer jedes Kunden sauber getrennt.
+- **Zahlen bei Bedarf.** Diagramme und CSV-Export.
+- **Oberfläche in 13 Sprachen.**
 
 ## Klare Grenzen
 
-- Eingehende Mails werden im Intervall abgerufen, kein Echtzeit-Push.
-- Audit-Einträge sind append-only.
-- Deklarierte Datenbanken: MySQL/MariaDB und PostgreSQL.
+- Eingehende Mails werden im Intervall abgerufen. Einen Echtzeit-Push gibt es nicht.
+- Audit-Einträge lassen sich nur anhängen.
+- Als Datenbanken sind MySQL/MariaDB und PostgreSQL deklariert.
 
 ## Feedback willkommen
 
@@ -87,183 +88,193 @@ Etwas hakt oder fehlt? Öffnen Sie ein GitHub Issue (https://github.com/aSoftwar
 
 ## Förderung
 
-TicketCheck (Förderprojekt NEXTICK) wird vom Bundesministerium für Forschung, Technologie und Raumfahrt (BMFTR) im Förderprogramm Prototype Fund (https://www.prototypefund.de/) gefördert, Fördermaßnahme „Software Sprint: Förderung von Open Source Entwicklerinnen und Entwicklern“ (2. Jahrgang), Juni bis November 2026 (Förderkennzeichen: 16IS26S24). Der vollständige Quellcode wird als freie Open-Source-Software unter der AGPL-3.0-or-later-Lizenz veröffentlicht.
+TicketCheck (Förderprojekt NEXTICK) wird vom Bundesministerium für Forschung, Technologie und Raumfahrt (BMFTR) im Förderprogramm Prototype Fund (https://www.prototypefund.de/) gefördert, Fördermaßnahme auch als Software Sprint zur Förderung von Open-Source-Entwicklerinnen und Entwicklern bezeichnet (2. Jahrgang), Juni bis November 2026 (Förderkennzeichen: 16IS26S24). Der vollständige Quellcode wird als freie Open-Source-Software unter der AGPL-3.0-or-later-Lizenz veröffentlicht.
 
 ## Voraussetzungen
 
 - Nextcloud 32–35
 - PHP 8.2–8.5
-- MySQL/MariaDB oder PostgreSQL]]></description>
-	<description lang="fr"><![CDATA[# TicketCheck. Le helpdesk là où vivent vos données
+- MySQL/MariaDB oder PostgreSQL
+]]></description>
+	<description lang="fr"><![CDATA[
+# TicketCheck : le helpdesk là où vivent vos données
 
-Un support client complet dans votre propre Nextcloud : tickets avec priorités, catégories et assignations, un tableau Kanban, des horloges SLA avec alertes de dépassement et escalades, une base de connaissances interrogeable, et un portail invité où vos clients se connectent sans compte Nextcloud.
+Un support client complet dans votre propre Nextcloud : tickets avec priorités, catégories et assignations, tableau Kanban, horloges SLA avec alertes de dépassement et escalades, base de connaissances interrogeable et portail invité auquel vos clients se connectent sans compte Nextcloud.
 
-Pas de licence par agent. Pas d'intermédiaire SaaS. Aucune conversation de support ne quitte votre serveur.
+Aucun tarif par agent. Aucun intermédiaire SaaS. Aucune conversation de support ne quitte votre serveur.
 
-## Pourquoi les équipes l'installent
+## Pourquoi les équipes l’installent
 
-- **Tout dans une seule file**: vues liste et Kanban, filtres rapides, actions groupées, pièces jointes avec aperçu d'images
-- **Un portail que les invités utilisent vraiment**: vos clients reçoivent un identifiant limité au helpdesk : ouvrir des tickets, suivre l'avancement, consulter la base de connaissances. Rien d'autre n'est accessible
-- **Des SLA qui comptent**: objectifs par projet, alertes de dépassement et escalades avant que les délais ne filent
-- **Le mail dans les deux sens**: le courrier entrant devient des tickets via IMAP ; les réponses et un digest quotidien partent via SMTP
-- **Une base de connaissances qui dévie les tickets**: articles en texte riche par catégories, proposés dans le portail
-- **Pensé pour plusieurs clients**: les projets séparent proprement tickets, contacts et utilisateurs du portail de chaque client
-- **Des chiffres quand il en faut**: graphiques et export CSV
-- **Interface en 13 langues**
+- **Tout dans une seule file** : vues liste et Kanban, filtres rapides, actions groupées, pièces jointes avec aperçu d’images.
+- **Un portail que les invités utilisent vraiment** : vos clients reçoivent une connexion limitée au helpdesk : ouvrir des tickets, suivre l’avancement, consulter la base de connaissances. Rien d’autre n’est accessible.
+- **Des SLA qui comptent** : objectifs par projet, alertes de dépassement et escalades avant que les délais ne filent.
+- **Le courrier dans les deux sens** : le courrier entrant devient des tickets via IMAP ; réponses et résumé quotidien partent via SMTP.
+- **Une base de connaissances qui dévie des tickets** : articles en texte riche par catégories, proposés dans le portail.
+- **Pensé pour plusieurs clients** : les projets séparent proprement tickets, contacts et utilisateurs du portail de chaque client.
+- **Des chiffres quand il en faut** : graphiques et export CSV.
+- **Interface en 13 langues**.
 
 ## Limites claires
 
-- Le courrier entrant est relevé par intervalles: pas de push en temps réel.
-- Les entrées d'audit sont append-only.
+- Le courrier entrant est relevé par intervalles, pas en push temps réel.
+- Les entrées d’audit sont en ajout seulement.
 - Bases de données déclarées : MySQL/MariaDB et PostgreSQL.
 
-## Retours bienvenus
+## Vos retours sont les bienvenus
 
-Quelque chose coince ou manque ? Ouvrez une GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) ou écrivez à info@software-by-design.de. Les retours de vrais helpdesks décident de la suite.
+Quelque chose coince ou manque ? Ouvrez une GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) ou écrivez à info@software-by-design.de. Les retours de vrais helpdesks orientent la suite.
 
 ## Financement
 
-TicketCheck (projet subventionné NEXTICK) est financé par le ministère fédéral allemand de la Recherche, de la Technologie et de l'Espace (BMFTR) via le programme Prototype Fund (https://www.prototypefund.de/). Mesure « Software Sprint » (2e promotion), juin à novembre 2026 (Förderkennzeichen : 16IS26S24). Le code source complet est publié en logiciel libre et open source sous licence AGPL-3.0-or-later.
+TicketCheck (projet subventionné NEXTICK) est financé par le ministère fédéral allemand de la Recherche, de la Technologie et de l’Espace (BMFTR) via le programme Prototype Fund (https://www.prototypefund.de/), mesure « Software Sprint » (2e promotion), juin à novembre 2026 (Förderkennzeichen : 16IS26S24). Le code source complet est publié en logiciel libre et open source sous licence AGPL-3.0-or-later.
 
 ## Prérequis
 
-- Nextcloud 32–35
-- PHP 8.2–8.5
-- MySQL/MariaDB ou PostgreSQL]]></description>
-	<description lang="es"><![CDATA[# TicketCheck. El helpdesk donde viven tus datos
+- Nextcloud 32 à 35
+- PHP 8.2 à 8.5
+- MySQL/MariaDB ou PostgreSQL
+	]]></description>
+	<description lang="es"><![CDATA[
+# TicketCheck: el helpdesk que vive donde viven sus datos
 
-Soporte al cliente completo dentro de tu propio Nextcloud: tickets con prioridades, categorías y asignaciones, un tablero Kanban, relojes SLA con alertas de incumplimiento y escalados, una base de conocimiento consultable, y un portal de invitados donde tus clientes entran sin cuenta de Nextcloud.
+Soporte completo al cliente dentro de su propio Nextcloud: tickets con prioridades, categorías y asignaciones, un tablero Kanban, relojes SLA con alertas de incumplimiento y escalados, una base de conocimientos buscable y un portal de invitados en el que sus clientes inician sesión sin cuenta de Nextcloud.
 
-Sin licencia por agente. Sin intermediario SaaS. Ninguna conversación de soporte sale de tu servidor.
+Sin precios por agente. Sin intermediario SaaS. Sin conversaciones de soporte que salgan de su servidor.
 
-## Por qué lo instalan los equipos
+## Por qué la instalan los equipos
 
-- **Todo en una sola cola**: vistas de lista y Kanban, filtros rápidos, acciones en lote, adjuntos con vista previa de imágenes
-- **Un portal que los invitados sí usan**: tus clientes reciben un acceso limitado al helpdesk: abrir tickets, seguir el avance, consultar la base de conocimiento. Nada más es accesible
-- **SLA que van en serio**: objetivos por proyecto, alertas de incumplimiento y escalados antes de que venzan los plazos
-- **Correo en ambos sentidos**: el correo entrante se convierte en tickets vía IMAP; las respuestas y un resumen diario salen por SMTP
-- **Base de conocimiento que desvía tickets**: artículos en texto enriquecido por categorías, enlazados en el portal
-- **Pensado para varios clientes**: los proyectos mantienen separados con limpieza los tickets, contactos y usuarios del portal de cada cliente
+- **Todo en una sola cola**: vistas de lista y Kanban, filtros rápidos, acciones en bloque y adjuntos con vista previa de imágenes
+- **Un portal que los clientes usan de verdad**: los clientes reciben un acceso solo de helpdesk: abrir tickets, seguir el progreso y explorar la base de conocimientos; nada más es alcanzable
+- **Relojes SLA que se cumplen**: objetivos por proyecto, alertas de incumplimiento y escalados antes de que los plazos se deslicen
+- **Correo en ambas direcciones**: el correo entrante se convierte en tickets mediante IMAP y las respuestas y un resumen diario salen mediante SMTP
+- **Base de conocimientos que desvía tickets**: artículos de texto enriquecido en categorías, enlazados en el portal
+- **Pensado para varios clientes**: los proyectos mantienen los tickets, contactos y usuarios de portal de cada cliente limpiamente separados
 - **Números cuando hacen falta**: gráficos y exportación CSV
 - **Interfaz en 13 idiomas**
 
 ## Límites claros
 
-- El correo entrante se comprueba por intervalos: no es push en tiempo real.
-- Las entradas de auditoría son append-only.
-- Bases de datos declaradas: MySQL/MariaDB y PostgreSQL.
+- El correo entrante se consulta por horario, no con envío en tiempo real.
+- Las entradas de auditoría son de solo adición.
+- Bases de datos declaradas: MySQL o MariaDB y PostgreSQL.
 
 ## Comentarios bienvenidos
 
-¿Algo falla o falta? Abre una GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) o escribe a info@software-by-design.de. Los informes de helpdesks reales deciden lo que se construye después.
+¿Algo áspero, algo que falta? Abra un issue en GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) o escriba a info@software-by-design.de. Los informes de helpdesks reales moldean lo que se construye después.
 
 ## Financiación
 
-TicketCheck (proyecto subvencionado NEXTICK) está financiado por el Ministerio Federal Alemán de Investigación, Tecnología y Espacio (BMFTR) a través del programa Prototype Fund (https://www.prototypefund.de/). Medida «Software Sprint» (2.ª promoción), junio a noviembre de 2026 (Förderkennzeichen: 16IS26S24). El código fuente completo se publica como software libre y de código abierto bajo la licencia AGPL-3.0-or-later.
+TicketCheck (proyecto de subvención NEXTICK) está financiado por el Ministerio Federal alemán de Investigación, Tecnología y Espacio (BMFTR) mediante el programa Prototype Fund (https://www.prototypefund.de/), medida de financiación «Software Sprint» (ronda 2), de junio a noviembre de 2026 (código de financiación: 16IS26S24). El código fuente completo se publica como software libre y de código abierto bajo la licencia AGPL-3.0-or-later.
 
 ## Requisitos
 
-- Nextcloud 32–35
-- PHP 8.2–8.5
-- MySQL/MariaDB o PostgreSQL]]></description>
-	<description lang="da"><![CDATA[# TicketCheck: helpdesken dér, hvor dine data bor
+- Nextcloud 32 a 35
+- PHP 8.2 a 8.5
+- MySQL o MariaDB, o PostgreSQL
+	]]></description>
+	<description lang="da"><![CDATA[
+# TicketCheck: helpdesken, dér hvor dine data ligger
 
-Komplet kundesupport i din egen Nextcloud: sager med prioriteter, kategorier og tildelinger, et Kanban-board, SLA-ure med brudalarmer og eskalationer, en søgbar vidensbase, og en gæsteportal, hvor dine kunder logger ind uden en Nextcloud-konto.
+Fuld kundesupport i din egen Nextcloud. Dertil hører sager med prioriteter, kategorier og tildelinger, et Kanban board, SLA ure med brudsadvarsler og eskalationer, en søgbar vidensdatabase og en gæsteportal, som dine kunder logger ind i uden en Nextcloud konto.
 
-Ingen licens pr. agent. Ingen SaaS-mellemmand. Ingen supportsamtaler forlader din server.
+Ingen licens pr. agent til webappen. Ingen SaaS mellemhandler. Supportsamtaler forlader ikke din server.
 
-## Hvorfor teams installerer det
+## Hvorfor teams installerer denne app
 
-- **Alt i én kø**: liste- og Kanban-visning, hurtigfiltre, massehandlinger, vedhæftninger med billedforhåndsvisning
-- **En portal, gæster rent faktisk bruger**: kunder får et login kun til helpdesken, opret sager, følg fremskridt, gennemse vidensbasen. Intet andet er tilgængeligt
-- **SLA-ure, der mener det**: mål pr. projekt, brudalarmer og eskalationer, før deadlines glipper
-- **Mail i begge retninger**: indgående post bliver til sager via IMAP; svar og en daglig digest sendes via SMTP
-- **Vidensbase, der afleder sager**: rich-text-artikler i kategorier, vist i portalen
-- **Bygget til flere kunder**: projekter holder hver klients sager, kontakter og portalbrugere rent adskilt
-- **Tal når det kræves**: diagrammer og CSV-eksport
-- **Grænseflade på 13 sprog**
+- **Alt i én kø.** Liste og Kanban visning, hurtigfiltre, samleaktioner og vedhæftninger med billedforhåndsvisning.
+- **Én portal, som gæster virkelig bruger.** Kunder får et rent helpdesk login. De opretter sager, følger forløbet og søger i vidensdatabasen. Ellers er intet tilgængeligt.
+- **SLA ure, der mener det alvorligt.** Mål pr. projekt, brudsadvarsler og eskalationer dukker op, før frister brister.
+- **Mail i begge retninger.** Indgående mails bliver til sager via IMAP. Svar og et dagligt resumé går ud via SMTP.
+- **Vidensdatabase, der fanger sager.** Rich text artikler i kategorier er direkte forbundet i portalen.
+- **Bygget til flere kunder.** Projekter holder sager, kontakter og portalbrugere for hver kunde rent adskilte.
+- **Tal efter behov.** Diagrammer og CSV eksport.
+- **Brugerflade på 13 sprog.**
 
 ## Klare grænser
 
-- Indgående mail hentes med intervaller: ikke push i realtid.
-- Revisionslinjer er append-only.
-- Deklarerede databaser: MySQL/MariaDB og PostgreSQL.
+- Indgående mails hentes i intervaller. Et realtids push findes ikke.
+- Revisionposter kan kun tilføjes.
+- Som databaser er MySQL/MariaDB og PostgreSQL deklareret.
 
-## Feedback velkommen
+## Feedback er velkommen
 
-Noget der hakker eller mangler? Åbn et GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) eller skriv til info@software-by-design.de. Meldinger fra rigtige helpdesks styrer, hvad der bygges næst.
+Halter eller mangler noget? Åbn et GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues), eller skriv til info@software-by-design.de. Meldinger fra rigtige helpdesks bestemmer, hvad vi bygger derefter.
 
-## Finansiering
+## Støtte
 
-TicketCheck (støtteprojektet NEXTICK) finansieres af det tyske forbundsministerium for forskning, teknologi og rumfart (BMFTR) gennem Prototype Fund-programmet (https://www.prototypefund.de/). Støtteprogrammet "Software Sprint" (årgang 2), juni til november 2026 (Förderkennzeichen: 16IS26S24). Den komplette kildekode udgives som fri open source-software under AGPL-3.0-or-later-licensen.
+TicketCheck (støtteprojekt NEXTICK) støttes af det tyske forbundsministerium for forskning, teknologi og rumfart (BMFTR) i støtteprogrammet Prototype Fund (https://www.prototypefund.de/), støttemåling også betegnet som Software Sprint til støtte for open source udviklere (2. årgang), juni til november 2026 (støtte kendetegn: 16IS26S24). Den fuldstændige kildekode offentliggøres som fri open source software under AGPL-3.0-or-later licensen.
 
-## Krav
+## Forudsætninger
 
-- Nextcloud 32–35
-- PHP 8.2–8.5
-- MySQL/MariaDB eller PostgreSQL]]></description>
-	<description lang="nl"><![CDATA[# TicketCheck. De helpdesk waar je data woont
+- Nextcloud 32 til 35
+- PHP 8.2 til 8.5
+- MySQL/MariaDB eller PostgreSQL
+]]></description>
+	<description lang="nl"><![CDATA[
+# TicketCheck: de helpdesk daar waar je gegevens liggen
 
-Complete klantensupport in je eigen Nextcloud: tickets met prioriteiten, categorieën en toewijzingen, een Kanban-bord, SLA-klokken met waarschuwingen bij overschrijding en escalaties, een doorzoekbare kennisbank, en een gastenportaal waar je klanten inloggen zonder Nextcloud-account.
+Volledige klantondersteuning in je eigen Nextcloud. Daarbij horen tickets met prioriteiten, categorieën en toewijzingen, een Kanbanbord, SLA-klokken met overtredingswaarschuwingen en escalaties, een doorzoekbare kennisbank en een gastenportaal waarin je klanten inloggen zonder Nextcloud-account.
 
-Geen licentie per agent. Geen SaaS-tussenpersoon. Geen supportgesprekken die je server verlaten.
+Geen licentie per medewerker voor de webapp. Geen SaaS-tussenhandelaar. Ondersteuningsgesprekken verlaten je server niet.
 
-## Waarom teams het installeren
+## Waarom teams deze app installeren
 
-- **Alles in één wachtrij**: lijst- en Kanban-weergave, snelfilters, bulkbewerkingen, bijlagen met afbeeldingsvoorbeeld
-- **Een portaal dat gasten echt gebruiken**: klanten krijgen een login alleen voor de helpdesk: tickets aanmaken, voortgang volgen, de kennisbank raadplegen. Verder is niets bereikbaar
-- **SLA-klokken die het menen**: doelen per project, waarschuwingen en escalaties voordat deadlines verlopen
-- **Mail in beide richtingen**: inkomende mail wordt tickets via IMAP; antwoorden en een dagelijkse digest gaan via SMTP de deur uit
-- **Kennisbank die tickets afvangt**: artikelen met opgemaakte tekst per categorie, direct in het portaal
-- **Gebouwd voor meerdere klanten**: projecten houden tickets, contacten en portalgebruikers van elke klant netjes gescheiden
-- **Cijfers wanneer nodig**: grafieken en CSV-export
-- **Interface in 13 talen**
+- **Alles in één wachtrij.** Lijst- en Kanban-weergave, snelle filters, verzamelacties en bijlagen met afbeeldingenvoorbeeld.
+- **Een portaal dat gasten echt gebruiken.** Klanten krijgen een zuivere helpdesklogin. Ze maken tickets aan, volgen de voortgang en doorzoeken de kennisbank. Verder is er niets bereikbaar.
+- **SLA-klokken die het serieus menen.** Doelen per project, overtredingswaarschuwingen en escalaties verschijnen voordat termijnen scheuren.
+- **Mail in beide richtingen.** Binnenkomende mails worden per IMAP tickets. Antwoorden en een dagelijkse samenvatting gaan per SMTP naar buiten.
+- **Kennisbank die tickets opvangt.** Rich-text-artikelen in categorieën zijn rechtstreeks in het portaal gekoppeld.
+- **Gebouwd voor meerdere klanten.** Projecten houden tickets, contacten en portaalgebruikers van elke klant netjes gescheiden.
+- **Cijfers als dat nodig is.** Diagrammen en CSV-export.
+- **Interface in 13 talen.**
 
 ## Duidelijke grenzen
 
-- Inkomende mail wordt intervalsgewijs opgehaald. Geen realtime push.
-- Audit-regels zijn append-only.
-- Gedeclareerde databases: MySQL/MariaDB en PostgreSQL.
+- Binnenkomende mails worden met tussenpozen opgehaald. Een realtime push bestaat niet.
+- Auditboekingen zijn alleen toevoegbaar.
+- Gedeclareerde databases zijn MySQL/MariaDB en PostgreSQL.
 
-## Feedback welkom
+## Feedback is welkom
 
-Iets hapert of ontbreekt? Open een GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) of mail naar info@software-by-design.de. Meldingen van echte helpdesks bepalen wat er hierna gebouwd wordt.
+Hapert er iets of ontbreekt er iets? Open een GitHub-issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) of schrijf naar info@software-by-design.de. Meldingen uit echte helpdesks bepalen wat er als volgende wordt gebouwd.
 
-## Financiering
+## Subsidie
 
-TicketCheck (subsidieproject NEXTICK) wordt gefinancierd door het Duitse federale ministerie van Onderzoek, Technologie en Ruimtevaart (BMFTR) via het Prototype Fund-programma (https://www.prototypefund.de/). Financieringsmaatregel "Software Sprint" (lichting 2), juni tot november 2026 (Förderkennzeichen: 16IS26S24). De volledige broncode wordt gepubliceerd als vrije open-sourcesoftware onder de AGPL-3.0-or-later-licentie.
+TicketCheck (subsidieproject NEXTICK) wordt gesubsidieerd door het Bundesministerium für Forschung, Technologie und Raumfahrt (BMFTR) in het subsidieprogramma Prototype Fund (https://www.prototypefund.de/), ondersteuningsmaatregel ook aangeduid als Software Sprint ter bevordering van open-sourceontwikkelaars (2e jaargang), juni tot en met november 2026 (subsidiecode: 16IS26S24). De volledige broncode wordt gepubliceerd als vrije open-source software onder de AGPL-3.0-or-later-licentie.
 
 ## Vereisten
 
 - Nextcloud 32–35
 - PHP 8.2–8.5
-- MySQL/MariaDB of PostgreSQL]]></description>
-	<description lang="it"><![CDATA[# TicketCheck: l'helpdesk dove vivono i tuoi dati
+- MySQL/MariaDB of PostgreSQL
+]]></description>
+	<description lang="it"><![CDATA[
+# TicketCheck: l'helpdesk dove vivono i Suoi dati
 
-Supporto clienti completo dentro il tuo Nextcloud: ticket con priorità, categorie e assegnazioni, una board Kanban, orologi SLA con avvisi di violazione ed escalation, una knowledge base ricercabile, e un portale ospiti dove i tuoi clienti accedono senza account Nextcloud.
+Supporto clienti completo dentro la Sua Nextcloud. Ticket con priorità, categorie e assegnazioni, una board Kanban, orologi SLA con avvisi di violazione ed escalation, una knowledge base ricercabile e un portale ospiti in cui i Suoi clienti accedono senza un account Nextcloud.
 
-Nessuna licenza per agente. Nessun intermediario SaaS. Nessuna conversazione di supporto lascia il tuo server.
+Nessuna licenza per agente per l'app web. Nessun intermediario SaaS. Nessuna conversazione di supporto lascia il Suo server.
 
 ## Perché i team lo installano
 
-- **Tutto in un'unica coda**: viste lista e Kanban, filtri rapidi, azioni di massa, allegati con anteprima immagini
-- **Un portale che gli ospiti usano davvero**: i clienti ricevono un accesso solo helpdesk: aprire ticket, seguire l'avanzamento, consultare la knowledge base. Nient'altro è raggiungibile
+- **Tutto in un'unica coda**: viste elenco e Kanban, filtri rapidi, azioni di massa e allegati con anteprima immagini
+- **Un portale che gli ospiti usano davvero**: i clienti ricevono un accesso limitato all'helpdesk per aprire ticket, seguire l'avanzamento e consultare la knowledge base. Nient'altro è raggiungibile
 - **SLA che fanno sul serio**: obiettivi per progetto, avvisi di violazione ed escalation prima che le scadenze slittino
-- **Posta in entrambe le direzioni**: la mail in arrivo diventa ticket via IMAP; risposte e un digest quotidiano escono via SMTP
+- **Posta in entrambe le direzioni**: la posta in arrivo diventa ticket via IMAP. Risposte e un riepilogo quotidiano escono via SMTP
 - **Knowledge base che devia i ticket**: articoli in rich text per categorie, proposti nel portale
-- **Pensato per più clienti**: i progetti tengono separati in modo pulito ticket, contatti e utenti del portale di ogni cliente
+- **Pensato per più clienti**: i progetti tengono separati in modo pulito ticket, contatti e utenti del portale di ciascun cliente
 - **Numeri quando servono**: grafici ed export CSV
 - **Interfaccia in 13 lingue**
 
 ## Limiti chiari
 
 - La posta in arrivo viene scaricata a intervalli. Niente push in tempo reale.
-- Le voci di audit sono append-only.
+- Le voci di audit sono in sola aggiunta.
 - Database dichiarati: MySQL/MariaDB e PostgreSQL.
 
 ## Feedback benvenuto
 
-Qualcosa non va o manca? Apri una GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) o scrivi a info@software-by-design.de. Le segnalazioni degli helpdesk reali decidono cosa costruiamo dopo.
+Qualcosa non va oppure manca? Apra una issue su GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) oppure scriva a info@software-by-design.de. Le segnalazioni degli helpdesk reali decidono che cosa costruiremo in seguito.
 
 ## Finanziamento
 
@@ -271,71 +282,73 @@ TicketCheck (progetto finanziato NEXTICK) è finanziato dal Ministero Federale t
 
 ## Requisiti
 
-- Nextcloud 32–35
-- PHP 8.2–8.5
-- MySQL/MariaDB o PostgreSQL]]></description>
-	<description lang="pl"><![CDATA[# TicketCheck: helpdesk tam, gdzie mieszkają Twoje dane
+- Nextcloud 32-35
+- PHP 8.2-8.5
+- MySQL/MariaDB o PostgreSQL
+	]]></description>
+	<description lang="pl"><![CDATA[# TicketCheck: helpdesk, który mieszka tam, gdzie dane
 
-Pełna obsługa klienta w Twojej własnej Nextcloud: zgłoszenia z priorytetami, kategoriami i przypisaniami, tablica Kanban, zegary SLA z alertami o naruszeniu i eskalacjami, przeszukiwalna baza wiedzy, oraz portal gościa, w którym Twoi klienci logują się bez konta Nextcloud.
+Pełne wsparcie klientów wewnątrz własnego Nextcloud: zgłoszenia z priorytetami, kategoriami i przypisaniami, tablica Kanban, zegary SLA z alertami o naruszeniach i eskalacjami, przeszukiwalna baza wiedzy oraz portal gościa, do którego klienci logują się bez konta Nextcloud.
 
-Brak licencji per agent. Brak pośrednika SaaS. Żadna rozmowa z supportem nie opuszcza Twojego serwera.
+Bez cen za agenta. Bez pośrednika SaaS. Żadne rozmowy wsparcia nie opuszczają serwera.
 
-## Dlaczego zespoły je instalują
+## Dlaczego zespoły instalują tę aplikację
 
-- **Wszystko w jednej kolejce**: widoki listy i Kanban, szybkie filtry, akcje zbiorcze, załączniki z podglądem obrazów
-- **Portal, z którego goście naprawdę korzystają**: klienci dostają login wyłącznie do helpdesku: zgłaszają tickety, śledzą postęp, przeglądają bazę wiedzy. Nic więcej nie jest dostępne
-- **SLA na serio**: cele per projekt, alerty o naruszeniu i eskalacje, zanim terminy miną
-- **Poczta w obie strony**: przychodząca poczta zamienia się w tickety przez IMAP; odpowiedzi i dzienny digest wychodzą przez SMTP
-- **Baza wiedzy, która odcina tickety**: artykuły w rich text w kategoriach, podlinkowane w portalu
-- **Zbudowane pod wielu klientów**: projekty trzymają tickety, kontakty i użytkowników portalu każdego klienta czysto osobno
-- **Liczby gdy potrzeba**: wykresy i eksport CSV
+- **Wszystko w jednej kolejce**: widoki listy i Kanban, szybkie filtry, działania zbiorcze, załączniki z podglądem obrazów
+- **Portal, z którego goście faktycznie korzystają**: klienci otrzymują logowanie wyłącznie do helpdesku: otwierają zgłoszenia, śledzą postęp, przeglądają bazę wiedzy. Nic innego nie jest osiągalne
+- **Zegary SLA, które znaczą**: cele dla każdego projektu, alerty o naruszeniach i eskalacje, zanim terminy się poślizgną
+- **Poczta w obie strony**: poczta przychodząca staje się zgłoszeniami przez IMAP, odpowiedzi i codzienne zestawienie wychodzą przez SMTP
+- **Baza wiedzy odciążająca zgłoszenia**: artykuły tekstu sformatowanego w kategoriach, powiązane w portalu
+- **Obsługa kilku klientów**: projekty czysto rozdzielają zgłoszenia, kontakty i użytkowników portalu każdego klienta
+- **Liczby, gdy są potrzebne**: wykresy i eksport CSV
 - **Interfejs w 13 językach**
 
-## Jasne granice
+## Jasne ograniczenia
 
-- Poczta przychodząca jest pobierana cyklicznie: brak push w czasie rzeczywistym.
-- Wpisy audytu są append-only.
+- Poczta przychodząca jest pobierana według harmonogramu, a nie w czasie rzeczywistym.
+- Wpisy audytu są tylko dopisywane.
 - Zadeklarowane bazy danych: MySQL/MariaDB i PostgreSQL.
 
-## Opinie mile widziane
+## Zapraszamy do przesyłania opinii
 
-Coś zgrzyta lub brakuje? Otwórz GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) lub napisz na info@software-by-design.de. Zgłoszenia z prawdziwych helpdesków decydują o tym, co powstaje dalej.
+Coś niedokończonego, czegoś brakuje? Proszę otworzyć GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) lub napisać na adres info@software-by-design.de. Zgłoszenia z rzeczywistych helpdesków kształtują to, co zbudujemy dalej.
 
 ## Finansowanie
 
-TicketCheck (projekt grantowy NEXTICK) jest finansowany przez Federalne Ministerstwo Badań, Technologii i Przestrzeni Kosmicznej (BMFTR) w ramach programu Prototype Fund (https://www.prototypefund.de/). Działanie „Software Sprint” (edycja 2), czerwiec–listopad 2026 (Förderkennzeichen: 16IS26S24). Pełny kod źródłowy jest publikowany jako wolne i otwarte oprogramowanie na licencji AGPL-3.0-or-later.
+TicketCheck, projekt grantowy NEXTICK, jest finansowany przez Niemieckie Federalne Ministerstwo Badań, Technologii i Przestrzeni Kosmicznej BMFTR w ramach programu Prototype Fund (https://www.prototypefund.de/), działanie finansujące Software Sprint, runda 2, czerwiec do listopada 2026, Förderkennzeichen: 16IS26S24. Pełny kod źródłowy jest opublikowany jako wolne oprogramowanie o otwartym kodzie źródłowym na licencji AGPL-3.0-or-later.
 
 ## Wymagania
 
 - Nextcloud 32–35
 - PHP 8.2–8.5
 - MySQL/MariaDB lub PostgreSQL]]></description>
-	<description lang="sv"><![CDATA[# TicketCheck: helpdesken där dina data bor
+	<description lang="sv"><![CDATA[
+# TicketCheck: helpdesken där dina data bor
 
-Komplett kundsupport i din egen Nextcloud: ärenden med prioriteter, kategorier och tilldelningar, en Kanban-tavla, SLA-klockor med brottslarm och eskalationer, en sökbar kunskapsbas, och en gästportal där dina kunder loggar in utan Nextcloud-konto.
+Komplett kundsupport i din egen Nextcloud. Ärenden med prioriteter, kategorier och tilldelningar, en Kanban-tavla, SLA-klockor med brottsvarningar och eskaleringar, en sökbar kunskapsbas och en gästportal där dina kunder loggar in utan Nextcloud-konto.
 
-Ingen licens per agent. Ingen SaaS-mellanhand. Inga supportsamtal lämnar din server.
+Ingen licens per agent för webbappen. Ingen SaaS-mellanhand. Inga supportärenden lämnar din server.
 
-## Varför team installerar det
+## Därför installerar team den
 
-- **Allt i en kö**: list- och Kanban-vyer, snabbfilter, massåtgärder, bilagor med bildförhandsvisning
-- **En portal som gäster faktiskt använder**: kunder får en inloggning bara för helpdesken: skapa ärenden, följa framsteg, söka i kunskapsbasen. Inget annat är nåbart
-- **SLA-klockor som menar allvar**: mål per projekt, brottslarm och eskalationer innan deadlines hinner rinna ut
-- **Mail åt båda hållen**: inkommande post blir ärenden via IMAP; svar och en daglig sammanfattning skickas via SMTP
-- **Kunskapsbas som avleder ärenden**: rich-text-artiklar i kategorier, länkade i portalen
-- **Byggd för flera kunder**: projekt håller varje kunds ärenden, kontakter och portalanvändare rent åtskilda
-- **Siffror vid behov**: diagram och CSV-export
-- **Gränssnitt på 13 språk**
+- **Allt i en kö.** List- och Kanban-vyer, snabbfilter, massåtgärder och bilagor med bildförhandsvisning.
+- **En portal som gäster faktiskt använder.** Kunder får en inloggning bara för helpdesken. Skapa ärenden, följ framsteg och sök i kunskapsbasen. Inget annat är nåbart.
+- **SLA-klockor som menar allvar.** Mål per projekt, brottsvarningar och eskaleringar innan frister hinner rinna ut.
+- **Mejl åt båda hållen.** Inkommande post blir ärenden via IMAP. Svar och en daglig sammanfattning skickas via SMTP.
+- **Kunskapsbas som avleder ärenden.** Rich text-artiklar i kategorier, länkade i portalen.
+- **Byggd för flera kunder.** Projekt håller varje kunds ärenden, kontakter och portalanvändare rent åtskilda.
+- **Siffror vid behov.** Diagram och CSV-export.
+- **Gränssnitt på 13 språk.**
 
 ## Tydliga gränser
 
-- Inkommande mail hämtas med intervall: inte push i realtid.
-- Granskningsposter är append-only.
+- Inkommande mejl hämtas med intervall, inte push i realtid.
+- Revisionsposter är append-only.
 - Deklarerade databaser: MySQL/MariaDB och PostgreSQL.
 
 ## Feedback välkommen
 
-Något som hackar eller saknas? Öppna ett GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) eller skriv till info@software-by-design.de. Rapporter från riktiga helpdesk styr vad som byggs härnäst.
+Något som hackar eller saknas? Öppna ett GitHub-ärende (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) eller skriv till info@software-by-design.de. Rapporter från riktiga helpdeskar styr vad som byggs härnäst.
 
 ## Finansiering
 
@@ -345,31 +358,33 @@ TicketCheck (bidragsprojektet NEXTICK) finansieras av det tyska federala ministe
 
 - Nextcloud 32–35
 - PHP 8.2–8.5
-- MySQL/MariaDB eller PostgreSQL]]></description>
-	<description lang="nb"><![CDATA[# TicketCheck: helpdesken der dataene dine bor
+- MySQL/MariaDB eller PostgreSQL
+]]></description>
+	<description lang="nb"><![CDATA[
+# TicketCheck: helpdesken der dataene dine bor
 
 Full kundestøtte i din egen Nextcloud: saker med prioriteter, kategorier og tildelinger, et Kanban-bord, SLA-klokker med bruddvarsler og eskaleringer, en søkbar kunnskapsbase, og en gjesteportal der kundene dine logger inn uten Nextcloud-konto.
 
 Ingen lisens per agent. Ingen SaaS-mellommann. Ingen supportsamtaler forlater serveren din.
 
-## Hvorfor team installerer det
+## Hvorfor team installerer den
 
-- **Alt i én kø**: liste- og Kanban-visning, hurtigfiltre, massehandlinger, vedlegg med bildeforhåndsvisning
-- **En portal gjestene faktisk bruker**: kunder får en innlogging kun til helpdesken: opprett saker, følg fremdriften, søk i kunnskapsbasen. Ingenting annet er tilgjengelig
-- **SLA-klokker som mener det**: mål per prosjekt, bruddvarsler og eskaleringer før frister glipper
-- **E-post i begge retninger**: innkommende post blir til saker via IMAP; svar og et daglig sammendrag sendes via SMTP
-- **Kunnskapsbase som avleder saker**: rich-text-artikler i kategorier, lenket i portalen
-- **Bygd for flere kunder**: prosjekter holder hver kundes saker, kontakter og portalbrukere rent adskilt
-- **Tall ved behov**: diagrammer og CSV-eksport
-- **Grensesnitt på 13 språk**
+- **Alt i én kø**: liste- og Kanban-visning, hurtigfiltre, massehandlinger, vedlegg med bildeforhåndsvisning.
+- **En portal gjestene faktisk bruker**: kunder får en innlogging kun til helpdesken. De oppretter saker, følger fremdriften og søker i kunnskapsbasen. Ingenting annet er tilgjengelig.
+- **SLA-klokker som mener det**: mål per prosjekt, bruddvarsler og eskaleringer før frister glipper.
+- **E-post i begge retninger**: innkommende post blir til saker via IMAP. Svar og et daglig sammendrag sendes via SMTP.
+- **Kunnskapsbase som avleder saker**: rich text artikler i kategorier, lenket i portalen.
+- **Bygd for flere kunder**: prosjekter holder hver kundes saker, kontakter og portalbrukere rent adskilt.
+- **Tall ved behov**: diagrammer og CSV-eksport.
+- **Grensesnitt på 13 språk**.
 
 ## Klare grenser
 
-- Innkommende e-post hentes med intervaller: ikke push i sanntid.
-- Revisjonslinjer er append-only.
-- Erklærte databaser: MySQL/MariaDB og PostgreSQL.
+- Innkommende e-post hentes med intervaller. Ikke push i sanntid.
+- Revisjonslinjer kan bare legges til.
+- Deklarerte databaser: MySQL/MariaDB og PostgreSQL.
 
-## Tilbakemeldinger velkommen
+## Tilbakemeldinger er velkomne
 
 Noe som hakker eller mangler? Åpne et GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) eller skriv til info@software-by-design.de. Meldinger fra ekte helpdesks styrer hva som bygges videre.
 
@@ -379,36 +394,37 @@ TicketCheck (tilskuddsprosjektet NEXTICK) finansieres av det tyske forsknings-, 
 
 ## Krav
 
-- Nextcloud 32–35
-- PHP 8.2–8.5
-- MySQL/MariaDB eller PostgreSQL]]></description>
+- Nextcloud 32 til 35
+- PHP 8.2 til 8.5
+- MySQL/MariaDB eller PostgreSQL
+]]></description>
 
 	<description lang="pt"><![CDATA[# TicketCheck. O helpdesk onde vivem os seus dados
 
-Suporte ao cliente completo dentro do seu próprio Nextcloud: tickets com prioridades, categorias e atribuições, um quadro Kanban, relógios SLA com alertas de violação e escaladas, uma base de conhecimento pesquisável, e um portal de convidados onde os seus clientes entram sem conta Nextcloud.
+Suporte ao cliente completo dentro do seu próprio Nextcloud: tickets com prioridades, categorias e atribuições, um quadro Kanban, relógios de SLA com alertas de violação e escaladas, uma base de conhecimento pesquisável e um portal de convidados onde os seus clientes entram sem conta Nextcloud.
 
 Sem licença por agente. Sem intermediário SaaS. Nenhuma conversa de suporte sai do seu servidor.
 
-## Por que as equipes o instalam
+## Porque as equipas a instalam
 
-- **Tudo numa só fila**: vistas de lista e Kanban, filtros rápidos, ações em massa, anexos com pré-visualização de imagens
-- **Um portal que os convidados realmente usam**: os clientes recebem um login só para o helpdesk: abrir tickets, acompanhar o progresso, consultar a base de conhecimento. Mais nada fica acessível
-- **SLA a sério**: objetivos por projeto, alertas de violação e escaladas antes dos prazos correrem
-- **E-mail nos dois sentidos**: o correio recebido vira tickets via IMAP; as respostas e um resumo diário saem por SMTP
-- **Base de conhecimento que desvia tickets**: artigos em rich text por categorias, ligados no portal
-- **Feito para vários clientes**: os projetos mantêm separados com clareza os tickets, contactos e utilizadores do portal de cada cliente
+- **Tudo numa só fila**: vistas de lista e Kanban, filtros rápidos, ações em massa e anexos com pré-visualização de imagens
+- **Um portal que os convidados realmente usam**: os clientes recebem um acesso só para o helpdesk, para abrir tickets, acompanhar o progresso e consultar a base de conhecimento. Mais nada fica acessível
+- **SLA levado a sério**: objetivos por projeto, alertas de violação e escaladas antes de os prazos correrem
+- **E-mail nos dois sentidos**: o correio recebido torna-se tickets via IMAP. As respostas e um resumo diário saem por SMTP
+- **Base de conhecimento que reduz tickets**: artigos em texto rico por categorias, ligados no portal
+- **Feito para vários clientes**: os projetos mantêm bem separados os tickets, os contactos e os utilizadores do portal de cada cliente
 - **Números quando precisa**: gráficos e exportação CSV
-- **Interface em 13 idiomas**
+- **Interface em 13 línguas**
 
 ## Limites claros
 
-- O correio recebido é verificado em intervalos: não é push em tempo real.
-- As entradas de auditoria são append-only.
+- O correio recebido é verificado a intervalos. Não é push em tempo real.
+- As entradas de auditoria são apenas de adição.
 - Bases de dados declaradas: MySQL/MariaDB e PostgreSQL.
 
-## Comentários bem-vindos
+## O seu feedback é bem-vindo
 
-Algo emperra ou falta? Abra uma GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) ou escreva para info@software-by-design.de. Os relatos de helpdesks reais decidem o que é construído a seguir.
+Algo emperra ou falta? Abra uma GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) ou escreva para info@software-by-design.de. Os relatos de helpdesks reais decidem o que construímos a seguir.
 
 ## Financiamento
 
@@ -420,36 +436,36 @@ O TicketCheck (projeto financiado NEXTICK) é financiado pelo Ministério Federa
 - PHP 8.2–8.5
 - MySQL/MariaDB ou PostgreSQL]]></description>
 
-	<description lang="tr"><![CDATA[# TicketCheck: verilerinizin yaşadığı yerde bir helpdesk
+	<description lang="tr"><![CDATA[# TicketCheck: yardım masası, verilerinizin kaldığı yerde
 
-Kendi Nextcloud'unuzun içinde eksiksiz müşteri desteği: öncelikler, kategoriler ve atamalar içeren talepler, bir Kanban panosu, ihlal uyarıları ve eskalasyonlarla SLA saatleri, aranabilir bilgi tabanı, ve müşterilerinizin Nextcloud hesabı olmadan giriş yaptığı bir misafir portalı.
+Kendi Nextcloud'unuzun içinde tam müşteri desteği. Öncelik, kategori ve atama içeren talepler, Kanban panosu, ihlal uyarıları ve yükseltmelerle SLA süreleri, aranabilir bilgi bankası ve müşterilerinizin Nextcloud hesabı olmadan giriş yaptığı misafir portalı burada bir arada.
 
-Temsilci başına lisans yok. SaaS aracısı yok. Destek konuşmaları sunucunuzdan çıkmaz.
+Temsilci başına ücret yok. SaaS aracısı yok. Destek görüşmeleri sunucunuzdan çıkmaz.
 
 ## Ekipler neden kuruyor
 
 - **Her şey tek kuyrukta**: liste ve Kanban görünümleri, hızlı filtreler, toplu işlemler, görsel önizlemeli ekler
-- **Misafirlerin gerçekten kullandığı bir portal**: müşteriler yalnızca helpdesk'e özel bir giriş alır: talep açar, ilerlemeyi izler, bilgi tabanını gezer. Başka hiçbir şeye erişemez
-- **Ciddi SLA saatleri**: proje başına hedefler, süreler dolmadan ihlal uyarıları ve eskalasyonlar
-- **İki yönlü e-posta**: gelen posta IMAP ile talebe dönüşür; yanıtlar ve günlük özet SMTP ile gider
-- **Talepleri karşılayan bilgi tabanı**: kategorili zengin metin makaleler, portalda bağlantılı
-- **Birden çok müşteri için tasarlandı**: projeler her müşterinin taleplerini, kişilerini ve portal kullanıcılarını düzgünce ayrı tutar
-- **Gerektiğinde rakamlar**: grafikler ve CSV dışa aktarımı
-- **13 dilde arayüz**
+- **Misafirlerin gerçekten kullandığı portal**: müşteriler yalnızca yardım masasına özel giriş alır. Talep açar, ilerlemeyi izler, bilgi bankasına bakar. Başka hiçbir şeye erişemez
+- **Sonuç alan SLA süreleri**: proje başına hedefler, süreler aşılmadan önce ihlal uyarıları ve yükseltmeler
+- **İki yönde e-posta**: gelen posta IMAP ile talebe dönüşür. Yanıtlar ve günlük özet SMTP ile gönderilir
+- **Talepleri azaltan bilgi bankası**: kategoriler hâlinde zengin metin makaleler, portalda bağlantılı
+- **Birden çok müşteri için**: projeler her müşterinin taleplerini, kişilerini ve portal kullanıcılarını temiz biçimde ayrı tutar
+- **Gerektiğinde sayılar**: grafikler ve CSV dışa aktarımı
+- **Arayüz 13 dilde**
 
-## Net sınırlar
+## Açık sınırlar
 
-- Gelen posta aralıklarla denetlenir: gerçek zamanlı push değildir.
-- Denetim kayıtları append-only'dir.
-- Beyan edilen veritabanları: MySQL/MariaDB ve PostgreSQL.
+- Gelen posta anlık gönderimle değil, belirli aralıklarla sorgulanarak alınır.
+- Denetim kayıtları yalnızca ekleme biçiminde tutulur.
+- Bildirilen veritabanları: MySQL/MariaDB ve PostgreSQL.
 
-## Geri bildirim bekliyoruz
+## Geri bildiriminizi bekliyoruz
 
-Bir şey mi aksıyor ya da eksik? Bir GitHub Issue açın (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) ya da info@software-by-design.de adresine yazın. Gerçek helpdesk'lerden gelen raporlar, sıradaki geliştirmeyi belirler.
+Pürüzlü bir yer veya eksik bir işlev mi var? GitHub Issue açın (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) veya info@software-by-design.de adresine yazın. Gerçek yardım masalarından gelen raporlar, sıradaki geliştirmeyi belirler.
 
-## Destek
+## Finansman
 
-Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) TicketCheck'i (NEXTICK hibe projesi) Prototype Fund programıyla (https://www.prototypefund.de/) destekliyor. Destek "Software Sprint" önleminin ikinci turunda, Haziran–Kasım 2026 arasında veriliyor (Förderkennzeichen: 16IS26S24). Kaynak kodun tamamı AGPL-3.0-or-later lisansıyla özgür ve açık kaynaklı yazılım olarak yayımlandı.
+TicketCheck (NEXTICK hibe projesi), Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) tarafından Prototype Fund programıyla (https://www.prototypefund.de/) desteklenmektedir. Destek, "Software Sprint" önleminin ikinci turunda Haziran ile Kasım 2026 arasında verilmiştir (Förderkennzeichen: 16IS26S24). Kaynak kodun tamamı AGPL-3.0-or-later lisansıyla özgür ve açık kaynaklı yazılım olarak yayımlanmıştır.
 
 ## Gereksinimler
 
@@ -457,57 +473,57 @@ Almanya Federal Araştırma, Teknoloji ve Uzay Bakanlığı (BMFTR) TicketCheck'
 - PHP 8.2–8.5
 - MySQL/MariaDB veya PostgreSQL]]></description>
 	<description lang="zh-hant"><![CDATA[
-# TicketCheck: 長在資料所在地的客服台
+# TicketCheck：住在您資料所在之處的服務台
 
-在您自己的 Nextcloud 內提供完整客戶支援：帶優先級、分類和指派的工單，看板檢視，帶違約告警和升級的 SLA 時鐘，可搜尋的知識庫，以及您的客戶無需 Nextcloud 帳戶即可登入的訪客入口。
+在您自己的 Nextcloud 內提供完整的客戶支援。工單包含優先級、分類與指派，另有看板檢視、附違約警示與升級的 SLA 時鐘、可搜尋的知識庫，以及讓客戶不需 Nextcloud 帳戶即可登入的訪客入口。
 
-不按坐席計價。沒有 SaaS 中間商。支援對話不離開您的伺服器。
+不按每位客服人員另行收費。沒有 SaaS 中間商。支援對話不會離開您的伺服器。
 
 ## 團隊為什麼安裝它
 
-- **一切都在一個佇列裡**：清單與看板檢視、快捷篩選、批次操作、帶圖片預覽的附件
-- **訪客真正會用的入口**：客戶獲得僅限客服台的登入：開工單、跟進進度、瀏覽知識庫；其他一律不可達
-- **動真格的 SLA 時鐘**：按專案設目標，違約告警和升級在期限溜走之前觸發
-- **雙向郵件**：來信經 IMAP 變成工單；回覆和每日摘要經 SMTP 發出
-- **能攔工單的知識庫**：分類下的富文字文章，直接在入口中連結
-- **為多客戶而生**：專案把每個客戶的工單、聯絡人和入口用戶乾淨分隔
-- **需要時的數字**：圖表和 CSV 匯出
-- **介面支援 13 種語言**
+- **所有工單集中一個佇列**：清單與看板檢視、快速篩選、批次操作，附件附圖片預覽
+- **訪客真正會使用的入口**：客戶取得僅供服務台使用的登入方式，可開立工單、追蹤進度與瀏覽知識庫，其他內容不可達
+- **真正有意義的 SLA 時鐘**：依專案設定目標，在期限溜走前寄出違約警示並升級
+- **雙向郵件**：來信透過 IMAP 變成工單，回覆與每日摘要透過 SMTP 寄出
+- **能降低工單量的知識庫**：分類下的富文字文章，並直接在入口中連結
+- **為多位客戶而建**：專案會將每位客戶的工單、聯絡人與入口使用者清楚分開
+- **需要時的數字**：圖表與 CSV 匯出
+- **13 種語言介面**
 
-## 明確邊界
+## 明確限制
 
-- 入站郵件按計畫輪詢，非即時推送。
-- 稽核條目僅附加。
-- 聲明的資料庫：MySQL/MariaDB 和 PostgreSQL。
+- 來信依排程輪詢，不是即時推播。
+- 稽核項目僅附加，不可改寫。
+- 宣告支援的資料庫：MySQL／MariaDB 與 PostgreSQL。
 
 ## 歡迎回饋
 
-有粗糙之處或缺少功能？請在 GitHub 提 issue（https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues）或致信 info@software-by-design.de。來自真實客服台的報告決定下一步構建什麼。
+發現操作不順之處，或缺少功能？請在 GitHub 開啟 Issue（https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues），或寫信給 info@software-by-design.de。來自真實服務台的回報會直接影響我們接下來製作的內容。
 
-## 資助聲明
+## 資助
 
-TicketCheck（資助專案 NEXTICK）由德國聯邦研究、技術與航太部（BMFTR）透過 Prototype Fund 計畫（https://www.prototypefund.de/）資助，資助措施「Software Sprint」（第二批），2026 年 6 月至 11 月（資助編號：16IS26S24）。完整原始碼以 AGPL-3.0-or-later 授權作為自由開源軟體發佈。
+TicketCheck（資助專案 NEXTICK）獲德國聯邦研究、技術與太空部（BMFTR）透過 Prototype Fund 計畫（https://www.prototypefund.de/）資助，資助措施為「Software Sprint」（第二輪），期間為 2026 年 6 月至 11 月，資助編號 16IS26S24。完整原始碼以 AGPL-3.0-or-later 授權，作為自由開源軟體發佈。
 
 ## 環境需求
 
 - Nextcloud 32–35
 - PHP 8.2–8.5
-- MySQL/MariaDB 或 PostgreSQL
-	]]></description>
+- MySQL／MariaDB 或 PostgreSQL
+]]></description>
 	<description lang="zh-hans"><![CDATA[
-# TicketCheck: 长在数据所在地的客服台
+# TicketCheck：客服台，就在数据所在的地方
 
-在您自己的 Nextcloud 内提供完整客户支持：带优先级、分类和指派的工单，看板视图，带违约告警和升级的 SLA 时钟，可搜索的知识库，以及您的客户无需 Nextcloud 账户即可登录的访客门户。
+完整的客户支持就在您自己的 Nextcloud 里：带优先级、分类和指派的工单，看板视图，带违约告警和升级提醒的 SLA 计时，可搜索的知识库。客户还有一个访客门户，不用 Nextcloud 账户也能登录开单、跟进度、查文章。
 
-不按坐席计价。没有 SaaS 中间商。支持对话不离开您的服务器。
+不按席位收费。没有 SaaS 中间商。支持对话不离开您的服务器。
 
 ## 团队为什么安装它
 
 - **一切都在一个队列里**：列表与看板视图、快捷筛选、批量操作、带图片预览的附件
 - **访客真正会用的门户**：客户获得仅限客服台的登录：开工单、跟进进度、浏览知识库；其他一律不可达
-- **动真格的 SLA 时钟**：按项目设目标，违约告警和升级在期限溜走之前触发
+- **认真的 SLA 计时**：每个项目单独设目标。快违约时告警，该升级时升级，不等期限溜走
 - **双向邮件**：来信经 IMAP 变成工单；回复和每日摘要经 SMTP 发出
-- **能拦工单的知识库**：分类下的富文本文章，直接在门户中链接
+- **能拦下工单的知识库**：分类下的富文本文章直接挂在门户里，客户先自助，省得开单
 - **为多客户而生**：项目把每个客户的工单、联系人和门户用户干净分隔
 - **需要时的数字**：图表和 CSV 导出
 - **界面支持 13 种语言**
@@ -520,7 +536,7 @@ TicketCheck（資助專案 NEXTICK）由德國聯邦研究、技術與航太部�
 
 ## 欢迎反馈
 
-有粗糙之处或缺少功能？请在 GitHub 提 issue（https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues）或致信 info@software-by-design.de。来自真实客服台的报告决定下一步构建什么。
+遇到不顺手的地方或缺功能？请在 GitHub 提交 Issue（https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues），或写信到 info@software-by-design.de。来自真实客服台的报告会决定接下来做什么。
 
 ## 资助声明
 
@@ -533,43 +549,43 @@ TicketCheck（资助项目 NEXTICK）由德国联邦研究、技术与航天部�
 - MySQL/MariaDB 或 PostgreSQL
 	]]></description>
 	<description lang="ru"><![CDATA[
-# TicketCheck: хелпдеск там, где лежат ваши данные
+# TicketCheck: служба поддержки там, где лежат ваши данные
 
-Полноценная поддержка клиентов внутри вашего собственного Nextcloud: тикеты с приоритетами, категориями и назначениями, доска Kanban, SLA-часы с оповещениями о нарушениях и эскалациями, поисковая база знаний и гостевой портал, куда ваши клиенты входят без аккаунта Nextcloud.
+Полная поддержка клиентов в вашем собственном Nextcloud. Сюда относятся заявки с приоритетами, категориями и назначениями, канбан доска, часы SLA с предупреждениями о нарушениях и эскалациями, поисковая база знаний и гостевой портал, в который ваши клиенты входят без учётной записи Nextcloud.
 
-Без цены за агента. Без SaaS-посредника. Никакие разговоры с клиентами не покидают ваш сервер.
+Без лицензии на агента для веб приложения. Без SaaS посредника. Беседы поддержки ваш сервер не покидают.
 
-## Почему команды её ставят
+## Почему команды его ставят
 
-- **Всё в одной очереди**: списковый и канбан-виды, быстрые фильтры, массовые действия, вложения с предпросмотром картинок
-- **Портал, которым гости реально пользуются**: клиенты получают вход только в хелпдеск: открыть тикет, следить за ходом, листать базу знаний; больше ничего недоступно
-- **SLA-часы, которые всерьёз**: цели на проект, оповещения о нарушениях и эскалации до того, как сроки сорвутся
-- **Почта в обе стороны**: входящие письма становятся тикетами через IMAP; ответы и ежедневный дайджест уходят через SMTP
-- **База знаний, которая отбивает тикеты**: rich-text статьи в категориях, ссылки прямо в портале
-- **Построена под нескольких клиентов**: проекты держат тикеты, контакты и портальных пользователей каждого клиента чисто разделёнными
-- **Цифры когда нужны**: графики и CSV-экспорт
-- **Интерфейс на 13 языках**
+- **Всё в одной очереди.** Списковое представление и канбан, быстрые фильтры, массовые действия и вложения с предпросмотром изображений.
+- **Портал, которым гости правда пользуются.** Клиенты получают чистый вход службы поддержки. Они создают заявки, отслеживают ход и ищут в базе знаний. Больше ничего не доступно.
+- **Часы SLA, которые серьёзны.** Цели по проектам, предупреждения о нарушениях и эскалации появляются до срыва сроков.
+- **Почта в обе стороны.** Входящие письма по IMAP становятся заявками. Ответы и ежедневная сводка уходят по SMTP.
+- **База знаний, которая перехватывает заявки.** Статьи с форматированным текстом по категориям связаны прямо в портале.
+- **Построено для нескольких клиентов.** Проекты держат заявки, контакты и пользователей портала каждого клиента чисто раздельно.
+- **Цифры при необходимости.** Диаграммы и экспорт в CSV.
+- **Интерфейс на 13 языках.**
 
-## Чёткие границы
+## Ясные границы
 
-- Входящая почта опрашивается по расписанию, не real-time push.
-- Записи аудита: append-only.
-- Заявленные базы данных: MySQL/MariaDB и PostgreSQL.
+- Входящие письма забираются по интервалу. Push в реальном времени нет.
+- Записи аудита только дополняются.
+- В качестве баз данных заявлены MySQL/MariaDB и PostgreSQL.
 
 ## Обратная связь приветствуется
 
-Что-то шероховато, чего-то не хватает? Откройте issue на GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) или напишите на info@software-by-design.de. Отчёты из реальных хелпдесков определяют, что строится дальше.
+Что-то клинит или не хватает? Откройте GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) или напишите на info@software-by-design.de. Сообщения из настоящих служб поддержки определяют, что будет построено дальше.
 
 ## Финансирование
 
-TicketCheck (грантовый проект NEXTICK) финансируется Федеральным министерством исследований, технологий и космоса Германии (BMFTR) в рамках программы Prototype Fund (https://www.prototypefund.de/), мера «Software Sprint» (второй поток), с июня по ноябрь 2026 (Förderkennzeichen: 16IS26S24). Полный исходный код опубликован как свободное ПО с открытым кодом под лицензией AGPL-3.0-or-later.
+TicketCheck (финансируемый проект NEXTICK) финансируется Федеральным министерством исследований, технологий и космоса (BMFTR) в программе Prototype Fund (https://www.prototypefund.de/), мера финансирования также называется Software Sprint для поддержки разработчиков открытого ПО (2 й поток), июнь по ноябрь 2026 (номер финансирования: 16IS26S24). Полный исходный код публикуется как свободное ПО с открытым исходным кодом под лицензией AGPL-3.0-or-later.
 
 ## Требования
 
 - Nextcloud 32–35
 - PHP 8.2–8.5
 - MySQL/MariaDB или PostgreSQL
-	]]></description>
+]]></description>
 
 	<version>2.9.0</version>
 	<licence>agpl</licence>
