@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Nested MIME in inbound mail fallback (issue #33):** when a mail's BODYSTRUCTURE cannot be read and the collector falls back to the raw `BODY[TEXT]` payload, the MIME tree is now walked recursively — nested `multipart/*` containers (the common Outlook `mixed → alternative`/`related` shapes) and `message/rfc822` forwards — and each leaf is decoded by its own `Content-Transfer-Encoding` and charset. Attached text files (`name=`/`filename=`/attachment disposition) are no longer mistaken for the mail body, and stray `--` lines inside a declared text body can no longer split it apart.
+
 ## 2.9.0 - 2026-12-14
 
 ### Added

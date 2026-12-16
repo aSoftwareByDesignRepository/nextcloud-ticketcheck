@@ -315,6 +315,68 @@ class InboundMailSyncServiceTest extends TestCase
 		fclose($serverEnd);
 	}
 
+	/**
+	 * Issue #33 — TEXT fallback on the Outlook shape: multipart/mixed
+	 * wrapping an inner multipart/alternative whose leaves carry their own
+	 * Content-Transfer-Encoding. Without recursion the readable text sits
+	 * one level below the top boundary and the body comes out empty or raw.
+	 */
+	public function testNestedMultipartMimeSoupIsReducedToReadableText(): void
+	{
+		$header = "From: customer@example.com\r\nTo: support@example.com\r\nSubject: Hilfe\r\nMessage-ID: <m8@x>\r\n\r\n";
+		$mimeBody = "--_011_outer\r\n"
+			. "Content-Type: multipart/alternative; boundary=\"_000_inner\"\r\n\r\n"
+			. "--_000_inner\r\n"
+			. "Content-Type: text/plain; charset=\"utf-8\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n\r\n"
+			. base64_encode("Bitte um Rückruf, mein Antrag geht nicht.") . "\r\n"
+			. "--_000_inner\r\n"
+			. "Content-Type: text/html; charset=\"utf-8\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n\r\n"
+			. base64_encode('<html><body><p>Bitte um Rückruf</p></body></html>') . "\r\n"
+			. "--_000_inner--\r\n"
+			. "--_011_outer\r\n"
+			. "Content-Type: application/pdf; name=\"beleg.pdf\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n"
+			. "Content-Disposition: attachment; filename=\"beleg.pdf\"\r\n\r\n"
+			. base64_encode('pdf-bytes') . "\r\n"
+			. "--_011_outer--\r\n";
+
+		$pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		self::assertIsArray($pair);
+		[$clientEnd, $serverEnd] = $pair;
+		stream_set_blocking($clientEnd, true);
+		stream_set_timeout($clientEnd, 5);
+		fwrite($serverEnd,
+			"* 6 EXISTS\r\n* OK [UIDVALIDITY 42] ok\r\n* OK [UIDNEXT 52] ok\r\nT0001 OK SELECT\r\n"
+			. "* SEARCH 51\r\nT0002 OK SEARCH\r\n"
+			. '* 1 FETCH (UID 51 INTERNALDATE "10-Oct-2026 12:00:00 +0000" FLAGS () BODY[HEADER] {' . strlen($header) . "}\r\n"
+			. $header . ")\r\nT0003 OK FETCH\r\n"
+			// Broken BODYSTRUCTURE reply → BODY[TEXT] fallback path
+			. "* 1 FETCH (BODYSTRUCTURE NIL)\r\nT0004 OK FETCH\r\n"
+			. '* 1 FETCH (BODY[TEXT] {' . strlen($mimeBody) . "}\r\n" . $mimeBody . ")\r\nT0005 OK FETCH\r\n"
+			. "T0006 OK STORE\r\n"
+		);
+		$client = ImapSyncClient::fromStream($clientEnd);
+
+		$this->processor->expects(self::once())
+			->method('processInboundMessage')
+			->with(
+				self::callback(fn (array $msg) =>
+					str_contains($msg['text'], 'Bitte um Rückruf, mein Antrag geht nicht.')
+					&& !str_contains($msg['text'], 'boundary')
+					&& !str_contains($msg['text'], 'Content-Type')
+					&& !str_contains($msg['text'], '_000_inner')
+				),
+				self::anything(), self::anything(), self::anything(), self::anything()
+			)
+			->willReturn(['action' => InboundMessage::ACTION_TICKET_CREATED, 'ticket_id' => 7]);
+
+		$r = $this->service->sync(static fn (array $connect) => ['ok' => true, 'client' => $client]);
+		self::assertSame('ok', $r['status']);
+		fclose($serverEnd);
+	}
+
 	/** Retryable outcome: cursor must NOT advance past the blocked uid. */
 	public function testRetryableMessageHoldsCursor(): void
 	{

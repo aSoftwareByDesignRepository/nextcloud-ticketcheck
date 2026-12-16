@@ -165,4 +165,140 @@ class MailToTextTest extends TestCase
 			. base64_encode("Grüße!") . "\r\n";
 		self::assertSame('Grüße!', MailToText::extractBestMimeText($raw));
 	}
+
+	// ---------- nested multiparts (issue #33) ----------
+
+	/**
+	 * The reported shape: multipart/mixed whose first part is itself a
+	 * multipart/alternative — the readable leaves sit one level down and
+	 * carry their own inner Content-Transfer-Encoding.
+	 */
+	public function testExtractBestMimeTextNestedMixedAlternative(): void
+	{
+		$mime = "--_011_outer\r\n"
+			. "Content-Type: multipart/alternative; boundary=\"_000_inner\"\r\n\r\n"
+			. "--_000_inner\r\n"
+			. "Content-Type: text/plain; charset=\"utf-8\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n\r\n"
+			. base64_encode("Dies ist mein Problem — bitte um Rückruf.") . "\r\n"
+			. "--_000_inner\r\n"
+			. "Content-Type: text/html; charset=\"utf-8\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n\r\n"
+			. base64_encode('<p>HTML Fassung</p>') . "\r\n"
+			. "--_000_inner--\r\n"
+			. "--_011_outer\r\n"
+			. "Content-Type: application/pdf; name=\"beleg.pdf\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n"
+			. "Content-Disposition: attachment; filename=\"beleg.pdf\"\r\n\r\n"
+			. base64_encode('pdf-bytes') . "\r\n"
+			. "--_011_outer--\r\n";
+		$out = MailToText::extractBestMimeText($mime);
+		self::assertSame('Dies ist mein Problem — bitte um Rückruf.', $out);
+	}
+
+	/**
+	 * Attachment leaf before the nested alternative: the top-level scan must
+	 * still reach the inner part instead of giving up or leaking the inner
+	 * boundary declaration into the body.
+	 */
+	public function testExtractBestMimeTextNestedAfterAttachment(): void
+	{
+		$mime = "--outer\r\n"
+			. "Content-Type: application/pdf; name=\"scan.pdf\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n"
+			. "Content-Disposition: attachment; filename=\"scan.pdf\"\r\n\r\n"
+			. base64_encode('binary-pdf') . "\r\n"
+			. "--outer\r\n"
+			. "Content-Type: multipart/alternative; boundary=inner\r\n\r\n"
+			. "--inner\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+			. "Rückruf bitte\r\n"
+			. "--inner\r\n"
+			. "Content-Type: text/html; charset=utf-8\r\n\r\n"
+			. "<p>Rückruf bitte</p>\r\n"
+			. "--inner--\r\n"
+			. "--outer--\r\n";
+		$out = MailToText::extractBestMimeText($mime);
+		self::assertSame('Rückruf bitte', $out);
+		self::assertStringNotContainsString('boundary', $out);
+		self::assertStringNotContainsString('Content-Type', $out);
+	}
+
+	/** related → alternative → plain: two nesting levels deep. */
+	public function testExtractBestMimeTextRelatedWrappingAlternative(): void
+	{
+		$mime = "--mix\r\n"
+			. "Content-Type: multipart/related; boundary=rel\r\n\r\n"
+			. "--rel\r\n"
+			. "Content-Type: multipart/alternative; boundary=alt\r\n\r\n"
+			. "--alt\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n"
+			. "Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+			. quoted_printable_encode("Tiefe Grüße") . "\r\n"
+			. "--alt--\r\n"
+			. "--rel\r\n"
+			. "Content-Type: image/png; name=\"logo.png\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n"
+			. "Content-Disposition: inline; filename=\"logo.png\"\r\n\r\n"
+			. base64_encode('png') . "\r\n"
+			. "--rel--\r\n"
+			. "--mix--\r\n";
+		self::assertSame('Tiefe Grüße', MailToText::extractBestMimeText($mime));
+	}
+
+	/** A forwarded message/rfc822 part is a whole message — recurse into it. */
+	public function testExtractBestMimeTextEmbeddedRfc822(): void
+	{
+		$mime = "--fwd\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+			. "Siehe unten.\r\n"
+			. "--fwd\r\n"
+			. "Content-Type: message/rfc822\r\n\r\n"
+			. "From: kunde@example.com\r\nSubject: Original\r\n"
+			. "Content-Type: multipart/alternative; boundary=em\r\n\r\n"
+			. "--em\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n"
+			. "Content-Transfer-Encoding: base64\r\n\r\n"
+			. base64_encode("ursprünglicher Text") . "\r\n"
+			. "--em--\r\n"
+			. "--fwd--\r\n";
+		// First text/plain leaf wins — the cover note, not the forward.
+		self::assertSame('Siehe unten.', MailToText::extractBestMimeText($mime));
+	}
+
+	/** An attached .txt is a file leaf, never the mail body. */
+	public function testExtractBestMimeTextAttachedTextFileIsNotBody(): void
+	{
+		$mime = "--m\r\n"
+			. "Content-Type: text/plain; name=\"notizen.txt\"\r\n"
+			. "Content-Transfer-Encoding: base64\r\n"
+			. "Content-Disposition: attachment; filename=\"notizen.txt\"\r\n\r\n"
+			. base64_encode('DATEI-INHALT NICHT BODY') . "\r\n"
+			. "--m\r\n"
+			. "Content-Type: multipart/alternative; boundary=a\r\n\r\n"
+			. "--a\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+			. "echter Body\r\n"
+			. "--a--\r\n"
+			. "--m--\r\n";
+		$out = MailToText::extractBestMimeText($mime);
+		self::assertSame('echter Body', $out);
+	}
+
+	/** '--' lines inside a declared text/plain body are text, not structure. */
+	public function testExtractBestMimeTextDashesInDeclaredTextStayText(): void
+	{
+		$raw = "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+			. "Zeile eins\n-- Signatur --\nZeile zwei\n--ende--\n";
+		$out = MailToText::extractBestMimeText($raw);
+		self::assertStringContainsString('Zeile eins', $out);
+		self::assertStringContainsString('Zeile zwei', $out);
+	}
+
+	/** Declared multipart boundary that never occurs → empty, never garbage. */
+	public function testExtractBestMimeTextDeclaredBoundaryMissing(): void
+	{
+		$raw = "Content-Type: multipart/mixed; boundary=never-used\r\n\r\njust text\r\n";
+		self::assertSame('', MailToText::extractBestMimeText($raw));
+	}
 }

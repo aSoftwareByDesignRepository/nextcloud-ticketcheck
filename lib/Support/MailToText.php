@@ -7,11 +7,14 @@ namespace OCA\Ticketcheck\Support;
 /**
  * Mail body → readable UTF-8 plain text for ticket descriptions/comments.
  *
- * Two failure modes this class exists to kill (issue #11):
+ * Failure modes this class exists to kill:
  *  - raw strip_tags() on HTML mail leaves <style>/<script> SOURCE as visible
  *    "code" and glues every word together (no line breaks for <br>/<p>);
  *  - transfer-decoding a MIME part without its declared charset produces
- *    mojibake for anything that is not UTF-8 or Windows-1252.
+ *    mojibake for anything that is not UTF-8 or Windows-1252 (issue #11);
+ *  - a single-level MIME scan cannot see inside nested multipart/*
+ *    containers (mixed → alternative, message/rfc822 forwards) — the
+ *    readable leaves sit one or more levels down (issue #33).
  *
  * Pure functions — no I/O, fully unit-testable.
  */
@@ -163,8 +166,11 @@ final class MailToText
 	/**
 	 * Fallback for when no BODYSTRUCTURE is available: IMAP BODY[TEXT] on a
 	 * multipart message returns the WHOLE MIME payload — boundaries, part
-	 * headers and base64 included. Extract the best readable text part
-	 * (text/plain preferred, text/html converted); non-multipart input is
+	 * headers and base64 included. Walk the MIME tree recursively — nested
+	 * multipart/* containers (mixed → alternative is the Outlook default,
+	 * issue #33) and message/rfc822 forwards alike — and extract the best
+	 * readable text leaf (text/plain preferred, text/html returned for the
+	 * caller's looksLikeHtml → htmlToText pass). Non-multipart input is
 	 * returned transfer-decoded as-is.
 	 */
 	public static function extractBestMimeText(string $raw): string
@@ -172,42 +178,9 @@ final class MailToText
 		if (trim($raw) === '') {
 			return '';
 		}
-		$boundary = self::detectBoundary($raw);
-		if ($boundary === null) {
-			// No multipart markers — may still be a lone encoded part header
-			// blob or plain text; hand back decoded.
-			return self::maybeDecodeSinglePart($raw);
-		}
-
 		$plain = null;
 		$html = null;
-		foreach (explode('--' . $boundary, $raw) as $chunk) {
-			$chunk = ltrim($chunk, "\r\n");
-			if ($chunk === '' || str_starts_with($chunk, '--')) {
-				continue;
-			}
-			[$headers, $body] = self::splitHeadersBody($chunk);
-			if ($body === '') {
-				continue;
-			}
-			$ct = mb_strtolower(self::headerValue($headers, 'content-type'));
-			$charset = '';
-			if (preg_match('/charset\s*=\s*"?([a-z0-9._-]+)"?/i', $ct, $m) === 1) {
-				$charset = $m[1];
-			}
-			$decoded = self::decodeTransfer(
-				$body,
-				self::headerValue($headers, 'content-transfer-encoding'),
-				$charset,
-			);
-			if (str_starts_with($ct, 'text/plain')) {
-				$plain = $decoded;
-			} elseif (str_starts_with($ct, 'text/html')) {
-				$html = $decoded;
-			}
-			// Nested multipart/related inside the boundary: ignored — the
-			// readable part is almost always a sibling leaf here.
-		}
+		self::collectMimeText($raw, null, 0, $plain, $html);
 		if (is_string($plain) && trim($plain) !== '') {
 			return trim($plain);
 		}
@@ -218,22 +191,221 @@ final class MailToText
 		return '';
 	}
 
-	private static function detectBoundary(string $raw): ?string
+	/** MIME nesting cap — real mail nests < ~6 levels. */
+	private const MIME_MAX_DEPTH = 32;
+
+	/**
+	 * Walk a MIME blob — top-level BODY[TEXT] (no message headers), an
+	 * embedded message/rfc822 (headers lead the blob), or a multipart body —
+	 * and collect the first usable text/plain and text/html leaf bodies.
+	 *
+	 * @param ?string $boundary governing boundary when the caller already
+	 *                          parsed it off the part's Content-Type header;
+	 *                          null to detect it from the blob itself.
+	 */
+	private static function collectMimeText(string $raw, ?string $boundary, int $depth, ?string &$plain, ?string &$html): void
 	{
-		if (preg_match('/\bboundary\s*=\s*"([^"]+)"/i', $raw, $m) === 1) {
-			return $m[1];
+		if ($depth > self::MIME_MAX_DEPTH || trim($raw) === '') {
+			return;
 		}
-		if (preg_match('/\bboundary\s*=\s*([^;\s]+)/i', $raw, $m) === 1) {
-			return trim($m[1], " \t\"'");
+		$boundary ??= self::multipartBoundary($raw);
+		if ($boundary === null) {
+			[$headers, $body] = self::splitHeadersBody($raw);
+			self::acceptLeaf($headers, $body, $plain, $html);
+
+			return;
 		}
-		if (preg_match('/^--([^\r\n]+)\r?$/m', $raw, $m) === 1) {
-			$candidate = trim($m[1]);
-			if ($candidate !== '' && !str_ends_with($candidate, '--')) {
-				return $candidate;
+		foreach (self::boundaryChunks($raw, $boundary) as $chunk) {
+			[$headers, $body] = self::splitHeadersBody($chunk);
+			if (trim($headers) === '' && trim($body) === '') {
+				continue;
+			}
+			$ct = mb_strtolower(self::headerValue($headers, 'content-type'));
+			if (str_starts_with($ct, 'multipart/')) {
+				// The nested boundary is declared on the part's Content-Type,
+				// not inside its body — hand it down explicitly.
+				$inner = self::paramValue($ct, 'boundary');
+				self::collectMimeText($body, $inner !== '' ? $inner : null, $depth + 1, $plain, $html);
+				continue;
+			}
+			if (str_starts_with($ct, 'message/rfc822')) {
+				// Forwarded/attached message: the part body is a complete
+				// message whose own headers declare its structure.
+				self::collectMimeText($body, null, $depth + 1, $plain, $html);
+				continue;
+			}
+			self::acceptLeaf($headers, $body, $plain, $html);
+		}
+	}
+
+	/**
+	 * Decode one leaf part and stash it when it is body text. Skips
+	 * attachment-class leaves (an attached .txt/.html is a file, not the
+	 * mail body) and non-text types.
+	 */
+	private static function acceptLeaf(string $headers, string $body, ?string &$plain, ?string &$html): void
+	{
+		$ct = mb_strtolower(self::headerValue($headers, 'content-type'));
+		$disp = mb_strtolower(self::headerValue($headers, 'content-disposition'));
+		if (str_starts_with($disp, 'attachment')
+			|| self::paramValue($ct, 'name') !== ''
+			|| self::paramValue($disp, 'filename') !== ''
+		) {
+			return;
+		}
+		// No Content-Type at all defaults to text/plain (RFC 2046 §5.1).
+		if ($ct !== '' && !str_starts_with($ct, 'text/plain') && !str_starts_with($ct, 'text/html')) {
+			return;
+		}
+		$decoded = self::decodeTransfer(
+			$body,
+			self::headerValue($headers, 'content-transfer-encoding'),
+			self::paramValue($ct, 'charset'),
+		);
+		if (trim($decoded) === '') {
+			return;
+		}
+		if (str_starts_with($ct, 'text/html')) {
+			if ($html === null) {
+				$html = $decoded;
+			}
+		} elseif ($plain === null) {
+			$plain = $decoded;
+		}
+	}
+
+	/**
+	 * The boundary governing a blob: the declared multipart boundary on its
+	 * leading header block when that block parses as RFC 822 headers, else
+	 * the first delimiter line that has a matching closing delimiter. Null
+	 * means the blob is a leaf, not a multipart body.
+	 */
+	private static function multipartBoundary(string $raw): ?string
+	{
+		[$head] = self::splitHeadersBody($raw);
+		if (self::looksLikeHeaderBlock($head)) {
+			$ct = self::headerValue($head, 'content-type');
+			if (stripos(ltrim($ct), 'multipart/') !== 0) {
+				// Headers naming a non-multipart type → single leaf. A '--'
+				// line inside a declared text body must stay text.
+				return null;
+			}
+			$declared = self::paramValue($ct, 'boundary');
+			if ($declared !== '') {
+				return $declared;
+			}
+			// Declared multipart without a boundary param is malformed —
+			// salvage via the delimiter scan below.
+		}
+
+		return self::firstDelimiterBoundary($raw);
+	}
+
+	/**
+	 * First `--token` line that also has a `--token--` closing delimiter
+	 * later in the blob. The outermost delimiter comes first in document
+	 * order, so this picks the top-level boundary — never a nested one.
+	 */
+	private static function firstDelimiterBoundary(string $raw): ?string
+	{
+		if (preg_match_all('/^--([^\r\n]+?)(--)?[ \t]*\r?$/m', $raw, $m, PREG_SET_ORDER) === 0) {
+			return null;
+		}
+		foreach ($m as $match) {
+			if (($match[2] ?? '') === '--') {
+				continue; // a closing delimiter, not a part start
+			}
+			$token = trim($match[1]);
+			if ($token === '') {
+				continue;
+			}
+			if (preg_match('/^--' . preg_quote($token, '/') . '--[ \t]*\r?$/m', $raw) === 1) {
+				return $token;
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * Part segments between a boundary's delimiters. The preamble (before
+	 * the first delimiter) and the epilogue (after the closing delimiter)
+	 * are not parts and are dropped. A missing closing delimiter yields
+	 * every segment anyway — truncated mail still gets salvaged.
+	 *
+	 * Delimiters are located by offset rather than preg_split capture
+	 * interleaving: a non-participating optional group is simply omitted
+	 * from preg_split output on modern PHP, which would misalign segments.
+	 *
+	 * @return list<string>
+	 */
+	private static function boundaryChunks(string $raw, string $boundary): array
+	{
+		if (preg_match_all(
+			'/^--' . preg_quote($boundary, '/') . '(--)?[ \t]*\r?$/m',
+			$raw,
+			$m,
+			PREG_OFFSET_CAPTURE | PREG_SET_ORDER,
+		) === 0) {
+			return [];
+		}
+		$chunks = [];
+		$count = count($m);
+		for ($i = 0; $i < $count; $i++) {
+			// A closing delimiter (--token--) ends the multipart body —
+			// everything after it is the epilogue.
+			if (($m[$i][1][1] ?? -1) !== -1 && $m[$i][1][0] === '--') {
+				break;
+			}
+			$start = $m[$i][0][1] + strlen($m[$i][0][0]);
+			$end = $i + 1 < $count ? $m[$i + 1][0][1] : strlen($raw);
+			$chunks[] = substr($raw, $start, $end - $start);
+		}
+
+		return $chunks;
+	}
+
+	/**
+	 * Does a head block parse as RFC 822 headers? Every non-empty line must
+	 * be `Token:` or a whitespace-folded continuation — anything else is a
+	 * preamble or plain text, never a header block.
+	 */
+	private static function looksLikeHeaderBlock(string $head): bool
+	{
+		$head = trim($head);
+		if ($head === '') {
+			return false;
+		}
+		foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $head)) as $line) {
+			if ($line === '') {
+				continue;
+			}
+			if ($line[0] === ' ' || $line[0] === "\t") {
+				continue;
+			}
+			if (preg_match('/^[!-9;-~]+\s*:/', $line) !== 1) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * `name=value` / `name="value"` parameter out of a header line
+	 * (charset, boundary, name, filename). Folded values are already
+	 * unfolded by headerValue().
+	 */
+	private static function paramValue(string $headerValue, string $name): string
+	{
+		if (preg_match('/\b' . preg_quote($name, '/') . '\s*=\s*"([^"]*)"/i', $headerValue, $m) === 1) {
+			return trim($m[1]);
+		}
+		if (preg_match('/\b' . preg_quote($name, '/') . '\s*=\s*([^;\s]+)/i', $headerValue, $m) === 1) {
+			return trim($m[1], " \t\"'");
+		}
+
+		return '';
 	}
 
 	/** @return array{0:string,1:string} */
@@ -259,27 +431,4 @@ final class MailToText
 		return trim($m[1]);
 	}
 
-	/**
-	 * Single-part heuristic decode for unlabeled bodies: QP/base64 only when
-	 * the payload is clearly encoded, never guessing on readable text.
-	 */
-	private static function maybeDecodeSinglePart(string $raw): string
-	{
-		$head = substr($raw, 0, 8192);
-		$cte = self::headerValue($head, 'content-transfer-encoding');
-		$charset = '';
-		$ct = self::headerValue($head, 'content-type');
-		if (preg_match('/charset\s*=\s*"?([a-z0-9._-]+)"?/i', $ct, $m) === 1) {
-			$charset = $m[1];
-		}
-		if ($cte !== '') {
-			[$h, $body] = self::splitHeadersBody($raw);
-			$decoded = self::decodeTransfer($body !== '' ? $body : $raw, $cte, $charset);
-			if (trim($decoded) !== '') {
-				return $decoded;
-			}
-		}
-
-		return self::ensureUtf8($raw);
-	}
 }
