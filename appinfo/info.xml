@@ -8,7 +8,7 @@
 	<name>TicketCheck</name>
 	<summary>Helpdesk with a guest portal: tickets, Kanban, SLA alerts, knowledge base and two-way email on your Nextcloud</summary>
 	<summary lang="de">Helpdesk mit Gästeportal, Tickets, Kanban, SLA-Warnungen, Wissensdatenbank und E-Mail-Anbindung in Ihrer Nextcloud</summary>
-	<summary lang="fr">Helpdesk avec portail invité : tickets, Kanban, alertes SLA, base de connaissances et e-mail bidirectionnel dans votre Nextcloud.</summary>
+	<summary lang="fr">Helpdesk avec portail invité : tickets, Kanban, alertes SLA, base de connaissances et e-mail bidirectionnel sur Nextcloud</summary>
 	<summary lang="es">Helpdesk con portal de invitados: tickets, Kanban, alertas SLA, base de conocimientos y correo bidireccional en su Nextcloud.</summary>
 	<summary lang="da">Helpdesk med gæsteportal, sager, Kanban, SLA advarsler, vidensdatabase og e-mail forbindelse i din Nextcloud</summary>
 	<summary lang="nl">Helpdesk met gastenportaal, tickets, Kanban, SLA-waarschuwingen, een kennisbank en e-mailkoppeling in je Nextcloud.</summary>
@@ -18,7 +18,7 @@
 	<summary lang="nb">Helpdesk med gjesteportal: saker, Kanban, SLA-varsler, kunnskapsbase og toveis e-post i din Nextcloud.</summary>
 	<summary lang="pt">Helpdesk com portal de convidados no seu Nextcloud: tickets, Kanban, alertas de SLA, base de conhecimento e e-mail bidirecional.</summary>
 	<summary lang="tr">Misafir portalı olan yardım masası: talepler, Kanban, SLA uyarıları, bilgi bankası ve Nextcloud'unuzda çift yönlü e-posta</summary>
-	<summary lang="ru">Служба поддержки с гостевым порталом: заявки, канбан, предупреждения SLA, база знаний и связь по электронной почте в вашем Nextcloud</summary>
+	<summary lang="ru">Служба поддержки с гостевым порталом: заявки, канбан, предупреждения SLA, база знаний и связь по e-mail в вашем Nextcloud</summary>
 	<summary lang="zh-hans">带访客门户的客服台：工单、看板、SLA 告警、知识库与双向邮件，尽在您的 Nextcloud</summary>
 	<summary lang="zh-hant">附訪客入口的服務台：工單、看板、SLA 警示、知識庫與雙向郵件，盡在您的 Nextcloud。</summary>
 	<description><![CDATA[# TicketCheck: the helpdesk that lives where your data does
