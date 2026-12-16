@@ -358,6 +358,10 @@ class SettingsController extends Controller
             return ['agentAccess' => ['visible' => false]];
         }
         \OCP\Util::addScript(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'agent-access');
+        // #29: the mint/secret/revoke dialogs emit the pack's dialog /
+        // choice-card / form-row classes — load the synced pack instead of
+        // carrying forked mirrors of its recipes in agent-access.css.
+        \OCP\Util::addStyle(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'common/transfer');
         \OCP\Util::addStyle(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'agent-access');
         $uid = (string)($this->permissionService->getCurrentUserId() ?? '');
         return ['agentAccess' => $this->agentSettings->payload($uid)];
@@ -2475,7 +2479,10 @@ class SettingsController extends Controller
         // .tc-table-wrap hide in app.css wins and the whole queue is
         // display:none on phones (found by e2e seeded test at 320px,
         // 2026-12-10 review fix). The agent-settings section already loads
-        // it the same way (agentSettingsExtras).
+        // it the same way (agentSettingsExtras). The shared transfer pack
+        // supplies the dialog/choice-card/form-row recipes the dialogs emit —
+        // agent-access.css must not fork them (FM-29).
+        \OCP\Util::addStyle(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'common/transfer');
         \OCP\Util::addStyle(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'agent-access');
         $l = $this->l10nFactory->get('ticketcheck');
         if (!$this->permissionService->canManageSettings()) {

@@ -109,6 +109,24 @@ class EmailPreferencesService
     }
 
     /**
+     * FM-25 (#25): key => globally-enabled map over a surface's pref roster.
+     * One read model both preference UIs render "Disabled by administrator"
+     * from. Pure read per key — suppression logging stays in the send path
+     * (globalTypeAllows), never here.
+     *
+     * @param list<string> $keys
+     * @return array<string, bool>
+     */
+    public function globalEnabledMap(array $keys): array
+    {
+        $map = [];
+        foreach ($keys as $key) {
+            $map[$key] = $this->globalTypeEnabled($key);
+        }
+        return $map;
+    }
+
+    /**
      * FM-19 step 3: is this mail type globally enabled (no user involved)?
      * Used by FM-20's mailbox leg. Unknown key -> false (fail closed).
      * Pure read — no logging (suppression logging lives in userWantsEmail()).

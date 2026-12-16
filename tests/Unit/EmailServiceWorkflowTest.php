@@ -212,7 +212,7 @@ class EmailServiceWorkflowTest extends TestCase
         $l10n->method('t')->willReturnCallback(
             static function (string $key, array $params = []): string {
                 $translations = [
-                    'email_internal_customer_reply_subject' => 'Customer reply on ticket #%s',
+                    'email_internal_customer_reply_subject' => 'Customer reply on ticket #%s: %s',
                     'email_internal_customer_reply_intro' => '%s replied to ticket #%s.',
                     'email_internal_view_ticket' => 'View ticket',
                 ];
@@ -443,7 +443,7 @@ class EmailServiceWorkflowTest extends TestCase
         $l10n->method('t')->willReturnCallback(
             static function (string $key, array $params = []): string {
                 $translations = [
-                    'email_internal_customer_reply_subject' => 'Customer reply on ticket #%s',
+                    'email_internal_customer_reply_subject' => 'Customer reply on ticket #%s: %s',
                     'email_internal_customer_reply_intro' => '%s replied to ticket #%s.',
                     'email_internal_view_ticket' => 'View ticket',
                 ];
@@ -490,7 +490,7 @@ class EmailServiceWorkflowTest extends TestCase
         $mailer->expects(self::once())->method('send')->with($message);
         $message->expects(self::once())
             ->method('setSubject')
-            ->with('[Helpdesk] Customer reply on ticket #12');
+            ->with('[Helpdesk] Customer reply on ticket #12: Issue');
 
         $config = $this->createMock(IConfig::class);
         $config->method('getAppValue')->willReturnCallback(
@@ -549,7 +549,7 @@ class EmailServiceWorkflowTest extends TestCase
         $l10n->method('t')->willReturnCallback(
             static function (string $key, array $params = []): string {
                 $translations = [
-                    'email_internal_customer_reply_subject' => 'Customer reply on ticket #%s',
+                    'email_internal_customer_reply_subject' => 'Customer reply on ticket #%s: %s',
                     'email_internal_customer_reply_intro' => '%s replied to ticket #%s.',
                     'email_internal_view_ticket' => 'View ticket',
                 ];

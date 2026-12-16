@@ -121,9 +121,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 noResultsKey: config.noResultsKey,
                 countKey: config.countKey,
                 getOptions: function (query, signal) {
-                    const staticMatches = config.mergeStaticOptions === true
+                    const staticMatches = config.mergeStaticOptions === true || config.staticOnly === true
                         ? filterOptionsByQuery(initialOptions, query)
                         : [];
+                    // #28: static-only comboboxes (category) never touch the
+                    // remote filter-options endpoint — the server-rendered
+                    // option list IS the roster.
+                    if (config.staticOnly === true) {
+                        return Promise.resolve(staticMatches);
+                    }
                     const api = window.TicketCheckApi;
                     if (!api || typeof api.get !== 'function') {
                         return Promise.resolve(staticMatches);
@@ -221,6 +227,22 @@ document.addEventListener('DOMContentLoaded', function () {
         loadingKey: 'filter_search_loading',
         noResultsKey: 'customer_filter_search_no_results',
         countKey: 'customer_filter_search_results_count',
+    });
+
+    // #28: category — static-list combobox (options already fully
+    // server-rendered, no async endpoint needed); submits the same
+    // `category` GET param via the hidden native select.
+    wireFilterCombobox({
+        searchInputId: 'filter-category-search',
+        selectId: 'filter-category',
+        resultsId: 'filter-category-results',
+        statusId: 'filter-category-search-status',
+        optionIdPrefix: 'filter-category-opt-',
+        staticOnly: true,
+        helpKey: 'category_filter_search_help',
+        loadingKey: 'filter_search_loading',
+        noResultsKey: 'category_filter_search_no_results',
+        countKey: 'category_filter_search_results_count',
     });
 
     // Assignee: fixed options (anyone / unassigned / me [+ applied uid]) merge

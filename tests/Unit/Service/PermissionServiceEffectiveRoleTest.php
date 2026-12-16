@@ -136,4 +136,94 @@ final class PermissionServiceEffectiveRoleTest extends TestCase
 
 		$this->assertTrue($this->service($resolver, [])->canBulkDeleteTickets());
 	}
+
+	/** Minimal ticket stub (same shape PermissionService reads). */
+	private function ticket(?int $projectId): object
+	{
+		return new class($projectId) {
+			public function __construct(private readonly ?int $projectId) {}
+			public function getProjectId(): ?int { return $this->projectId; }
+			public function getCreatedBy(): string { return 'other-user'; }
+			public function getCustomerEmail(): string { return 'c@example.com'; }
+		};
+	}
+
+	public function testGroupLinkedAgentEditsOwnProjectTicket(): void
+	{
+		// #32 AC-32.2 / NN-01: the Agent role arriving via a linked NC group
+		// (resolver leg, no direct row) must grant identically — any path
+		// bypassing the resolver would deny here.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('getEffectiveRole')
+			->willReturnMap([[7, 'u1', 'Agent']]);
+
+		$svc = $this->service($resolver, []);
+		$ticket = $this->ticket(7);
+		$this->assertTrue($svc->canEditTicket($ticket));
+		$this->assertTrue($svc->canViewInternalNotes($ticket));
+		$this->assertTrue($svc->canCreateInternalNotes($ticket));
+	}
+
+	public function testGroupLinkedAgentDeniedOnForeignProject(): void
+	{
+		// #32 AC-32.1 denial leg: membership on P never bleeds into Q.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('getEffectiveRole')
+			->willReturnMap([[7, 'u1', 'Agent']]);
+
+		$svc = $this->service($resolver, []);
+		$foreign = $this->ticket(8);
+		$this->assertFalse($svc->canEditTicket($foreign));
+		$this->assertFalse($svc->canViewInternalNotes($foreign));
+		$this->assertFalse($svc->canCreateInternalNotes($foreign));
+	}
+
+	public function testGroupLinkedSupportUserStaysReadOnly(): void
+	{
+		// #32 NN-02 / AC-32.3: Support User (rank 1) gains nothing — notes
+		// are staff triage space, edit stays denied.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('getEffectiveRole')
+			->willReturnMap([[7, 'u1', 'Support User']]);
+
+		$svc = $this->service($resolver, []);
+		$ticket = $this->ticket(7);
+		$this->assertFalse($svc->canEditTicket($ticket));
+		$this->assertFalse($svc->canViewInternalNotes($ticket));
+		$this->assertFalse($svc->canCreateInternalNotes($ticket));
+	}
+
+	public function testGroupLinkedAdminKeepsAdminOnlyGrants(): void
+	{
+		// #32 AC-32.4: project Admin retains delete + member management on
+		// top of the Agent grants.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('getEffectiveRole')
+			->willReturnMap([[7, 'u1', 'Admin']]);
+
+		$svc = $this->service($resolver, []);
+		$ticket = $this->ticket(7);
+		$this->assertTrue($svc->canEditTicket($ticket));
+		$this->assertTrue($svc->canDeleteTicket($ticket));
+		$this->assertTrue($svc->canManageProjectMembers(7));
+	}
+
+	public function testProjectAgentCannotDeleteOrMoveAcrossProjects(): void
+	{
+		// #32 explicit non-grant: Agent edit rights never inflate to delete,
+		// cross-project move, or member management.
+		$resolver = $this->createMock(EffectiveProjectRoleResolver::class);
+		$resolver->method('getEffectiveRole')
+			->willReturnMap([[7, 'u1', 'Agent']]);
+
+		$svc = $this->service($resolver, []);
+		$ticket = $this->ticket(7);
+		$this->assertTrue($svc->canEditTicket($ticket));
+		$this->assertFalse($svc->canDeleteTicket($ticket));
+		$this->assertFalse($svc->canManageProjectMembers(7));
+		$this->assertFalse($svc->canMoveTicketToProject($ticket, 8));
+		$this->assertFalse($svc->canBulkDeleteTickets());
+		$this->assertFalse($svc->canManageSettings());
+		$this->assertFalse($svc->canBrowseGlobalProjectDirectory());
+	}
 }

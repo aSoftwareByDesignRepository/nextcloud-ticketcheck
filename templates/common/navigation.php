@@ -24,6 +24,7 @@ $currentUser = $_['currentUser'] ?? null;
 $guestUserName = $currentUser !== null ? $currentUser->getDisplayName() : (string)($_['user_display_name'] ?? $l->t('guest'));
 $guestUserEmail = $currentUser !== null ? (string)($currentUser->getEMailAddress() ?? '') : (string)($_['user_display_email'] ?? '');
 $guestAvatarInitial = $guestUserName !== '' ? strtoupper(substr($guestUserName, 0, 1)) : '?';
+$guestAvatarUrl = (string)($_['avatarUrl'] ?? '');
 $requesttoken = (string)($_['requesttoken'] ?? '');
 $logoutUrl = (string)($urls['portalLogout'] ?? '');
 if ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator) {
@@ -47,7 +48,13 @@ if ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator) {
 		<div class="tc-nav__head">
 			<div class="tc-nav__user">
 				<div class="tc-nav__user-row">
-					<div class="tc-nav__user-avatar" aria-hidden="true"><?php p($guestAvatarInitial); ?></div>
+					<div class="tc-nav__user-avatar" aria-hidden="true">
+						<?php if ($guestAvatarUrl !== ''): ?>
+							<img src="<?php p($guestAvatarUrl); ?>" class="tc-nav__user-avatar-img" alt="" loading="lazy">
+						<?php else: ?>
+							<?php p($guestAvatarInitial); ?>
+						<?php endif; ?>
+					</div>
 					<div class="tc-nav__user-details">
 						<p class="tc-nav__user-name"><?php p($guestUserName); ?></p>
 						<?php if ($guestUserEmail !== ''): ?>
@@ -130,6 +137,12 @@ if ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator) {
 
 	<?php if ($navMode === 'guest' && !empty($_['isRequester']) && $urlGenerator instanceof \OCP\IURLGenerator): ?>
 		<div class="tc-nav__logout">
+			<?php if (!empty($_['canViewStaff']) && (string)($_['staffViewUrl'] ?? '') !== ''): ?>
+				<a class="tc-nav__logout-btn tc-nav__back-staff" href="<?php p((string)$_['staffViewUrl']); ?>">
+					<span class="tc-nav__icon" aria-hidden="true"><?php print_unescaped(IconCatalog::render('arrow-left')); ?></span>
+					<span><?php p($l->t('back_to_staff_view')); ?></span>
+				</a>
+			<?php endif; ?>
 			<a class="tc-nav__logout-btn tc-nav__back-home" href="<?php p($urlGenerator->linkToDefaultPageUrl()); ?>">
 				<span class="tc-nav__icon" aria-hidden="true"><?php print_unescaped(IconCatalog::render('arrow-left')); ?></span>
 				<span><?php p($l->t('back_to_nextcloud')); ?></span>

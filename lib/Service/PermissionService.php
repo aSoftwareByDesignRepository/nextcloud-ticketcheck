@@ -1062,8 +1062,12 @@ class PermissionService
         if ($this->isHelpdeskAdmin() || $this->isAgent()) {
             return true;
         }
-        // Project admins may edit tickets in their project (aligned with canDeleteTicket).
-        return $this->isProjectAdminForTicket($ticket);
+        // #32: project role Agent or Admin (effective: direct ∪ linked-group
+        // legs via the resolver) works its own project's tickets — edit,
+        // status, assign, co-assignees, comment visibility, internal notes.
+        // Support User (rank 1) stays read-only; delete/move/members stay
+        // Admin-only via isProjectAdminForTicket on their own surfaces.
+        return $this->hasProjectRoleAtLeastForTicket($ticket, 'Agent');
     }
 
     /**
@@ -1099,6 +1103,28 @@ class PermissionService
         }
         $userId = $this->getCurrentUserId();
         return $userId !== null && $userId !== '' && $this->isProjectAdmin((int) $projectId, $userId);
+    }
+
+    /**
+     * #32: effective project role on the ticket's project at or above $role
+     * (ROLE_RANK Admin:3 > Agent:2 > Support User:1). Resolution always runs
+     * through getProjectRole → EffectiveProjectRoleResolver (direct ∪
+     * linked-group legs, fail-closed) — NN-01: no leg may bypass it.
+     *
+     * @param mixed $ticket
+     */
+    private function hasProjectRoleAtLeastForTicket($ticket, string $role): bool
+    {
+        $projectId = $ticket->getProjectId();
+        if ($projectId === null) {
+            return false;
+        }
+        $userId = $this->getCurrentUserId();
+        if ($userId === null || $userId === '') {
+            return false;
+        }
+        return EffectiveProjectRoleResolver::roleRank((string)($this->getProjectRole((int) $projectId, $userId) ?? ''))
+            >= EffectiveProjectRoleResolver::roleRank($role);
     }
 
     /**
@@ -1285,29 +1311,37 @@ class PermissionService
     }
 
     /**
-     * Check if user can view internal notes
+     * Check if user can view internal notes on a ticket.
+     * Global staff (helpdesk admins/agents) on any ticket; project role
+     * Agent+ on that ticket's project (#32). Support User and below stay
+     * out — internal notes are staff triage space (AS-04).
      *
+     * @param mixed $ticket
      * @return bool
      */
-    public function canViewInternalNotes(): bool
+    public function canViewInternalNotes($ticket): bool
     {
         if ($this->isGuest()) {
             return false;
         }
-        return $this->isHelpdeskAdmin() || $this->isAgent();
+        return $this->isHelpdeskAdmin() || $this->isAgent()
+            || $this->hasProjectRoleAtLeastForTicket($ticket, 'Agent');
     }
 
     /**
-     * Check if user can create internal notes
+     * Check if user can create internal notes on a ticket — same scope as
+     * canViewInternalNotes (#32).
      *
+     * @param mixed $ticket
      * @return bool
      */
-    public function canCreateInternalNotes(): bool
+    public function canCreateInternalNotes($ticket): bool
     {
         if ($this->isGuest()) {
             return false;
         }
-        return $this->isHelpdeskAdmin() || $this->isAgent();
+        return $this->isHelpdeskAdmin() || $this->isAgent()
+            || $this->hasProjectRoleAtLeastForTicket($ticket, 'Agent');
     }
 
     /**

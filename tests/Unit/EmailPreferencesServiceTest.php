@@ -201,4 +201,36 @@ class EmailPreferencesServiceTest extends TestCase
 
 		self::assertFalse($service->userWantsEmail('alice', EmailPreferencesService::PREF_CUSTOMER_REPLY));
 	}
+
+	/**
+	 * #25 (AC-25.5): the render/GET payload must mirror the same per-key
+	 * truth the send layer enforces — globalEnabledMap is globalTypeEnabled
+	 * applied key-by-key, so an admin-off type surfaces as false while
+	 * untouched keys default to enabled. Pure read: no suppression logging.
+	 */
+	public function testGlobalEnabledMapMirrorsAdminSwitchesPerKey(): void
+	{
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects(self::never())->method('info');
+
+		$service = $this->makeService(
+			[
+				'guest_ticket_updated_email_enabled' => 'no',
+				'customer_reply_email_enabled' => 'no',
+			],
+			[],
+			$logger,
+		);
+
+		$map = $service->globalEnabledMap(EmailPreferencesService::getValidKeys(true));
+
+		self::assertEqualsCanonicalizing(
+			EmailPreferencesService::getValidKeys(true),
+			array_keys($map),
+		);
+		self::assertFalse($map[EmailPreferencesService::PREF_GUEST_TICKET_UPDATED]);
+		self::assertFalse($map[EmailPreferencesService::PREF_CUSTOMER_REPLY]);
+		self::assertTrue($map[EmailPreferencesService::PREF_GUEST_TICKET_CREATED]);
+		self::assertTrue($map[EmailPreferencesService::PREF_DAILY_DIGEST]);
+	}
 }

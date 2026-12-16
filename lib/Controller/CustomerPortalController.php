@@ -271,34 +271,16 @@ class CustomerPortalController extends Controller
             $tickets = $this->loadGuestVisibleTickets();
             $projects = $this->buildAccessiblePortalProjects();
         } else {
-            // Admins/agents see all tickets
-            $accessibleProjectIds = $this->permissionService->getAccessibleProjectIds();
-
-            if ($accessibleProjectIds === null) {
-                // User can see all tickets
-                $tickets = $this->ticketMapper->findAll(100, 0);
-                $projects = $this->projectService->getAllProjects(100, 0);
-            } elseif (empty($accessibleProjectIds)) {
-                // No project access
-                $tickets = [];
-                $projects = [];
-            } else {
-                // Filter by accessible projects
-                $normalizedProjectIds = $this->normalizeProjectIdList($accessibleProjectIds);
-                $tickets = $normalizedProjectIds === [] ? [] : $this->ticketMapper->findByProjects($normalizedProjectIds, self::PORTAL_TICKET_LIST_LIMIT);
-                // Get accessible projects for filter dropdown
-                $projects = [];
-                foreach ($normalizedProjectIds as $projectId) {
-                    $normalizedProjectId = $this->normalizeOptionalPositiveInt($projectId);
-                    if ($normalizedProjectId === false || $normalizedProjectId === null) {
-                        continue;
-                    }
-                    $project = $this->projectService->getProject($normalizedProjectId);
-                    if ($project) {
-                        $projects[] = $project;
-                    }
-                }
-            }
+            // #31: "Your tickets" is the user's own requester-scope list for
+            // EVERY NC-managed actor — requesters already take this path via
+            // isPortalScopedActor; dual-role and pure staff previously landed
+            // here and saw a mislabeled team queue (other people's tickets
+            // shown, their own requests in foreign projects missing).
+            // findByCreatorOrEmail scopes candidates to own tickets, so no
+            // staff visibility can leak in. Team queues live at /tickets
+            // and /projects.
+            $tickets = $this->loadRequesterVisibleTickets();
+            $projects = $this->projectsForTickets($tickets);
         }
 
         // Canonical status summary (sidebar `open` = not done; KPI buckets).
@@ -2412,6 +2394,12 @@ class CustomerPortalController extends Controller
             'portal-email-prefs',
             [
                 'preferences' => $prefs,
+                // #25: the portal surface renders the 4 guest keys — disabled
+                // state for admin-off types comes from the same read model
+                // the send layer enforces.
+                'prefGlobalEnabled' => $this->emailPreferences->globalEnabledMap(
+                    EmailPreferencesService::getGuestValidKeys()
+                ),
                 'saveUrl' => $this->urlGenerator->linkToRoute('ticketcheck.userPreferences.saveEmailPreferences'),
                 // Account deletion applies to app-managed guest accounts only —
                 // hidden for requesters/staff (the endpoint denies them anyway).
@@ -2882,7 +2870,7 @@ class CustomerPortalController extends Controller
 
             if (!$this->ticketService->canViewerAccessAttachment(
                 $attachment,
-                $this->permissionService->canViewInternalNotes()
+                $this->permissionService->canViewInternalNotes($activeTicket)
             )) {
                 return new JSONResponse(['error' => $l->t('attachment_not_found')], 404);
             }
@@ -3129,7 +3117,13 @@ class CustomerPortalController extends Controller
      */
     private function buildPortalTicketListTemplateParams(array $tickets, ?int $scopedProjectId, string $filterBaseUrl): array
     {
-        $portalProjects = $this->buildAccessiblePortalProjects();
+        // #31: portal-scoped actors (guests/requesters) filter over projects
+        // they can submit/see; every other NC-managed actor filters over the
+        // projects present in the shown own-ticket set — a filter that can
+        // only produce empty results is a dead control.
+        $portalProjects = $this->isPortalScopedActor()
+            ? $this->buildAccessiblePortalProjects()
+            : $this->projectsForTickets($tickets);
         $allowedProjectIds = [];
         $portalProjectNames = [];
         foreach ($portalProjects as $project) {
@@ -3160,6 +3154,33 @@ class CustomerPortalController extends Controller
             'ticketsListHasActiveFilters' => $this->portalTicketListFilter->hasActiveFilters($resolved['currentFilters']),
             'filterBaseUrl' => $filterBaseUrl,
         ];
+    }
+
+    /**
+     * Projects referenced by a shown ticket set (#31) — the honest option
+     * pool for the portal project filter/name map for non-portal-scoped
+     * actors: options can only come from tickets the list actually renders.
+     *
+     * @param array<int, Ticket> $tickets
+     * @return list<array<string, mixed>>
+     */
+    private function projectsForTickets(array $tickets): array
+    {
+        $projects = [];
+        $seen = [];
+        foreach ($tickets as $ticket) {
+            $raw = $ticket->getProjectId();
+            $projectId = ($raw === null || $raw === '') ? null : (int) $raw;
+            if ($projectId === null || $projectId <= 0 || isset($seen[$projectId])) {
+                continue;
+            }
+            $seen[$projectId] = true;
+            $project = $this->projectService->getProject($projectId);
+            if (is_array($project)) {
+                $projects[] = $project;
+            }
+        }
+        return $projects;
     }
 
     /**

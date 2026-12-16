@@ -1,0 +1,57 @@
+# check-app-css-ownership waivers (issue #29 / FM-29 triage, 2026-12-16).
+# Format: <path-substring>:<message-substring> — see scripts/check-app-css-ownership.py.
+# NOTE: the spec asked for inline `cssown:ok` comments; the gate strips comments
+# before checking, so this file is the only working waiver surface. Inline
+# justification comments remain in the CSS for human audit.
+#
+# Every entry below is a documented one-off. Dispositions:
+#   - agent-access.css: pack mirrors were DELETED (common/transfer is now
+#     co-loaded on both surfaces that load the sheet); what remains is
+#     app-scoped rhythm/a11y that cannot use modifier classes because the
+#     markup is emitted by the pack's own dialog templates.
+
+# .tc-form-stack > .tc-fieldset / > .tc-form-row — the mint form's own flex
+# stack owns vertical rhythm; pack rows must not double the gap.
+css/agent-access.css:['tc-fieldset']
+# .tc-agent-webhooks > .tc-form-row__hint — section spacing on app markup.
+css/agent-access.css:tc-form-row__hint
+# Reduced-motion kill-switch deliberately includes pack dialogs (.tc-dialog)
+# so mint/secret/revoke dialogs honour prefers-reduced-motion.
+css/agent-access.css:['tc-dialog']
+
+# app.css — platform root chrome + legacy alias pairs + app components that
+# predate the transfer pack's class names (class collision, not forks).
+#
+# #app-content.tc-app / body:has(#app-content.tc-app) / #content[...] .tc-app —
+# NC platform chrome on the app's own root element (scroll, safe-area,
+# GDPR banner offset, layout width). Not a pack restyle.
+css/app.css:['tc-app']
+# .helpdesk-btn ↔ .tc-btn alias pairing — both class families are emitted by
+# app templates; icon sizing + focus ring apply to both.
+css/app.css:['tc-btn']
+# App settings-section component (tc-section/tc-section__header/__sub) —
+# predates the transfer pack's simpler recipe; own visual contract (grid
+# header + sub line), markup emitted by app settings templates.
+css/app.css:tc-section__header
+css/app.css:tc-section__sub
+# App fieldset is a true reset (border/padding/margin 0) used by export +
+# app-policy fieldsets that re-add chrome via tc-app-policy-* modifiers —
+# deliberately NOT the transfer page's 12px-bottom-margin recipe.
+css/app.css:tc-fieldset
+# App callout variant uses the app's tint token without the pack's
+# side-bar recipe — different component contract.
+css/app.css:tc-callout--warning
+# is-active state styling on own components (switcher links, workspace
+# favorite, export type buttons, detail select toggle) — sanctioned
+# component+state compound.
+css/app.css:['is-active']
+# Forced-colors remediation paints pack dialogs with system colors —
+# deliberate a11y override inside @media (forced-colors: active).
+css/app.css:['tc-dialog']
+
+# guest-portal.css — portal surface variants.
+# .tc-portal-auth .tc-btn — 48px primary target on the public auth surface.
+css/guest-portal.css:tc-btn
+# Portal-scoped .tc-field-error variant (bolder ink + top margin for the
+# portal's form density) — extends the globally-loaded field-errors pack.
+css/guest-portal.css:tc-field-error

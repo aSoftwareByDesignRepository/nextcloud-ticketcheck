@@ -12429,6 +12429,13 @@ body.guest-user .tc-nav__user-avatar , body#body-login:has([data-tc-nav-mode="gu
 	background: color-mix(in srgb, var(--color-primary-element) 18%, var(--color-main-background));
 	color: var(--tc-accent-ink, var(--color-primary-element));
 }
+/* #27: real NC avatar photo inside the initials tile — fill only, radius/size inherited. */
+body.guest-user .tc-nav__user-avatar-img , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__user-avatar-img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	border-radius: inherit;
+}
 body.guest-user .tc-nav__user-details , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__user-details {
 	min-width: 0;
 }
@@ -16877,6 +16884,10 @@ body.guest-user .portal-shortcuts__list > .helpdesk-card + .helpdesk-card , body
 .tc-email-prefs .tc-field.tc-field--checkbox {
 	align-items: center;
 }
+/* #25: admin-disabled mail type — muted row, input keeps :disabled styling. */
+.tc-email-prefs .tc-field.tc-email-prefs__row--disabled {
+	opacity: 0.65;
+}
 .tc-email-prefs .tc-field__hint {
 	flex: 1 1 100%;
 	margin: 0 0 var(--tc-space-3, 0.75rem);
@@ -17055,6 +17066,11 @@ body.guest-user #app-content.tc-app--portal-email-prefs .portal-email-prefs__ite
 body.guest-user #app-content.tc-app--portal-email-prefs .portal-email-prefs__item:last-child, body#body-login:has([data-tc-nav-mode="guest"]) #app-content.tc-app--portal-email-prefs .portal-email-prefs__item:last-child,
 #body-guest #app-content.tc-app--portal-email-prefs .portal-email-prefs__item:last-child {
 	border-bottom: 0;
+}
+/* #25: admin-disabled mail type — muted row, input keeps :disabled styling. */
+body.guest-user #app-content.tc-app--portal-email-prefs .portal-email-prefs__item--disabled, body#body-login:has([data-tc-nav-mode="guest"]) #app-content.tc-app--portal-email-prefs .portal-email-prefs__item--disabled,
+#body-guest #app-content.tc-app--portal-email-prefs .portal-email-prefs__item--disabled {
+	opacity: 0.65;
 }
 body.guest-user #app-content.tc-app--portal-email-prefs .portal-email-prefs__item:focus-within, body#body-login:has([data-tc-nav-mode="guest"]) #app-content.tc-app--portal-email-prefs .portal-email-prefs__item:focus-within,
 #body-guest #app-content.tc-app--portal-email-prefs .portal-email-prefs__item:focus-within {
@@ -20366,9 +20382,10 @@ textarea {
 }
 
 .ticket-detail-select-checkbox {
-    width: 20px;
-    height: 20px;
-    min-width: 20px;
+    /* #29 / WCAG 2.5.5: the checkbox itself is the tap target — ≥44px both dims. */
+    width: var(--tc-touch-min, 44px);
+    height: var(--tc-touch-min, 44px);
+    min-width: var(--tc-touch-min, 44px);
     margin: 0;
     cursor: pointer;
     accent-color: var(--color-primary-element);

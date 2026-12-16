@@ -271,7 +271,7 @@ class CompanionTicketService
 	public function detail(int $id, string $uid): array
 	{
 		$ticket = $this->requireVisibleTicket($id);
-		$canViewInternal = $this->permissions->canViewInternalNotes();
+		$canViewInternal = $this->permissions->canViewInternalNotes($ticket);
 		// Tombstones only on staff surfaces (canViewInternal); requester-scope
 		// readers never receive deleted comment rows.
 		$comments = $this->ticketService->getComments($id, $canViewInternal, $canViewInternal);
@@ -322,11 +322,11 @@ class CompanionTicketService
 			throw new CompanionValidationException('invalid_visibility', 'visibility must be public|internal');
 		}
 
-		$this->requireEditableTicket($id);
+		$editableTicket = $this->requireEditableTicket($id);
 		// CAS must run inside TicketService's exclusive lock (assertAuthorized).
 
 		// Web parity: agents without internal-note permission cannot force internal visibility.
-		$isInternal = $visibility === 'internal' && $this->permissions->canCreateInternalNotes();
+		$isInternal = $visibility === 'internal' && $this->permissions->canCreateInternalNotes($editableTicket);
 		$comment = $this->guardTicketWorkflow(fn (): Comment => $this->ticketService->addComment(
 			$id,
 			$body,
@@ -809,7 +809,7 @@ class CompanionTicketService
 	 */
 	public function attachmentForDownload(int $ticketId, int $attachmentId): Attachment
 	{
-		$this->requireVisibleTicket($ticketId);
+		$visibleTicket = $this->requireVisibleTicket($ticketId);
 
 		$attachment = null;
 		foreach ($this->attachmentMapper->findByTicketId($ticketId) as $candidate) {
@@ -822,7 +822,7 @@ class CompanionTicketService
 			// AF24: uniform opacity with ticket IDOR (no attachment existence oracle).
 			throw new CompanionNotFoundException();
 		}
-		if (!$this->ticketService->canViewerAccessAttachment($attachment, $this->permissions->canViewInternalNotes())) {
+		if (!$this->ticketService->canViewerAccessAttachment($attachment, $this->permissions->canViewInternalNotes($visibleTicket))) {
 			throw new CompanionNotFoundException();
 		}
 		return $attachment;

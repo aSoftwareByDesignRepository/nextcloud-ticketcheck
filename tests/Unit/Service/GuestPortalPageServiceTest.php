@@ -135,8 +135,10 @@ class GuestPortalPageServiceTest extends TestCase
 		$service = $this->buildService();
 		$this->layoutParams->method('getParams')->willReturn([]);
 		$this->urlGenerator->method('linkToRoute')
-			->with('ticketcheck.customerPortal.index')
-			->willReturn('/index.php/apps/ticketcheck/portal');
+			->willReturnCallback(static fn (string $route): string => match ($route) {
+				'ticketcheck.customerPortal.index' => '/index.php/apps/ticketcheck/portal',
+				default => '/index.php/apps/ticketcheck/',
+			});
 
 		$response = $service->render('portal/index', 'portal-home');
 		$rules = $response->getParams()['portalSpeculationRules'] ?? null;
@@ -245,6 +247,131 @@ class GuestPortalPageServiceTest extends TestCase
 		);
 		$response = $service->render('portal/index', 'portal-home');
 		$this->assertSame($enL, $response->getParams()['l']);
+	}
+
+	/**
+	 * #26: dual-role staff (NC-managed, staff rights) get the back-to-staff
+	 * link params — the nav renders them only when the actor may actually
+	 * see the staff list (AC-26.1/26.3 positive leg).
+	 */
+	public function testRenderProvidesStaffViewParamsForDualRoleStaff(): void
+	{
+		$service = $this->buildService();
+		$this->layoutParams->method('getParams')->willReturn([]);
+		$this->navigation->method('canGuestCreateTicket')->willReturn(true);
+		$this->permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+		$this->permission->method('isNcManagedPortalUser')->willReturn(true);
+		$this->permission->method('getCurrentUserId')->willReturn('agent1');
+		$this->permission->method('canViewStaffTicketList')
+			->with('agent1')
+			->willReturn(true);
+		$this->urlGenerator->method('linkToRoute')
+			->willReturnCallback(static fn (string $route): string => match ($route) {
+				'ticketcheck.page.index' => '/index.php/apps/ticketcheck/',
+				default => '/index.php/apps/ticketcheck/portal',
+			});
+
+		$params = $service->render('portal/my-tickets', 'portal-tickets')->getParams();
+
+		$this->assertTrue($params['canViewStaff']);
+		$this->assertSame('/index.php/apps/ticketcheck/', $params['staffViewUrl']);
+		$this->assertTrue($params['isRequester']);
+	}
+
+	/**
+	 * #26 (AC-26.2): a pure requester (NC-managed, no staff rights) gets
+	 * `canViewStaff = false` — the back link must be absent by param, not
+	 * merely unstyled.
+	 */
+	public function testRenderHidesStaffViewLinkForPureRequester(): void
+	{
+		$service = $this->buildService();
+		$this->layoutParams->method('getParams')->willReturn([]);
+		$this->navigation->method('canGuestCreateTicket')->willReturn(true);
+		$this->permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+		$this->permission->method('isNcManagedPortalUser')->willReturn(true);
+		$this->permission->method('getCurrentUserId')->willReturn('req1');
+		$this->permission->method('canViewStaffTicketList')
+			->with('req1')
+			->willReturn(false);
+
+		$params = $service->render('portal/my-tickets', 'portal-tickets')->getParams();
+
+		$this->assertFalse($params['canViewStaff']);
+		$this->assertTrue($params['isRequester']);
+	}
+
+	/**
+	 * #27 (AC-27.1): NC-managed portal users get their real NC avatar URL
+	 * (64px, core avatar route) instead of the initials tile.
+	 */
+	public function testRenderProvidesNcAvatarUrlForNcManagedUser(): void
+	{
+		$service = $this->buildService();
+		$this->layoutParams->method('getParams')->willReturn([]);
+		$this->navigation->method('canGuestCreateTicket')->willReturn(true);
+		$this->permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+		$this->permission->method('isNcManagedPortalUser')->willReturn(true);
+		$this->permission->method('getCurrentUserId')->willReturn('u1');
+		$this->urlGenerator->method('linkToRoute')
+			->willReturnCallback(static fn (string $route, array $params = []): string => match ($route) {
+				'core.avatar.getAvatar' => '/index.php/avatar/' . $params['userId'] . '/' . $params['size'],
+				default => '/index.php/apps/ticketcheck/portal',
+			});
+
+		$params = $service->render('portal/my-tickets', 'portal-tickets')->getParams();
+
+		$this->assertSame('/index.php/avatar/u1/64', $params['avatarUrl']);
+	}
+
+	/**
+	 * #27 (AC-27.3): external guests / identity actors never resolve an NC
+	 * avatar route — the param is null and the initials tile renders.
+	 * A route-resolution failure also fails open to null (NN-27.1).
+	 */
+	public function testRenderAvatarUrlStaysNullForExternalGuestAndOnFailure(): void
+	{
+		$service = $this->buildService();
+		$this->layoutParams->method('getParams')->willReturn([]);
+		$this->navigation->method('canGuestCreateTicket')->willReturn(true);
+		$this->permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+		$this->permission->method('isNcManagedPortalUser')->willReturn(false);
+		$routes = [];
+		$this->urlGenerator->method('linkToRoute')
+			->willReturnCallback(static function (string $route) use (&$routes): string {
+				$routes[] = $route;
+				return '/index.php/apps/ticketcheck/portal';
+			});
+
+		$params = $service->render('portal/index', 'portal-home')->getParams();
+		$this->assertNull($params['avatarUrl']);
+		$this->assertNotContains('core.avatar.getAvatar', $routes);
+
+		// NC-managed actor but the avatar route resolution throws -> null, not 500.
+		$permission = $this->createMock(PermissionService::class);
+		$permission->method('isNcManagedPortalUser')->willReturn(true);
+		$permission->method('getCurrentUserId')->willReturn('u2');
+		$permission->method('isKnowledgeBasePortalContentEnabled')->willReturn(true);
+		$navigation = $this->createMock(NavigationContextService::class);
+		$navigation->method('canGuestCreateTicket')->willReturn(true);
+		$urlGenerator = $this->createMock(IURLGenerator::class);
+		$urlGenerator->method('linkToRoute')
+			->willReturnCallback(static function (string $route): string {
+				if ($route === 'core.avatar.getAvatar') {
+					throw new \RuntimeException('route missing');
+				}
+				return '/index.php/apps/ticketcheck/portal';
+			});
+		$service = new GuestPortalPageService(
+			$this->layoutParams,
+			$navigation,
+			$permission,
+			$urlGenerator,
+			$this->userSession,
+			$this->l10nFactory,
+		);
+		$params = $service->render('portal/index', 'portal-home')->getParams();
+		$this->assertNull($params['avatarUrl']);
 	}
 
 	private function buildService(): GuestPortalPageService

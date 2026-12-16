@@ -816,7 +816,7 @@ class TicketController extends Controller
 
             // Get comments — staff thread includes tombstones for context
             // (US-A04 AC-2); non-staff surfaces use the default filtered list.
-            $includeInternal = $this->permissionService->canViewInternalNotes();
+            $includeInternal = $this->permissionService->canViewInternalNotes($ticket);
             $comments = $this->ticketService->getComments($id, $includeInternal, true);
 
             // Get ticket-level attachments (not linked to specific comments)
@@ -1003,8 +1003,8 @@ class TicketController extends Controller
                     'canDelete' => $this->permissionService->canDeleteTicket($ticket),
                     'canComment' => $this->permissionService->canCommentOnTicket($ticket),
                     'filesAttachmentsAvailable' => $this->filesAttachments !== null,
-                    'canViewInternal' => $this->permissionService->canViewInternalNotes(),
-                    'canCreateInternal' => $this->permissionService->canCreateInternalNotes(),
+                    'canViewInternal' => $this->permissionService->canViewInternalNotes($ticket),
+                    'canCreateInternal' => $this->permissionService->canCreateInternalNotes($ticket),
                     'currentUser' => $this->userSession->getUser(),
                     'invoicingCheckReceivablesUrl' => $invoicingCheckReceivablesUrl,
                     'customerCanInvite' => $this->customerCanInvite($ticket),
@@ -2947,8 +2947,9 @@ class TicketController extends Controller
 
             $content = trim($content);
 
-            // Only agents/admins may create private notes — hide UI is not enough (API bypass).
-            if (!$this->permissionService->canCreateInternalNotes()) {
+            // Only staff (global or project Agent+) may create private notes —
+            // hide UI is not enough (API bypass).
+            if (!$this->permissionService->canCreateInternalNotes($ticket)) {
                 $isInternal = false;
             }
 
@@ -3440,7 +3441,9 @@ class TicketController extends Controller
             $ticket = $resolved;
 
             // Align with addComment: anyone who may reply may attach files to that reply.
-            // canEditTicket is agent/admin-only and blocked project members from reply uploads.
+            // canEditTicket is staff-scoped (global or project Agent+) and
+            // blocked project Support Users from reply uploads — reply
+            // permission intentionally stays at comment level here (#32 audit).
             if (!$this->permissionService->canCommentOnTicket($ticket)) {
                 return new JSONResponse([
                     'success' => false,
@@ -3488,7 +3491,7 @@ class TicketController extends Controller
                     'message' => $l->t('invalid_parameters')
                 ], 400);
             }
-            if ($commentId !== null && !$this->commentBelongsToTicket($activeId, $commentId)) {
+            if ($commentId !== null && !$this->commentBelongsToTicket($ticket, $commentId)) {
                 return new JSONResponse([
                     'success' => false,
                     'message' => $l->t('invalid_parameters')
@@ -3561,7 +3564,7 @@ class TicketController extends Controller
 
             if (!$this->ticketService->canViewerAccessAttachment(
                 $attachment,
-                $this->permissionService->canViewInternalNotes()
+                $this->permissionService->canViewInternalNotes($resolved)
             )) {
                 return new JSONResponse([
                     'error' => $l->t('attachment_not_found')
@@ -3654,11 +3657,11 @@ class TicketController extends Controller
      * Ensure a provided comment belongs to the same ticket.
      * Staff may bind attachments to internal notes; guests never see those ids.
      */
-    private function commentBelongsToTicket(int $ticketId, int $commentId): bool
+    private function commentBelongsToTicket($ticket, int $commentId): bool
     {
         try {
-            $includeInternal = $this->permissionService->canViewInternalNotes();
-            $comments = $this->ticketService->getComments($ticketId, $includeInternal);
+            $includeInternal = $this->permissionService->canViewInternalNotes($ticket);
+            $comments = $this->ticketService->getComments((int)$ticket->getId(), $includeInternal);
             foreach ($comments as $comment) {
                 if ((int) $comment->getId() === $commentId) {
                     return true;
@@ -3666,7 +3669,7 @@ class TicketController extends Controller
             }
         } catch (\Throwable $e) {
             $this->logger->warning('Failed to validate comment ownership for attachment upload', [
-                'ticket_id' => $ticketId,
+                'ticket_id' => $ticket->getId(),
                 'comment_id' => $commentId,
                 'exception' => $e,
             ]);
@@ -4936,7 +4939,7 @@ class TicketController extends Controller
         $fileId = (int)$rawFileId;
 
         $commentId = $this->normalizeOptionalPositiveInt($this->request->getParam('comment_id'));
-        if ($commentId === false || ($commentId !== null && !$this->commentBelongsToTicket($activeId, $commentId))) {
+        if ($commentId === false || ($commentId !== null && !$this->commentBelongsToTicket($ticket, $commentId))) {
             return new JSONResponse(['error' => $l->t('invalid_parameters'), 'error_code' => 'invalid_parameters'], 400);
         }
 

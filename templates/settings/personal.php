@@ -23,6 +23,7 @@ $saveUrl = (string)($_['saveUrl'] ?? '');
         class="tc-form-grid tc-personal-email-prefs__form tc-email-prefs"
         data-helpdesk-submit-feedback="1"
         data-save-url="<?php p($saveUrl); ?>"
+        data-prefs-scope="<?php p($isGuest ? 'guest' : 'staff'); ?>"
         novalidate>
         <fieldset class="tc-personal-email-prefs__fieldset">
             <legend class="tc-sr-only"><?php p($l->t('email_preferences_title')); ?></legend>

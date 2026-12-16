@@ -168,6 +168,15 @@ document.addEventListener('DOMContentLoaded', function () {
         prefCheckboxes.forEach(function (cb) {
             formData.append(cb.name, cb.checked ? 'yes' : 'no');
         });
+        // The form declares the roster it rendered (guest keys on the portal
+        // page, group-derived on NC personal settings) so the save endpoint
+        // persists that roster instead of re-deriving it by group — an
+        // internal requester on the portal otherwise had every staff key
+        // written 'no' and the guest edits dropped (F-01).
+        const prefsScope = form.getAttribute && form.getAttribute('data-prefs-scope');
+        if (prefsScope) {
+            formData.append('prefs_scope', prefsScope);
+        }
         formData.append('requesttoken', requestToken);
 
         const submitBtn = form.querySelector('button[type="submit"]');

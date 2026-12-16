@@ -23,6 +23,7 @@ use OCP\AppFramework\Http\JSONResponse;
 use OCP\IConfig;
 use OCP\IGroupManager;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserSession;
 use OCP\L10N\IFactory;
 use Psr\Log\LoggerInterface;
@@ -67,9 +68,18 @@ class UserPreferencesController extends Controller
         }
 
         $uid = $user !== null ? $user->getUID() : $actorId;
-        $isGuest = \OCA\Ticketcheck\Service\PortalActorResolver::isIdentityActor($actorId);
-        $prefs = $this->emailPreferences->getUserPreferences($uid, $isGuest);
-        return new JSONResponse(['preferences' => $prefs]);
+        $isGuest = $this->preferenceScopeIsGuest($user, $actorId);
+        $prefs = $this->preferenceRosterMap($uid, $isGuest, $user !== null);
+        // #25: async consumers render the same truth the send layer enforces —
+        // keys whose type is globally off are listed so clients can disable
+        // (not silently uncheck) the control.
+        $globalDisabled = [];
+        foreach (array_keys($prefs) as $key) {
+            if (!$this->emailPreferences->globalTypeEnabled((string)$key)) {
+                $globalDisabled[] = $key;
+            }
+        }
+        return new JSONResponse(['preferences' => $prefs, 'globalDisabled' => $globalDisabled]);
     }
 
     /**
@@ -97,15 +107,22 @@ class UserPreferencesController extends Controller
 
         $userId = $user !== null ? $user->getUID() : $actorId;
 
-        $isGuest = $user !== null
-            ? $this->groupManager->isInGroup($userId, 'helpdesk_customers')
-            : \OCA\Ticketcheck\Service\PortalActorResolver::isIdentityActor($actorId);
+        $isGuest = $this->preferenceScopeIsGuest($user, $actorId);
         $validKeys = $isGuest
             ? EmailPreferencesService::getGuestValidKeys()
             : EmailPreferencesService::getValidKeys(false);
         $preferences = [];
 
         foreach ($validKeys as $key) {
+            // #25: a globally-disabled type is never submittable (disabled
+            // inputs do not reach POST). Writing 'no' here would silently
+            // destroy a stored 'yes' the user cannot see or control — skip
+            // the key so the stored value survives admin off→on cycles
+            // byte-identical. Server-side skip is the authoritative guard;
+            // the disabled input is defence in depth.
+            if (!$this->emailPreferences->globalTypeEnabled($key)) {
+                continue;
+            }
             $value = $this->request->getParam($key);
             if ($value !== null && $value !== '') {
                 $preferences[$key] = ($value === 'yes' || $value === '1' || $value === true || $value === 'on') ? 'yes' : 'no';
@@ -119,12 +136,64 @@ class UserPreferencesController extends Controller
             $this->emailPreferences->setUserPreferences($userId, $preferences);
             return new JSONResponse([
                 'success' => true,
-                'preferences' => $this->emailPreferences->getUserPreferences($userId, $isGuest),
+                'preferences' => $this->preferenceRosterMap($userId, $isGuest, $user !== null),
             ]);
         } catch (\InvalidArgumentException $e) {
             $this->logger->error('User preferences failed', ['exception' => $e]);
             return new JSONResponse(['error' => $l->t('an_error_occurred')], 400);
         }
+    }
+
+    /**
+     * Resolve which preference roster the request targets.
+     *
+     * The roster follows the submitting surface, not group membership: the
+     * portal prefs page renders the guest key set for every actor
+     * (requester mail is governed by guest keys even for NC users — the
+     * EmailService requester leg evaluates PREF_GUEST_* for uid
+     * recipients), while NC personal settings renders the group-derived
+     * roster. Deriving the write roster by group alone wiped every
+     * unrendered key to 'no' and silently dropped the rendered guest
+     * edits (F-01).
+     *
+     * The surface declares its roster via `prefs_scope` ('guest'|'staff').
+     * Both rosters are self-scoped keys on the caller's own account, so
+     * honouring the parameter cannot escalate. Anything unrecognised
+     * (absent or foreign) keeps the legacy group-derived behaviour so
+     * clients that predate the parameter (companion app, older web
+     * builds) stay consistent with what they render.
+     */
+    private function preferenceScopeIsGuest(?IUser $user, string $actorId): bool
+    {
+        // Identity actors only own the guest roster.
+        if ($user === null || PortalActorResolver::isIdentityActor($actorId)) {
+            return true;
+        }
+        $scope = (string)($this->request->getParam('prefs_scope') ?? '');
+        if ($scope === 'guest' || $scope === 'staff') {
+            return $scope === 'guest';
+        }
+        return $this->groupManager->isInGroup($user->getUID(), 'helpdesk_customers');
+    }
+
+    /**
+     * Read the prefs map restricted to exactly the roster the surface
+     * renders and saves. For an NC user under guest scope the service
+     * returns the staff+guest union — the staff half was never rendered
+     * here and must not be echoed back as if it were.
+     *
+     * @return array<string, string>
+     */
+    private function preferenceRosterMap(string $userId, bool $isGuest, bool $isNcUser): array
+    {
+        $prefs = $this->emailPreferences->getUserPreferences($userId, $isGuest);
+        if ($isGuest && $isNcUser) {
+            $prefs = array_intersect_key(
+                $prefs,
+                array_flip(EmailPreferencesService::getGuestValidKeys())
+            );
+        }
+        return $prefs;
     }
 
     /**

@@ -45,6 +45,7 @@ class PersonalSettings implements ISettings
             return new TemplateResponse('ticketcheck', 'settings/personal', [
                 'preferences' => [],
                 'isGuest' => false,
+                'prefGlobalEnabled' => [],
                 'l' => $this->l10nFactory->get('ticketcheck'),
                 'saveUrl' => $this->urlGenerator->linkToRoute('ticketcheck.userPreferences.saveEmailPreferences'),
                 'agentAccess' => ['visible' => false],
@@ -62,12 +63,23 @@ class PersonalSettings implements ISettings
             : ['visible' => false];
         if (is_array($agentAccess) && ($agentAccess['visible'] ?? false)) {
             Util::addScript('ticketcheck', 'agent-access');
+            // The mint/secret/revoke dialogs emit the pack's dialog /
+            // choice-card / form-row recipes — agent-access.css no longer
+            // carries its own mirrors, so the synced pack must co-load
+            // (FM-29 review fix: this surface was missed; its dialogs
+            // rendered unstyled).
+            Util::addStyle('ticketcheck', 'common/transfer');
             Util::addStyle('ticketcheck', 'agent-access');
         }
 
         $parameters = [
             'preferences' => $prefs,
             'isGuest' => $isGuest,
+            // #25: admin-disabled mail types render disabled + hinted — the UI
+            // must tell the same truth the send layer enforces.
+            'prefGlobalEnabled' => $this->emailPreferences->globalEnabledMap(
+                EmailPreferencesService::getValidKeys($isGuest)
+            ),
             'l' => $this->l10nFactory->get('ticketcheck'),
             'urlGenerator' => $this->urlGenerator,
             'saveUrl' => $this->urlGenerator->linkToRoute('ticketcheck.userPreferences.saveEmailPreferences'),

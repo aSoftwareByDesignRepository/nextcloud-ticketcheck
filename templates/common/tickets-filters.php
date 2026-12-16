@@ -95,6 +95,9 @@ $allActive = empty($cfTickets['assigned_to'])
 				<?php p($l->t('priority_urgent')); ?>
 			</a>
 			<?php foreach (($_['categories'] ?? []) as $category): ?>
+				<?php if (($category['enabled'] ?? true) === false) {
+					continue; // #28: chips == enabled set (roster-equality contract)
+				} ?>
 				<?php $categoryActive = ($cfTickets['category'] ?? '') === $category['key']; ?>
 				<a href="<?php p($ticketFilterLink(['category' => $category['key']])); ?>"
 					class="tc-filter-chip<?php echo $categoryActive ? ' tc-filter-chip--active' : ''; ?>"
@@ -196,18 +199,43 @@ $allActive = empty($cfTickets['assigned_to'])
 						<p id="filter-assigned-search-status" class="tc-filter-picker__hint tc-select-combobox__status" role="status" aria-live="polite" aria-atomic="true" hidden></p>
 					</div>
 
-					<div class="tc-filter-field">
-						<label for="filter-category" class="tc-filter-field__label"><?php p($l->t('category')); ?></label>
-						<select name="category" id="filter-category" class="tc-filter-field__control">
+					<div class="tc-filter-field tc-filter-picker tc-select-combobox">
+						<label for="filter-category-search" class="tc-filter-field__label"><?php p($l->t('category')); ?></label>
+						<div class="tc-filter-picker__shell">
+							<span class="tc-filter-picker__leading" aria-hidden="true">
+								<?php print_unescaped(IconCatalog::render('search', 'tc-filter-picker__icon')); ?>
+							</span>
+							<input type="search"
+								id="filter-category-search"
+								class="tc-filter-picker__input tc-select-combobox__input"
+								placeholder="<?php p($l->t('category_filter_search_placeholder')); ?>"
+								autocomplete="off"
+								aria-controls="filter-category-results"
+								aria-expanded="false"
+								aria-autocomplete="list"
+								aria-describedby="filter-category-search-status">
+							<button type="button"
+								class="tc-filter-picker__clear"
+								data-tc-combobox-clear
+								hidden
+								aria-label="<?php p($l->t('reset_filter')); ?>">
+								<?php print_unescaped(IconCatalog::render('x', 'tc-filter-picker__icon')); ?>
+							</button>
+						</div>
+						<select name="category" id="filter-category" class="tc-filter-picker__native tc-select-combobox__native" tabindex="-1" aria-hidden="true">
 							<option value=""><?php p($l->t('all_categories_option')); ?></option>
 							<?php foreach (($_['categories'] ?? []) as $category): ?>
 								<option value="<?php p($category['key']); ?>" <?php if (($cfTickets['category'] ?? '') === $category['key']) {
 									p('selected');
 								} ?>>
-									<?php p($category['label']); ?>
+									<?php p($category['label']); ?><?php if (($category['enabled'] ?? true) === false) {
+										p(' (' . $l->t('disabled') . ')');
+									} ?>
 								</option>
 							<?php endforeach; ?>
 						</select>
+						<div id="filter-category-results" class="tc-filter-picker__results tc-select-combobox__results" role="listbox" aria-label="<?php p($l->t('category')); ?>" hidden></div>
+						<p id="filter-category-search-status" class="tc-filter-picker__hint tc-select-combobox__status" role="status" aria-live="polite" aria-atomic="true" hidden></p>
 					</div>
 
 					<?php $tcFilterResources = is_array($_['resources'] ?? null) ? $_['resources'] : []; ?>

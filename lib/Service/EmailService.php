@@ -1058,7 +1058,7 @@ class EmailService
         $compose = function () use ($ticket, $commentAuthor, $commentContent): array {
             $appName = $this->getAppNameForSubject();
             $safeComment = $this->normalizeEmailCommentContent($commentContent);
-            $subject = sprintf('[%s] %s', $appName, $this->getL()->t('email_internal_customer_reply_subject', [$ticket->getTicketNumber()]));
+            $subject = sprintf('[%s] %s', $appName, $this->getL()->t('email_internal_customer_reply_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $ticketUrl = $this->urlGenerator->linkToRouteAbsolute('ticketcheck.ticket.show', ['id' => $ticket->getId()]);
             $htmlBody = sprintf(
                 '<p>%s</p><blockquote>%s</blockquote><p><a href="%s">%s</a></p>',

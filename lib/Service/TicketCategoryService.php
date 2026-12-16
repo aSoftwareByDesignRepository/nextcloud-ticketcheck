@@ -304,7 +304,11 @@ class TicketCategoryService
 	 * new-ticket forms; filters must pass true so existing tickets on
 	 * disabled categories stay filterable.
 	 *
-	 * @return list<array{key: string, label: string}>
+	 * #28: every row carries `enabled` so renderers can split "chips =
+	 * enabled set" from "select = full set with (disabled) suffix" —
+	 * same contract statusOptions already implements in tickets-filters.
+	 *
+	 * @return list<array{key: string, label: string, enabled: bool}>
 	 */
 	public function options(?string $locale = null, bool $includeDisabled = false): array
 	{
@@ -314,7 +318,7 @@ class TicketCategoryService
 				continue;
 			}
 			$key = (string)$c->getCatKey();
-			$out[] = ['key' => $key, 'label' => $this->labelFor($key, $locale)];
+			$out[] = ['key' => $key, 'label' => $this->labelFor($key, $locale), 'enabled' => (bool)$c->getIsEnabled()];
 		}
 		return $out;
 	}

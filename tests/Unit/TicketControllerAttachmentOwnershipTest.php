@@ -7,6 +7,7 @@ namespace OCA\Ticketcheck\Tests\Unit;
 use OCA\Ticketcheck\Controller\TicketController;
 use OCA\Ticketcheck\Db\AttachmentMapper;
 use OCA\Ticketcheck\Db\Comment;
+use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Service\ActivityEventService;
 use OCA\Ticketcheck\Service\AttachmentUploadService;
@@ -111,7 +112,9 @@ class TicketControllerAttachmentOwnershipTest extends TestCase
         $this->ticketService->method('getComments')->with(99, false)->willReturn([$comment]);
 
         $method = new \ReflectionMethod(TicketController::class, 'commentBelongsToTicket');
-        $result = $method->invoke($this->controller, 99, 12);
+        $ticket = new Ticket();
+        $ticket->setId(99);
+        $result = $method->invoke($this->controller, $ticket, 12);
 
         $this->assertTrue($result);
     }
@@ -128,7 +131,9 @@ class TicketControllerAttachmentOwnershipTest extends TestCase
             ->willReturn([$comment]);
 
         $method = new \ReflectionMethod(TicketController::class, 'commentBelongsToTicket');
-        $this->assertTrue($method->invoke($this->controller, 99, 44));
+        $ticket = new Ticket();
+        $ticket->setId(99);
+        $this->assertTrue($method->invoke($this->controller, $ticket, 44));
     }
 
     public function testCommentBelongsToTicketReturnsFalseForForeignComment(): void
@@ -139,7 +144,9 @@ class TicketControllerAttachmentOwnershipTest extends TestCase
         $this->ticketService->method('getComments')->with(99, false)->willReturn([$comment]);
 
         $method = new \ReflectionMethod(TicketController::class, 'commentBelongsToTicket');
-        $result = $method->invoke($this->controller, 99, 12);
+        $ticket = new Ticket();
+        $ticket->setId(99);
+        $result = $method->invoke($this->controller, $ticket, 12);
 
         $this->assertFalse($result);
     }

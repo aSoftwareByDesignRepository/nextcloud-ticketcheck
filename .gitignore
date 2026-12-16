@@ -27,6 +27,9 @@ playwright-report/
 # Playwright failure artifacts + stored login state (contains session cookies)
 test-results/
 .auth/
+# Workstation-local Playwright overrides (browser pins, video off, origin) —
+# see documentation/ticketcheck/bugs/20261216-local-playwright-run-recipe.md
+playwright.*local*.config.js
 
 # PHP / JS tooling
 .phpunit.result.cache

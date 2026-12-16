@@ -112,6 +112,16 @@ class GuestPortalPageService
 			// deletion) are meaningless or destructive on an NC session
 			// (spec D-R07 / NN-07).
 			'isRequester' => $this->permission->isNcManagedPortalUser(),
+			// #26: dual-role staff (portal surface, staff rights) get a way back
+			// to the staff ticket list — the link exists only when the actor may
+			// actually see it.
+			'canViewStaff' => $this->permission->canViewStaffTicketList(
+				(string)($this->permission->getCurrentUserId() ?? '')
+			),
+			'staffViewUrl' => $this->urlGenerator->linkToRoute('ticketcheck.page.index'),
+			// #27: NC-managed portal users show their real NC avatar; external
+			// guests and identity actors keep the initials fallback.
+			'avatarUrl' => $this->ncManagedAvatarUrl(),
 			'canCreateTicket' => $this->navigation->canGuestCreateTicket(),
 			'showKnowledgeBase' => $this->permission->isKnowledgeBasePortalContentEnabled(),
 			'scopeContext' => $scopeContext,
@@ -135,6 +145,33 @@ class GuestPortalPageService
 		$params = array_merge($base, $shell, $bodyParams);
 
 		return new TemplateResponse(Application::APP_ID, $template, $params, 'guest');
+	}
+
+	/**
+	 * #27: avatar URL for NC-managed portal users only — external guests and
+	 * identity sessions have no NC account avatar, so they get null and the
+	 * nav template renders the initials tile. Fail-open to initials on any
+	 * avatar lookup error.
+	 */
+	private function ncManagedAvatarUrl(): ?string
+	{
+		if (!$this->permission->isNcManagedPortalUser()) {
+			return null;
+		}
+		$uid = $this->permission->getCurrentUserId();
+		if ($uid === null || $uid === '') {
+			return null;
+		}
+		try {
+			// The core avatar route serves the custom avatar or the generated
+			// initials fallback — the URL is always renderable.
+			return $this->urlGenerator->linkToRoute('core.avatar.getAvatar', [
+				'userId' => $uid,
+				'size' => 64,
+			]);
+		} catch (\Throwable) {
+			return null;
+		}
 	}
 
 	/**

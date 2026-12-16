@@ -110,7 +110,9 @@ final class AgentSurfaceContractTest extends TestCase
 
 	public function testFormRowTextInputsFillColumnAndKeepTouchTarget(): void
 	{
-		$css = file_get_contents(dirname(__DIR__, 3) . '/css/agent-access.css');
+		// FM-29: the rule lives in the synced transfer pack (co-loaded on every
+		// agent-access surface) — the agent-access.css fork was deleted.
+		$css = file_get_contents(dirname(__DIR__, 3) . '/css/common/transfer.css');
 		$this->assertIsString($css);
 		$pattern = '/\.' . preg_quote('tc', '/') . '-form-row input\[type="password"\],\s*\.' . preg_quote('tc', '/') . '-form-row input\[type="text"\]\s*\{(?P<block>.*?)\n\}/s';
 		$this->assertSame(1, preg_match($pattern, (string)$css, $matches), 'agent-access form-row input rule missing');

@@ -98,6 +98,7 @@
 	"tc-miglog-card": "row marker on .tc-card in the tc-list-cards mobile mirror; children styled via .tc-card-data__*",
 	"tc-modal__body": "content wrapper; padding/scroll owned by .tc-modal__dialog",
 	"tc-nav__back-home": "variant marker on styled .tc-nav__logout-btn",
+	"tc-nav__back-staff": "variant marker on styled .tc-nav__logout-btn; e2e hook for the staff-exit link (#26)",
 	"tc-nav__icon": "icon wrapper; glyph sized via .tc-nav svg / .tc-icon",
 	"tc-password-field__toggle-hide": "visibility-state icon hook (password-change.js)",
 	"tc-password-field__toggle-show": "visibility-state icon hook (password-change.js)",

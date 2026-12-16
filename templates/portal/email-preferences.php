@@ -24,6 +24,7 @@ $accountDeletionUrl = (string)($_['accountDeletionUrl'] ?? '');
                     class="portal-email-prefs__form"
                     data-helpdesk-submit-feedback="1"
                     data-save-url="<?php p($saveUrl); ?>"
+                    data-prefs-scope="guest"
                     data-msg-saved="<?php p($l->t('settings_saved')); ?>"
                     data-msg-error="<?php p($l->t('error_saving_settings')); ?>"
                     data-msg-token="<?php p($l->t('token_expired_reload')); ?>"

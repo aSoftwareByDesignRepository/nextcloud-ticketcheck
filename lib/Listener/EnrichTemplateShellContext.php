@@ -276,7 +276,48 @@ class EnrichTemplateShellContext implements IEventListener
 		if (!isset($params['currentUser'])) {
 			$params['currentUser'] = $this->userSession->getUser();
 		}
+		// #26: dual-role staff need the way back to the staff ticket list —
+		// the nav link renders only when both params are truthy.
+		if (!isset($params['canViewStaff'])) {
+			$params['canViewStaff'] = $this->permissionService->canViewStaffTicketList(
+				(string)($this->permissionService->getCurrentUserId() ?? '')
+			);
+		}
+		if (!isset($params['staffViewUrl']) || $params['staffViewUrl'] === '') {
+			$params['staffViewUrl'] = $this->urlGenerator->linkToRoute('ticketcheck.page.index');
+		}
+		// #27: NC-managed portal users get their NC avatar; guests/identity
+		// actors get null → the nav renders the initials tile.
+		if (!isset($params['avatarUrl'])) {
+			$params['avatarUrl'] = $this->ncManagedAvatarUrl();
+		}
 		return $params;
+	}
+
+	/**
+	 * #27: real NC avatar URL for NC-managed portal users only; fail-open to
+	 * null (initials fallback) for external guests, identity sessions, and
+	 * any avatar lookup error.
+	 */
+	private function ncManagedAvatarUrl(): ?string
+	{
+		if (!$this->permissionService->isNcManagedPortalUser()) {
+			return null;
+		}
+		$uid = $this->permissionService->getCurrentUserId();
+		if ($uid === null || $uid === '') {
+			return null;
+		}
+		try {
+			// The core avatar route serves the custom avatar or the
+			// generated initials fallback — the URL is always renderable.
+			return $this->urlGenerator->linkToRoute('core.avatar.getAvatar', [
+				'userId' => $uid,
+				'size' => 64,
+			]);
+		} catch (\Throwable) {
+			return null;
+		}
 	}
 
 	/**

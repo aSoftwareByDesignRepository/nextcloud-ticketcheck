@@ -70,6 +70,7 @@ class UserPreferencesControllerTest extends TestCase
             [EmailPreferencesService::PREF_GUEST_TICKET_COMMENT, null, '0'],
         ]);
 
+        $emailPreferences->method('globalTypeEnabled')->willReturn(true);
         $emailPreferences->expects(self::once())
             ->method('setUserPreferences')
             ->with('guest1', [
@@ -130,6 +131,7 @@ class UserPreferencesControllerTest extends TestCase
             [EmailPreferencesService::PREF_PROJECT_MEMBER_ADDED, null, 'on'],
         ]);
 
+        $emailPreferences->method('globalTypeEnabled')->willReturn(true);
         $emailPreferences->expects(self::once())
             ->method('setUserPreferences')
             ->with('agent1', [
@@ -162,6 +164,246 @@ class UserPreferencesControllerTest extends TestCase
         self::assertInstanceOf(JSONResponse::class, $response);
         self::assertSame(200, $response->getStatus());
         self::assertTrue((bool)($response->getData()['success'] ?? false));
+    }
+
+    public function testSaveEmailPreferencesPortalScopePersistsGuestRosterForInternalUser(): void
+    {
+        // F-01: an internal requester (not in helpdesk_customers) saving
+        // from the portal page — which renders the guest roster for every
+        // actor — must have the guest keys persisted and no staff key
+        // touched. Group-derived roster resolution previously iterated the
+        // staff set, wrote 'no' to each, and dropped the guest edits.
+        $request = $this->createMock(IRequest::class);
+        $userSession = $this->createMock(IUserSession::class);
+        $emailPreferences = $this->createMock(EmailPreferencesService::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $groupManager = $this->createMock(IGroupManager::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $config = $this->createMock(IConfig::class);
+
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('req1');
+        $userSession->method('getUser')->willReturn($user);
+        $groupManager->method('isInGroup')->with('req1', 'helpdesk_customers')->willReturn(false);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10n->method('t')->willReturnCallback(static fn (string $key): string => $key);
+        $l10nFactory->method('get')->with('ticketcheck')->willReturn($l10n);
+
+        $request->method('getParam')->willReturnMap([
+            ['prefs_scope', null, 'guest'],
+            [EmailPreferencesService::PREF_GUEST_TICKET_CREATED, null, 'yes'],
+            [EmailPreferencesService::PREF_GUEST_TICKET_UPDATED, null, null],
+            [EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED, null, 'yes'],
+            [EmailPreferencesService::PREF_GUEST_TICKET_COMMENT, null, 'yes'],
+        ]);
+
+        $emailPreferences->method('globalTypeEnabled')->willReturn(true);
+        $emailPreferences->expects(self::once())
+            ->method('setUserPreferences')
+            ->with('req1', [
+                EmailPreferencesService::PREF_GUEST_TICKET_CREATED => 'yes',
+                EmailPreferencesService::PREF_GUEST_TICKET_UPDATED => 'no',
+                EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED => 'yes',
+                EmailPreferencesService::PREF_GUEST_TICKET_COMMENT => 'yes',
+            ]);
+
+        $emailPreferences->method('getUserPreferences')
+            ->with('req1', true)
+            ->willReturn([]);
+
+        $controller = new UserPreferencesController(
+            'ticketcheck',
+            $request,
+            $userSession,
+            $emailPreferences,
+            $l10nFactory,
+            $groupManager,
+            $logger,
+            $config
+        );
+
+        $response = $controller->saveEmailPreferences();
+        self::assertTrue((bool)($response->getData()['success'] ?? false));
+    }
+
+    public function testSaveEmailPreferencesStaffScopePersistsStaffRosterForCustomersMember(): void
+    {
+        // F-01 inverse: a helpdesk_customers member submitting a staff-scope
+        // form must have the staff roster persisted, not the guest roster
+        // the group check would force.
+        $request = $this->createMock(IRequest::class);
+        $userSession = $this->createMock(IUserSession::class);
+        $emailPreferences = $this->createMock(EmailPreferencesService::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $groupManager = $this->createMock(IGroupManager::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $config = $this->createMock(IConfig::class);
+
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('guest1');
+        $userSession->method('getUser')->willReturn($user);
+        $groupManager->method('isInGroup')->with('guest1', 'helpdesk_customers')->willReturn(true);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10n->method('t')->willReturnCallback(static fn (string $key): string => $key);
+        $l10nFactory->method('get')->with('ticketcheck')->willReturn($l10n);
+
+        $request->method('getParam')->willReturnMap([
+            ['prefs_scope', null, 'staff'],
+            [EmailPreferencesService::PREF_DAILY_DIGEST, null, 'yes'],
+            [EmailPreferencesService::PREF_WEEKLY_DIGEST, null, 'no'],
+            [EmailPreferencesService::PREF_TICKET_ASSIGNMENT, null, 'yes'],
+            [EmailPreferencesService::PREF_NEW_TICKET_IN_PROJECT, null, 'no'],
+            [EmailPreferencesService::PREF_CUSTOMER_REPLY, null, 'yes'],
+            [EmailPreferencesService::PREF_PROJECT_MEMBER_ADDED, null, 'no'],
+        ]);
+
+        $emailPreferences->method('globalTypeEnabled')->willReturn(true);
+        $emailPreferences->expects(self::once())
+            ->method('setUserPreferences')
+            ->with('guest1', [
+                EmailPreferencesService::PREF_DAILY_DIGEST => 'yes',
+                EmailPreferencesService::PREF_WEEKLY_DIGEST => 'no',
+                EmailPreferencesService::PREF_TICKET_ASSIGNMENT => 'yes',
+                EmailPreferencesService::PREF_NEW_TICKET_IN_PROJECT => 'no',
+                EmailPreferencesService::PREF_CUSTOMER_REPLY => 'yes',
+                EmailPreferencesService::PREF_PROJECT_MEMBER_ADDED => 'no',
+            ]);
+
+        $emailPreferences->method('getUserPreferences')
+            ->with('guest1', false)
+            ->willReturn([]);
+
+        $controller = new UserPreferencesController(
+            'ticketcheck',
+            $request,
+            $userSession,
+            $emailPreferences,
+            $l10nFactory,
+            $groupManager,
+            $logger,
+            $config
+        );
+
+        $response = $controller->saveEmailPreferences();
+        self::assertTrue((bool)($response->getData()['success'] ?? false));
+    }
+
+    public function testSaveEmailPreferencesSkipsGloballyDisabledKeys(): void
+    {
+        // #25 / AC-25.2: a key whose mail type the admin switched off globally
+        // must be skipped entirely — the stored value survives off→on cycles.
+        $request = $this->createMock(IRequest::class);
+        $userSession = $this->createMock(IUserSession::class);
+        $emailPreferences = $this->createMock(EmailPreferencesService::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $groupManager = $this->createMock(IGroupManager::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $config = $this->createMock(IConfig::class);
+
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('guest1');
+        $userSession->method('getUser')->willReturn($user);
+        $groupManager->method('isInGroup')->with('guest1', 'helpdesk_customers')->willReturn(true);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10n->method('t')->willReturnCallback(static fn (string $key): string => $key);
+        $l10nFactory->method('get')->with('ticketcheck')->willReturn($l10n);
+
+        $request->method('getParam')->willReturnMap([
+            [EmailPreferencesService::PREF_GUEST_TICKET_CREATED, null, 'yes'],
+            [EmailPreferencesService::PREF_GUEST_TICKET_UPDATED, null, 'yes'],
+            [EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED, null, 'yes'],
+            [EmailPreferencesService::PREF_GUEST_TICKET_COMMENT, null, 'yes'],
+        ]);
+
+        $emailPreferences->method('globalTypeEnabled')
+            ->willReturnCallback(static fn (string $key): bool => $key !== EmailPreferencesService::PREF_GUEST_TICKET_UPDATED);
+        $emailPreferences->expects(self::once())
+            ->method('setUserPreferences')
+            ->with('guest1', [
+                EmailPreferencesService::PREF_GUEST_TICKET_CREATED => 'yes',
+                EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED => 'yes',
+                EmailPreferencesService::PREF_GUEST_TICKET_COMMENT => 'yes',
+            ]);
+
+        $emailPreferences->method('getUserPreferences')
+            ->with('guest1', true)
+            ->willReturn([]);
+
+        $controller = new UserPreferencesController(
+            'ticketcheck',
+            $request,
+            $userSession,
+            $emailPreferences,
+            $l10nFactory,
+            $groupManager,
+            $logger,
+            $config
+        );
+
+        $response = $controller->saveEmailPreferences();
+        self::assertInstanceOf(JSONResponse::class, $response);
+        self::assertTrue((bool)($response->getData()['success'] ?? false));
+    }
+
+    /**
+     * #25 (AC-25.5): the GET payload carries `globalDisabled` — the exact
+     * roster keys whose mail type an administrator switched off — so async
+     * consumers render the same truth the send layer enforces. Keys stay in
+     * `preferences`; the disabled list is additive.
+     */
+    public function testGetEmailPreferencesListsGloballyDisabledKeys(): void
+    {
+        $request = $this->createMock(IRequest::class);
+        $userSession = $this->createMock(IUserSession::class);
+        $emailPreferences = $this->createMock(EmailPreferencesService::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $groupManager = $this->createMock(IGroupManager::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $config = $this->createMock(IConfig::class);
+
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn('guest1');
+        $userSession->method('getUser')->willReturn($user);
+        $groupManager->method('isInGroup')->with('guest1', 'helpdesk_customers')->willReturn(true);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10n->method('t')->willReturnCallback(static fn (string $key): string => $key);
+        $l10nFactory->method('get')->with('ticketcheck')->willReturn($l10n);
+
+        $emailPreferences->method('getUserPreferences')
+            ->with('guest1', true)
+            ->willReturn([
+                EmailPreferencesService::PREF_GUEST_TICKET_CREATED => 'yes',
+                EmailPreferencesService::PREF_GUEST_TICKET_UPDATED => 'yes',
+                EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED => 'no',
+                EmailPreferencesService::PREF_GUEST_TICKET_COMMENT => 'yes',
+            ]);
+        $emailPreferences->method('globalTypeEnabled')
+            ->willReturnCallback(static fn (string $key): bool => $key !== EmailPreferencesService::PREF_GUEST_TICKET_UPDATED);
+
+        $controller = new UserPreferencesController(
+            'ticketcheck',
+            $request,
+            $userSession,
+            $emailPreferences,
+            $l10nFactory,
+            $groupManager,
+            $logger,
+            $config
+        );
+
+        $response = $controller->getEmailPreferences();
+        self::assertInstanceOf(JSONResponse::class, $response);
+        $data = $response->getData();
+        self::assertSame(
+            [EmailPreferencesService::PREF_GUEST_TICKET_UPDATED],
+            $data['globalDisabled'],
+        );
+        // Disabled keys stay readable — the client disables, not erases.
+        self::assertSame('yes', $data['preferences'][EmailPreferencesService::PREF_GUEST_TICKET_UPDATED]);
     }
 }
 

@@ -243,6 +243,81 @@ class PermissionServiceTest extends TestCase
         self::assertTrue($this->permissionService->canDeleteTicket($ticket));
     }
 
+    public function testCanEditTicket_ProjectAgentCanEditInOwnProject(): void
+    {
+        // #32 AC-32.1: effective role Agent on the ticket's project grants
+        // edit/status/assign — the documented role was dead before this fix.
+        $ticket = $this->ticket('guest1', 'a@b.com', 7);
+        $this->mockProjectMemberRole = 'Agent';
+
+        $this->stubUser('projagent1', [
+            PermissionService::GROUP_HELPDESK_CUSTOMERS => false,
+            PermissionService::GROUP_HELPDESK_ADMINS => false,
+            PermissionService::GROUP_HELPDESK_AGENTS => false,
+        ]);
+
+        self::assertTrue($this->permissionService->canEditTicket($ticket));
+        // Internal notes are ticket-scoped to rank ≥ Agent (#32 AC-32.5).
+        self::assertTrue($this->permissionService->canViewInternalNotes($ticket));
+        self::assertTrue($this->permissionService->canCreateInternalNotes($ticket));
+        // Admin-only surfaces stay closed (NN: no Agent promotion to admin powers).
+        self::assertFalse($this->permissionService->canDeleteTicket($ticket));
+        self::assertFalse($this->permissionService->canManageProjectMembers(7));
+    }
+
+    public function testCanEditTicket_ProjectSupportUserStaysReadOnly(): void
+    {
+        // #32 NN-02 / AC-32.3: rank 1 never gains edit or internal notes —
+        // mutation target support-user-grant.
+        $ticket = $this->ticket('guest1', 'a@b.com', 7);
+        $this->mockProjectMemberRole = 'Support User';
+
+        $this->stubUser('supportuser1', [
+            PermissionService::GROUP_HELPDESK_CUSTOMERS => false,
+            PermissionService::GROUP_HELPDESK_ADMINS => false,
+            PermissionService::GROUP_HELPDESK_AGENTS => false,
+        ]);
+
+        self::assertFalse($this->permissionService->canEditTicket($ticket));
+        self::assertFalse($this->permissionService->canViewInternalNotes($ticket));
+        self::assertFalse($this->permissionService->canCreateInternalNotes($ticket));
+    }
+
+    public function testCanEditTicket_ProjectAgentNullProjectTicketStaysDenied(): void
+    {
+        // #32 failure mode: ticket without a project has no project leg —
+        // project membership never grants on project-less tickets.
+        $ticket = $this->ticket('guest1', 'a@b.com', null);
+        $this->mockProjectMemberRole = 'Agent';
+
+        $this->stubUser('projagent1', [
+            PermissionService::GROUP_HELPDESK_CUSTOMERS => false,
+            PermissionService::GROUP_HELPDESK_ADMINS => false,
+            PermissionService::GROUP_HELPDESK_AGENTS => false,
+        ]);
+
+        self::assertFalse($this->permissionService->canEditTicket($ticket));
+        self::assertFalse($this->permissionService->canViewInternalNotes($ticket));
+    }
+
+    public function testCanEditTicket_GuestProjectMemberStaysContained(): void
+    {
+        // #32 AC-32.6 / NN-06: guest containment wins even with a project
+        // role row present — the isGuest early-exit is the first leg.
+        $ticket = $this->ticket('guest1', 'a@b.com', 7);
+        $this->mockProjectMemberRole = 'Admin';
+
+        $this->stubUser('dual1', [
+            PermissionService::GROUP_HELPDESK_CUSTOMERS => true,
+            PermissionService::GROUP_HELPDESK_ADMINS => false,
+            PermissionService::GROUP_HELPDESK_AGENTS => false,
+        ]);
+
+        self::assertFalse($this->permissionService->canEditTicket($ticket));
+        self::assertFalse($this->permissionService->canViewInternalNotes($ticket));
+        self::assertFalse($this->permissionService->canCreateInternalNotes($ticket));
+    }
+
     public function testCanMoveTicketToProject_ProjectAdminCannotClearProject(): void
     {
         $ticket = $this->ticket('guest1', 'a@b.com', 7);
@@ -760,7 +835,7 @@ class PermissionServiceTest extends TestCase
         $foreign = $this->ticket('someone-else', 'other@example.com', 99);
         self::assertFalse($this->permissionService->canViewTicket($foreign));
         self::assertFalse($this->permissionService->canEditTicket($foreign));
-        self::assertFalse($this->permissionService->canViewInternalNotes());
+        self::assertFalse($this->permissionService->canViewInternalNotes($foreign));
 
         // Own ticket still visible.
         $own = $this->ticket('dual1', 'dual1@example.com', null);
