@@ -24,6 +24,7 @@ use OCA\Ticketcheck\Service\ActivityEventService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\RequestTemplateService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
@@ -204,8 +205,7 @@ class ProjectRequestTemplateController extends Controller
 			$message === 'user not authenticated' =>
 				$this->errorResponse('access_denied', 403),
 			// Workflow-lock contention: retryable — 409, not opaque 400.
-			// (Message carries a sentence, so prefix/substring is right here.)
-			str_contains($message, 'already in progress') =>
+			TicketWorkflowLock::isContention($e) =>
 				$this->errorResponse('save_in_progress', 409),
 			default => $this->logAndError($e),
 		};

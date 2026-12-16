@@ -47,6 +47,23 @@ class TicketWorkflowLock
 	}
 
 	/**
+	 * True when $e signals workflow-lock contention (retryable conflict), in
+	 * either shape: the InvalidArgumentException wrapper thrown by this class,
+	 * or a bare LockedException propagated by a caller that did not wrap it.
+	 * Checks the whole cause chain.
+	 */
+	public static function isContention(\Throwable $e): bool
+	{
+		for ($cur = $e; $cur !== null; $cur = $cur->getPrevious()) {
+			if ($cur instanceof LockedException
+				|| str_contains($cur->getMessage(), 'already in progress')) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * @template T
 	 * @param list<int> $ticketIds
 	 * @param callable(): T $callback

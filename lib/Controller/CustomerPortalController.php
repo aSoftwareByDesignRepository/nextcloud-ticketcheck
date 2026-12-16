@@ -34,6 +34,7 @@ use OCA\Ticketcheck\Service\KbSearchTextHelper;
 use OCA\Ticketcheck\Service\PortalTicketDisplay;
 use OCA\Ticketcheck\Service\PortalTicketListFilterService;
 use OCA\Ticketcheck\Service\TicketCategoryService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Db\KBArticleMapper;
 use OCA\Ticketcheck\Db\AttachmentMapper;
@@ -898,7 +899,7 @@ class CustomerPortalController extends Controller
                 // that may become 429. Validation/authorization failures raised
                 // by the create or attachment action must not be misreported as
                 // rate limiting.
-                if (!str_contains($e->getMessage(), 'already in progress')) {
+                if (!TicketWorkflowLock::isContention($e)) {
                     throw $e;
                 }
                 return new JSONResponse([
@@ -938,6 +939,12 @@ class CustomerPortalController extends Controller
                 'redirect' => $this->urlGenerator->linkToRoute('ticketcheck.customerPortal.viewTicket', ['id' => $ticket->getId()])
             ]);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'error' => $this->portalL10n()->t('too_many_requests'),
+                    'message' => $this->portalL10n()->t('too_many_requests'),
+                ], 429);
+            }
             $this->logger->error('Portal store ticket failed', ['exception' => $e]);
             if ($this->isUniformTicketNotFound($e)) {
                 return new JSONResponse([
@@ -1155,6 +1162,12 @@ class CustomerPortalController extends Controller
         } catch (\Exception $e) {
             if ($this->isUniformTicketNotFound($e)) {
                 throw $e;
+            }
+            if (TicketWorkflowLock::isContention($e)) {
+                return [
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ];
             }
             return [
                 'success' => false,
@@ -1411,6 +1424,11 @@ class CustomerPortalController extends Controller
                 'message' => $l->t('satisfaction_survey_thanks'),
             ]);
         } catch (\InvalidArgumentException $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'error' => $l->t('too_many_requests'),
+                ], 429);
+            }
             $key = $e->getMessage();
             if ($key === 'ticket_not_found') {
                 return new JSONResponse([
@@ -1425,6 +1443,11 @@ class CustomerPortalController extends Controller
                 'error' => $l->t('ticket_not_found'),
             ], 404);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'error' => $l->t('too_many_requests'),
+                ], 429);
+            }
             $this->logger->error('Portal submit survey failed', ['exception' => $e]);
             return new JSONResponse([
                 'error' => $l->t('an_error_occurred'),
@@ -1712,6 +1735,13 @@ class CustomerPortalController extends Controller
                     'error' => $l->t('portal_ticket_closed_no_reply'),
                 ], 403);
             }
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('too_many_requests'),
+                    'message' => $l->t('too_many_requests'),
+                ], 429);
+            }
             $this->logger->error('Error adding reply', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -1951,6 +1981,13 @@ class CustomerPortalController extends Controller
                     'success' => false,
                     'message' => $l->t('portal_ticket_closed_no_reply'),
                 ], 403);
+            }
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'error' => $l->t('too_many_requests'),
+                    'message' => $l->t('too_many_requests'),
+                ], 429);
             }
             $this->logger->error('Portal upload attachment failed', ['exception' => $e]);
             return new JSONResponse([
@@ -2475,7 +2512,7 @@ class CustomerPortalController extends Controller
             } catch (\InvalidArgumentException $e) {
                 return new JSONResponse([
                     'success' => false,
-                    'error' => $l->t('too_many_failed_attempts'),
+                    'error' => $l->t(TicketWorkflowLock::isContention($e) ? 'too_many_requests' : 'too_many_failed_attempts'),
                 ], 429);
             }
 
@@ -2532,6 +2569,9 @@ class CustomerPortalController extends Controller
                 'message' => $l->t('password_changed_successfully')
             ]);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['success' => false, 'error' => $l->t('too_many_requests')], 429);
+            }
             $this->logger->error('Portal change password failed', ['exception' => $e]);
             return new JSONResponse(['success' => false, 'error' => $l->t('an_error_occurred')], 500);
         }
@@ -3339,7 +3379,7 @@ class CustomerPortalController extends Controller
                     'message' => $l->t('file_upload_failed_try_again'),
                 ], 400);
             }
-            if (!str_contains($e->getMessage(), 'already in progress')) {
+            if (!TicketWorkflowLock::isContention($e)) {
                 throw $e;
             }
             return new JSONResponse([

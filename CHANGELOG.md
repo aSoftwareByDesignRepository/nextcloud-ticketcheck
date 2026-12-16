@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Nested MIME in inbound mail fallback (issue #33):** when a mail's BODYSTRUCTURE cannot be read and the collector falls back to the raw `BODY[TEXT]` payload, the MIME tree is now walked recursively — nested `multipart/*` containers (the common Outlook `mixed → alternative`/`related` shapes) and `message/rfc822` forwards — and each leaf is decoded by its own `Content-Transfer-Encoding` and charset. Attached text files (`name=`/`filename=`/attachment disposition) are no longer mistaken for the mail body, and stray `--` lines inside a declared text body can no longer split it apart.
+- **Concurrent ticket writes now return a retryable conflict instead of a generic error:** every mutating endpoint that runs under the shared workflow lock (status change, ticket update/delete, merge/split, links, watchers, co-assignees and teams, comments, attachments, project member/group/link rosters, requester intake and request templates) now answers workflow-lock contention with HTTP 409 (`workflow_busy_try_again` / `save_in_progress`) — or 429 on the customer portal, matching its rate-limit convention — instead of an opaque 400/500 that looked like a validation failure. Detection is centralized in `TicketWorkflowLock::isContention()` (message plus full cause chain), and the e2e contract specs retry raced mutations on the shared fixture tickets instead of asserting past them.
 
 ## 2.9.0 - 2026-12-14
 

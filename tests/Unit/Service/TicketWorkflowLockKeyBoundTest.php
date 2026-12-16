@@ -143,4 +143,26 @@ final class TicketWorkflowLockKeyBoundTest extends TestCase
 		$this->assertSame(['shared'], $acquired, 'nested acquire deepened instead of re-acquiring');
 		$this->assertSame(['shared'], $released, 'provider lock released exactly once, by the outermost release');
 	}
+
+	public function testIsContentionDetectsWrappedLockedException(): void
+	{
+		$e = new \InvalidArgumentException(
+			'Another ticket workflow involving one of these tickets is already in progress. Please try again.',
+			0,
+			new \OCP\Lock\LockedException('ticketcheck/ticket/1')
+		);
+		$this->assertTrue(TicketWorkflowLock::isContention($e));
+	}
+
+	public function testIsContentionDetectsBareLockedExceptionInChain(): void
+	{
+		$e = new \RuntimeException('unrelated wrapper', 0, new \OCP\Lock\LockedException('k'));
+		$this->assertTrue(TicketWorkflowLock::isContention($e));
+	}
+
+	public function testIsContentionRejectsUnrelatedExceptions(): void
+	{
+		$this->assertFalse(TicketWorkflowLock::isContention(new \InvalidArgumentException('invalid_parameters')));
+		$this->assertFalse(TicketWorkflowLock::isContention(new \RuntimeException('Cannot expand ticket locks downward while holding higher ticket IDs (deadlock risk).')));
+	}
 }

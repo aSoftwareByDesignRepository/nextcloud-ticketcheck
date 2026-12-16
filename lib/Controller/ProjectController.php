@@ -15,6 +15,7 @@ use OCA\Ticketcheck\Service\ProjectMemberService;
 use OCA\Ticketcheck\Service\ProjectGroupService;
 use OCA\Ticketcheck\Service\ProjectRequesterIntakeService;
 use OCA\Ticketcheck\Service\RequestTemplateService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Service\TicketCategoryService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\SafeInternalRedirect;
@@ -648,6 +649,9 @@ class ProjectController extends Controller
         } catch (ValidationException $e) {
             return $this->notificationValidationResponse($l, $e->getErrors());
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new DataResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Project operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);
         }
@@ -717,6 +721,9 @@ class ProjectController extends Controller
         } catch (ValidationException $e) {
             return $this->notificationValidationResponse($l, $e->getErrors());
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new DataResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Project operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);
         }
@@ -751,6 +758,9 @@ class ProjectController extends Controller
                 'deleted_counts' => $result['deleted_counts']
             ]);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new DataResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Project operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);
         }

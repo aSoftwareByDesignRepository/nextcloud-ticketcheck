@@ -11,6 +11,7 @@ namespace OCA\Ticketcheck\Controller;
 
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectMemberService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCP\AppFramework\Controller;
@@ -312,6 +313,9 @@ class ProjectMemberController extends Controller
                 'message' => $l->t('added_members_successfully', [$successCount]) . ($failCount > 0 ? ' (' . $l->t('failed_count', [$failCount]) . ')' : ''),
             ]);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new DataResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logError('Project member operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);
         }
@@ -354,6 +358,9 @@ class ProjectMemberController extends Controller
     private function memberOperationErrorResponse(\Throwable $e): DataResponse
     {
         $l = $this->l10nFactory->get('ticketcheck');
+        if (TicketWorkflowLock::isContention($e)) {
+            return new DataResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+        }
         $message = strtolower(trim($e->getMessage()));
         $status = str_contains($message, 'project not found') ? 404 : 400;
         $mapped = match (true) {

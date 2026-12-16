@@ -20,6 +20,7 @@ use OCA\Ticketcheck\Service\ActivityEventService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectRequesterIntakeService;
 use OCA\Ticketcheck\Service\ProjectService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
@@ -202,6 +203,8 @@ class ProjectRequesterIntakeController extends Controller
 			str_contains($message, 'access denied'),
 			str_contains($message, 'user not authenticated') =>
 				$this->errorResponse('access_denied', 403),
+			TicketWorkflowLock::isContention($e) =>
+				$this->errorResponse('save_in_progress', 409),
 			default => $this->errorResponse('an_error_occurred', 400),
 		};
 	}

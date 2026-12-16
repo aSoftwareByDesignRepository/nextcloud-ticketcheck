@@ -28,6 +28,7 @@ use OCA\Ticketcheck\Service\SafeFilenameService;
 use OCA\Ticketcheck\Service\TicketAssigneeService;
 use OCA\Ticketcheck\Service\TicketLinkService;
 use OCA\Ticketcheck\Service\TicketWatcherService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Service\SplitService;
 use OCA\Ticketcheck\Service\ActivityEventService;
 use OCA\Ticketcheck\Service\CommentLifecycleService;
@@ -1552,6 +1553,9 @@ class TicketController extends Controller
         } catch (AppAccessDeniedException $e) {
             throw $e;
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return ['success' => false, 'message' => $l->t('workflow_busy_try_again')];
+            }
             $this->logger->error('Ticket upload single file failed', ['exception' => $e]);
             return ['success' => false, 'message' => $this->l10nFactory->get('ticketcheck')->t('an_error_occurred')];
         }
@@ -1731,6 +1735,12 @@ class TicketController extends Controller
                                 'message' => $l->t('access_denied'),
                             ], 403);
                         }
+                        if (TicketWorkflowLock::isContention($e)) {
+                            return new JSONResponse([
+                                'success' => false,
+                                'message' => $l->t('workflow_busy_try_again'),
+                            ], 409);
+                        }
                         if ($e instanceof \InvalidArgumentException) {
                             return new JSONResponse([
                                 'success' => false,
@@ -1888,6 +1898,12 @@ class TicketController extends Controller
                 'message' => $l->t('status_transition_not_allowed')
             ], 422);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             $this->logger->error('Ticket update failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -2027,6 +2043,13 @@ class TicketController extends Controller
             $this->assignTicketResources($activeId ?? $id, $updKeys);
             } catch (\InvalidArgumentException $e) {
                 $this->cleanupFilesAttachmentStaging($stagedFiles);
+                if (TicketWorkflowLock::isContention($e)) {
+                    return new JSONResponse([
+                        'success' => false,
+                        'message' => $l->t('workflow_busy_try_again'),
+                        'ticket_id' => $activeId,
+                    ], 409);
+                }
                 return new JSONResponse([
                     'success' => false,
                     'message' => $l->t('file_upload_failed_try_again'),
@@ -2070,6 +2093,12 @@ class TicketController extends Controller
                 'message' => $l->t('status_transition_not_allowed')
             ], 422);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             $this->logger->error('Ticket update with uploads failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -2125,6 +2154,12 @@ class TicketController extends Controller
                 'message' => $l->t('access_denied')
             ], 403);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             $this->logger->error('Ticket delete failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -2228,7 +2263,7 @@ class TicketController extends Controller
                 'message' => $l->t('status_transition_not_allowed')
             ], 422);
         } catch (\Exception $e) {
-            if (str_contains($e->getMessage(), 'already in progress')) {
+            if (TicketWorkflowLock::isContention($e)) {
                 return new JSONResponse([
                     'success' => false,
                     'message' => $l->t('ticket_update_conflict')
@@ -2289,6 +2324,12 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $l = $this->l10nFactory->get('ticketcheck');
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again'),
+                ], 409);
+            }
             $mapped = $this->mapMergeExceptionMessage($l, $e);
             $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
             return new JSONResponse([
@@ -2342,8 +2383,12 @@ class TicketController extends Controller
                 'created' => $created,
             ]);
         } catch (\InvalidArgumentException $e) {
-            return new JSONResponse(['success' => false, 'message' => $this->mapWorkflowClientMessage($e, $l)], 400);
+            $status = TicketWorkflowLock::isContention($e) ? 409 : 400;
+            return new JSONResponse(['success' => false, 'message' => $this->mapWorkflowClientMessage($e, $l)], $status);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['success' => false, 'message' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Ticket split failed', ['exception' => $e]);
             $l = $this->l10nFactory->get('ticketcheck');
             return new JSONResponse([
@@ -2433,7 +2478,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2491,7 +2537,8 @@ class TicketController extends Controller
             return new JSONResponse(['success' => false, 'message' => $l->t('invalid_parameters')], 400);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2540,7 +2587,8 @@ class TicketController extends Controller
             return new JSONResponse(['success' => true]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2564,7 +2612,8 @@ class TicketController extends Controller
             return new JSONResponse(['success' => true]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2622,7 +2671,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2650,7 +2700,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2685,7 +2736,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2713,7 +2765,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2741,7 +2794,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2768,7 +2822,8 @@ class TicketController extends Controller
             ]);
         } catch (\InvalidArgumentException $e) {
             $mapped = $this->mapWorkflowClientMessage($e, $l);
-            $status = ($mapped === $l->t('ticket_not_found')) ? 404 : 400;
+            $status = ($mapped === $l->t('ticket_not_found')) ? 404
+                : (TicketWorkflowLock::isContention($e) ? 409 : 400);
             return new JSONResponse(['success' => false, 'message' => $mapped], $status);
         }
     }
@@ -2907,6 +2962,12 @@ class TicketController extends Controller
                 'message' => $l->t('access_denied')
             ], 403);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             $this->logger->error('Ticket assign failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -3058,6 +3119,12 @@ class TicketController extends Controller
                 'message' => $l->t('access_denied')
             ], 403);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             $this->logger->error('Ticket add comment failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -3536,6 +3603,12 @@ class TicketController extends Controller
                 'message' => $l->t('access_denied')
             ], 403);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             $this->logger->error('Ticket upload comment attachment failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,
@@ -3645,6 +3718,12 @@ class TicketController extends Controller
                 'message' => $l->t('access_denied')
             ], 403);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('workflow_busy_try_again')
+                ], 409);
+            }
             if ($e->getMessage() === 'Attachment not found') {
                 return new JSONResponse([
                     'success' => false,
@@ -3873,7 +3952,7 @@ class TicketController extends Controller
                 } catch (\Throwable $e) {
                     $message = $e->getMessage();
                     if ($message === 'Cannot modify a ticket that has been merged into another ticket'
-                        || str_contains($message, 'already in progress')) {
+                        || TicketWorkflowLock::isContention($e)) {
                         $results[] = ['id' => $ticketId, 'success' => false, 'error' => $l->t('operation_failed')];
                     } else {
                         $results[] = ['id' => $ticketId, 'success' => false, 'error' => $l->t('operation_failed')];
@@ -3889,6 +3968,9 @@ class TicketController extends Controller
                 'results' => $results
             ]);
         } catch (\Exception $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+            }
             return new JSONResponse(['error' => $l->t('request_failed')], 400);
         }
     }
@@ -4403,6 +4485,9 @@ class TicketController extends Controller
         } catch (\OCA\Ticketcheck\Exception\CommentLifecycleException $e) {
             return $this->lifecycleError($e, $l);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['success' => false, 'error_code' => 'conflict', 'message' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Comment update failed', ['exception' => $e]);
             return new JSONResponse(['success' => false, 'error_code' => 'internal_error', 'message' => $l->t('an_error_occurred')], 500);
         }
@@ -4424,6 +4509,9 @@ class TicketController extends Controller
         } catch (\OCA\Ticketcheck\Exception\CommentLifecycleException $e) {
             return $this->lifecycleError($e, $l);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['success' => false, 'error_code' => 'conflict', 'message' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Comment delete failed', ['exception' => $e]);
             return new JSONResponse(['success' => false, 'error_code' => 'internal_error', 'message' => $l->t('an_error_occurred')], 500);
         }
@@ -4445,6 +4533,9 @@ class TicketController extends Controller
         } catch (\OCA\Ticketcheck\Exception\CommentLifecycleException $e) {
             return $this->lifecycleError($e, $l);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['success' => false, 'error_code' => 'conflict', 'message' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Comment purge failed', ['exception' => $e]);
             return new JSONResponse(['success' => false, 'error_code' => 'internal_error', 'message' => $l->t('an_error_occurred')], 500);
         }
@@ -4505,6 +4596,9 @@ class TicketController extends Controller
         } catch (\OCA\Ticketcheck\Exception\CommentLifecycleException $e) {
             return $this->lifecycleError($e, $l);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new JSONResponse(['success' => false, 'error_code' => 'conflict', 'message' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Comment move failed', ['exception' => $e]);
             return new JSONResponse(['success' => false, 'error_code' => 'internal_error', 'message' => $l->t('an_error_occurred')], 500);
         }
@@ -4647,7 +4741,7 @@ class TicketController extends Controller
             || str_starts_with($message, 'Permission denied')) {
             return $l->t('ticket_not_found');
         }
-        if (str_contains($message, 'already in progress') || str_contains($message, 'expand ticket locks')) {
+        if (TicketWorkflowLock::isContention($e) || str_contains($message, 'expand ticket locks')) {
             return $l->t('workflow_busy_try_again');
         }
         if (str_contains($message, 'merged')) {
@@ -4972,7 +5066,7 @@ class TicketController extends Controller
             $status = $code === 'file_not_found' ? 404 : 422;
             return new JSONResponse(['error' => $l->t('invalid_parameters'), 'error_code' => $code], $status);
         } catch (\Throwable $e) {
-            if (str_contains($e->getMessage(), 'already in progress')) {
+            if (TicketWorkflowLock::isContention($e)) {
                 return new JSONResponse(['error' => $l->t('ticket_update_conflict'), 'error_code' => 'conflict'], 409);
             }
             $this->logger->error('Nextcloud Files attachment persist failed', [

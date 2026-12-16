@@ -12,6 +12,7 @@ namespace OCA\Ticketcheck\Controller;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\DeletionService;
+use OCA\Ticketcheck\Service\TicketWorkflowLock;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
@@ -573,6 +574,9 @@ class CustomerController extends Controller
                 'deleted_counts' => $result['deleted_counts'] ?? []
             ]);
         } catch (\Throwable $e) {
+            if (TicketWorkflowLock::isContention($e)) {
+                return new DataResponse(['error' => $l->t('workflow_busy_try_again')], 409);
+            }
             $this->logger->error('Customer operation failed', ['exception' => $e]);
             return new DataResponse(['error' => $l->t('an_error_occurred')], 400);
         }

@@ -880,7 +880,7 @@ class CompanionTicketService
 		if ($e->getMessage() === 'ticket_not_found') {
 			return new CompanionNotFoundException();
 		}
-		if (str_contains($e->getMessage(), 'already in progress')) {
+		if (TicketWorkflowLock::isContention($e)) {
 			return new CompanionConflictException('CONFLICT', 'Ticket was modified; reload and retry');
 		}
 		return new CompanionValidationException('watch_denied', $e->getMessage());
@@ -980,7 +980,7 @@ class CompanionTicketService
 		try {
 			return $fn();
 		} catch (\Exception $e) {
-			if (str_contains($e->getMessage(), 'already in progress')) {
+			if (TicketWorkflowLock::isContention($e)) {
 				throw new CompanionConflictException('CONFLICT', 'Ticket was modified; reload and retry');
 			}
 			throw $e;
