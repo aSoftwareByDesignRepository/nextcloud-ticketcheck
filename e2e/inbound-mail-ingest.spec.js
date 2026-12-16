@@ -87,7 +87,13 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		}
 	});
 
-	test.afterAll(async () => {
+	test.afterAll(async ({}, testInfo) => {
+		// The mailbox config + fake-IMAP port are single-project shared state:
+		// the project that never runs these tests must not tear them down
+		// mid-flight of the project that does.
+		if (testInfo.project.name !== 'chromium-1280') {
+			return;
+		}
 		killFake();
 		// Restore the disabled baseline so fixture state cannot leak into
 		// later specs (same hygiene rule as settings-inbound-mail). occ so it
@@ -102,6 +108,9 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 			for (const [k, v] of Object.entries(state.webhookKeys)) {
 				occ('config:app:set', 'ticketcheck', k, `--value=${v}`);
 			}
+			// occ writes do not invalidate web APCu snapshots — restart so the
+			// restored/deleted baseline is what later specs actually see.
+			dcExec(['nextcloud', 'apache2ctl', '-k', 'graceful']);
 		} catch { /* best-effort */ }
 	});
 
@@ -321,6 +330,13 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		occ('config:app:set', 'ticketcheck', 'inbound_email_address', `--value=${INBOUND_ADDR}`);
 		occ('config:app:set', 'ticketcheck', 'inbound_email_webhook_token', `--value=${token}`);
 		occ('config:app:set', 'ticketcheck', 'inbound_email_webhook_signing_secret', `--value=${secret}`);
+		// occ config:app:set only touches DB + the CLI's own APCu — web children
+		// keep serving their stale whole-table appconfig snapshot (APCu
+		// LOCAL_CACHE_KEY), so the webhook could read the pre-set empty values
+		// and answer 503 "Webhook not configured". A graceful restart drops the
+		// cached snapshots; the token/secret keys have no web-write path by
+		// design, so occ is the only way to provision them.
+		dcExec(['nextcloud', 'apache2ctl', '-k', 'graceful']);
 
 		const bodyObj = {
 			from: `Webhook Absender <hook+${RUN_TAG}@example.org>`,

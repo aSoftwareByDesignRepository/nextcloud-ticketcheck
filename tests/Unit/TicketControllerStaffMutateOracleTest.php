@@ -153,6 +153,29 @@ final class TicketControllerStaffMutateOracleTest extends TestCase
 		}
 	}
 
+	public function testLockContentionOnStatusChangeIs409Retryable(): void
+	{
+		$ticket = $this->foreignTicket();
+		$ticket->setProjectId(12);
+		$ticket->setStatus('new');
+		$this->ticketService->method('getActiveTicket')->with(77)->willReturn($ticket);
+		$this->permissionService->method('canViewTicketWithProjectAccess')->with($ticket)->willReturn(true);
+		$this->permissionService->method('canEditTicket')->with($ticket)->willReturn(true);
+		$this->request->method('getParam')->willReturnCallback(
+			static fn (string $key, $default = null) => $key === 'status' ? 'in_progress' : $default
+		);
+		$this->ticketService->method('changeStatus')
+			->willThrowException(new \InvalidArgumentException(
+				'Another ticket workflow involving one of these tickets is already in progress. Please try again.'
+			));
+
+		// Workflow-lock contention is a transient conflict: retryable 409,
+		// never an opaque 400 that reads as a client bug.
+		$response = $this->controller->changeStatus(77);
+		self::assertSame(409, $response->getStatus(), (string) json_encode($response->getData()));
+		self::assertSame('ticket_update_conflict', $response->getData()['message'] ?? null);
+	}
+
 	public function testViewableWithoutEditStill403OnUpdate(): void
 	{
 		$ticket = $this->foreignTicket();

@@ -2228,6 +2228,12 @@ class TicketController extends Controller
                 'message' => $l->t('status_transition_not_allowed')
             ], 422);
         } catch (\Exception $e) {
+            if (str_contains($e->getMessage(), 'already in progress')) {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('ticket_update_conflict')
+                ], 409);
+            }
             $this->logger->error('Ticket change status failed', ['exception' => $e]);
             return new JSONResponse([
                 'success' => false,

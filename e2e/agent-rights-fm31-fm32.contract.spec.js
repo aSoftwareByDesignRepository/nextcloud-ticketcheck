@@ -147,11 +147,16 @@ test.describe('FM-32: project Agent can work its own project tickets (#32)', () 
 
 		// Fixture 841 is seeded `new`; flip it and revert in a finally so the
 		// shared dev instance keeps its original status even on failure.
-		const put = await putStatus('in_progress');
+		// Both viewport projects run this test against the same fixture
+		// ticket concurrently — the workflow lock correctly serializes the
+		// writes and answers the loser with retryable 409, so poll until the
+		// mutation lands instead of asserting on a single racing attempt.
+		const put = await expect.poll(() => putStatus('in_progress'), { timeout: 15_000 }).toBeLessThan(300)
+			.then(() => true, () => false);
 		try {
-			expect(put).toBeLessThan(300);
+			expect(put).toBe(true);
 		} finally {
-			await putStatus('new');
+			await expect.poll(() => putStatus('new'), { timeout: 15_000 }).toBeLessThan(300);
 		}
 	});
 
