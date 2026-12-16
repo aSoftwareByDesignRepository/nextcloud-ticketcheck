@@ -13,6 +13,7 @@
 $isSystemAdmin = !empty($_['isSystemAdmin']);
 $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastReceipt'] : null;
 ?>
+<div class="tc-page-stack">
 <section class="tc-card tc-section" aria-labelledby="tc-xfer-export-h" id="tc-transfer-export-card">
 	<header class="tc-section__header">
 		<div>
@@ -120,6 +121,7 @@ $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastRec
 		<div id="tc-transfer-import-status" class="tc-form-row__hint" role="status" aria-live="polite"></div>
 	</form>
 </section>
+</div>
 
 <dialog id="tc-transfer-report" class="tc-dialog tc-transfer-report" aria-labelledby="tc-transfer-report-h">
 	<div class="tc-dialog__body">
