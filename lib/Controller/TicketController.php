@@ -557,6 +557,9 @@ class TicketController extends Controller
             'coAssigneeMap' => $this->assigneeService?->getCoAssigneesWithDisplayForTickets(
                 array_values(array_map(static fn (\OCA\Ticketcheck\Db\Ticket $t) => (int)$t->getId(), $tickets))
             ) ?? [],
+            // Primary assignee labels (#35): uid → display name — raw UIDs are
+            // opaque on OIDC/LDAP backends; fall back to the uid for ghosts.
+            'assigneeNameMap' => $this->assigneeNameMap($tickets),
             'statuses' => $statusCtx['statuses'],
             'statusCatalog' => $statusCtx['statusCatalog'],
             'statusOptions' => $statusCtx['statusOptions'],
@@ -4296,6 +4299,24 @@ class TicketController extends Controller
         $user = $this->userManager->get($uid);
         $name = $user !== null ? trim((string)$user->getDisplayName()) : '';
         return $name !== '' ? $name : $uid;
+    }
+
+    /**
+     * uid → display name for the primary assignees of a ticket page (#35).
+     *
+     * @param \OCA\Ticketcheck\Db\Ticket[] $tickets
+     * @return array<string, string>
+     */
+    private function assigneeNameMap(array $tickets): array
+    {
+        $map = [];
+        foreach ($tickets as $ticket) {
+            $uid = trim((string)($ticket->getAssignedTo() ?? ''));
+            if ($uid !== '' && !isset($map[$uid])) {
+                $map[$uid] = $this->displayNameForUid($uid) ?? $uid;
+            }
+        }
+        return $map;
     }
 
     /**

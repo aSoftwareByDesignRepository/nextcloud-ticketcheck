@@ -162,7 +162,7 @@ class EnrichTemplateShellContext implements IEventListener
 		if ($shellComplete) {
 			$params['pageId'] = $pageId;
 			$params = $this->mergeSidebarFooterStats($params, $navMode);
-			$params = $this->mergeGuestShellParams($params, $isGuest);
+			$params = $this->mergeGuestShellParams($params, $isGuest || $navMode === 'guest');
 			$params = $this->mergeGuestLanguageParams($params, $navMode);
 			$response->setParams($params);
 			$this->frontEndAssets->registerForPage($pageId, $navMode, $params);
@@ -223,7 +223,7 @@ class EnrichTemplateShellContext implements IEventListener
 		}
 
 		$params = $this->mergeSidebarFooterStats($params, $navMode);
-		$params = $this->mergeGuestShellParams($params, $isGuest);
+		$params = $this->mergeGuestShellParams($params, $isGuest || $navMode === 'guest');
 		$params = $this->mergeGuestLanguageParams($params, $navMode);
 
 		$this->frontEndAssets->registerForPage($pageId, $navMode, $params);
@@ -263,12 +263,25 @@ class EnrichTemplateShellContext implements IEventListener
 
 	/**
 	 * @param array<string,mixed> $params
+	 * @param bool $guestShell Whether the guest sidebar chrome renders —
+	 *                         true for guest/portal renders AND for
+	 *                         NC-managed requesters on non-portal guest-nav
+	 *                         pages (e.g. error.php), where isGuest stays
+	 *                         false but the same exit block must render.
 	 * @return array<string,mixed>
 	 */
-	private function mergeGuestShellParams(array $params, bool $isGuest): array
+	private function mergeGuestShellParams(array $params, bool $guestShell): array
 	{
-		if (!$isGuest) {
+		if (!$guestShell) {
 			return $params;
+		}
+		// NC-managed sessions (internal requesters + dual-role staff) get the
+		// exit-block nav variant on EVERY guest-nav page — not only pages
+		// rendered via GuestPortalPageService. Without this, a requester on a
+		// non-portal guest-nav page (e.g. error.php) saw the portal logout
+		// form, which is meaningless or destructive on an NC session (D-R07).
+		if (!isset($params['isRequester'])) {
+			$params['isRequester'] = $this->permissionService->isNcManagedPortalUser();
 		}
 		if (trim((string)($params['requesttoken'] ?? '')) === '') {
 			$params['requesttoken'] = Util::callRegister();

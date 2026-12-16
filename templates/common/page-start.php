@@ -37,11 +37,11 @@ $pageHeaderActionsHtml = (string)($_['pageHeaderActionsHtml'] ?? '');
 $settingsSection = (string)($_['settingsSection'] ?? '');
 // #23: hidden for Nextcloud-managed portal users (locale owned by the NC
 // profile). EnrichTemplateShellContext sets the flag authoritatively; the
-// isRequester fallback covers legacy renders that bypass the listener
-// (GuestPortalPageService sets isRequester = isNcManagedPortalUser()).
+// isRequester/isNcManagedPortalUser fallback covers legacy renders that
+// bypass the listener (both params name the same actor class).
 $showGuestLanguageSwitcher = array_key_exists('showGuestLanguageSwitcher', $_)
 	? !empty($_['showGuestLanguageSwitcher'])
-	: ($navMode === 'guest' && empty($_['isRequester']));
+	: ($navMode === 'guest' && empty($_['isRequester']) && empty($_['isNcManagedPortalUser']));
 $breadcrumbParent = is_array($_['breadcrumbParent'] ?? null) ? $_['breadcrumbParent'] : null;
 
 $pageIcons = [

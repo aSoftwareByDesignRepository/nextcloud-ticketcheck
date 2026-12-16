@@ -32,6 +32,12 @@ if ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator) {
 		$logoutUrl = $urlGenerator->linkToRoute('ticketcheck.customerPortal.logout');
 	}
 }
+// NC-managed portal sessions (internal requesters + dual-role staff) own the
+// pinned exit block — never the portal logout form (D-R07/NN-07). Two param
+// spellings for the same actor class: `isNcManagedPortalUser` is set by
+// EnrichTemplateShellContext on every enriched page; `isRequester` is the
+// GuestPortalPageService contract kept for legacy renders.
+$isNcManagedPortal = !empty($_['isNcManagedPortalUser']) || !empty($_['isRequester']);
 ?>
 <nav id="app-navigation" class="tc-nav" role="navigation" aria-label="<?php p($l->t('main_navigation')); ?>">
 	<div class="tc-brand">
@@ -135,15 +141,15 @@ if ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator) {
 		<?php endforeach; ?>
 	</div>
 
-	<?php if ($navMode === 'guest' && !empty($_['isRequester']) && $urlGenerator instanceof \OCP\IURLGenerator): ?>
-		<div class="tc-nav__logout">
+	<?php if ($navMode === 'guest' && $isNcManagedPortal && $urlGenerator instanceof \OCP\IURLGenerator): ?>
+		<div class="tc-nav__exit">
 			<?php if (!empty($_['canViewStaff']) && (string)($_['staffViewUrl'] ?? '') !== ''): ?>
-				<a class="tc-nav__logout-btn tc-nav__back-staff" href="<?php p((string)$_['staffViewUrl']); ?>">
+				<a class="tc-nav__exit-btn tc-nav__back-staff" href="<?php p((string)$_['staffViewUrl']); ?>">
 					<span class="tc-nav__icon" aria-hidden="true"><?php print_unescaped(IconCatalog::render('arrow-left')); ?></span>
 					<span><?php p($l->t('back_to_staff_view')); ?></span>
 				</a>
 			<?php endif; ?>
-			<a class="tc-nav__logout-btn tc-nav__back-home" href="<?php p($urlGenerator->linkToDefaultPageUrl()); ?>">
+			<a class="tc-nav__exit-btn tc-nav__back-home" href="<?php p($urlGenerator->linkToDefaultPageUrl()); ?>">
 				<span class="tc-nav__icon" aria-hidden="true"><?php print_unescaped(IconCatalog::render('arrow-left')); ?></span>
 				<span><?php p($l->t('back_to_nextcloud')); ?></span>
 			</a>

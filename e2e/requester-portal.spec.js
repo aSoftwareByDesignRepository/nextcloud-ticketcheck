@@ -57,12 +57,29 @@ for (const vp of viewports) {
 			await expect(nav.locator('a[href*="sign-in"], a[href*="signin"]')).toHaveCount(0);
 			await expect(page.locator('form[action*="logout"], a[href*="logout"]')).toHaveCount(0);
 
-			// Escape hatch back to the NC product (D-R07).
-			const backToNc = nav.locator('a.tc-nav__back-home').first();
+			// Escape hatch back to the NC product (D-R07) — exactly ONE rendered
+			// copy, owned by the pinned exit block (#26 regression guard: the
+			// account group must not render a second "Back to Nextcloud").
+			const backToNc = nav.locator('a.tc-nav__back-home');
+			await expect(backToNc).toHaveCount(1);
 			await expect(backToNc).toBeVisible();
 			const backToNcUrl = new URL(await backToNc.getAttribute('href'), BASE);
 			expect(backToNcUrl.origin).toBe(new URL(BASE).origin);
 			expect(backToNcUrl.pathname).not.toContain('/apps/ticketcheck');
+			// Every nav-list link targets an app route — no exit-link duplicate
+			// hiding inside the grouped navigation.
+			const navListHrefs = await nav.locator('.tc-nav__list a[href]').evaluateAll(
+				(anchors) => anchors.map((a) => a.getAttribute('href')),
+			);
+			expect(navListHrefs.length).toBeGreaterThan(0);
+			expect(navListHrefs.every((h) => h.includes('/apps/ticketcheck'))).toBe(true);
+			// Exit links are neutral navigation actions, never the danger-styled
+			// logout button, and the exit block separates stacked actions.
+			expect(await backToNc.getAttribute('class')).not.toContain('tc-nav__logout-btn');
+			const exitGap = await page.locator('.tc-nav__exit').evaluate(
+				(el) => Number.parseFloat(getComputedStyle(el).rowGap),
+			);
+			expect(exitGap).toBeGreaterThan(0);
 		});
 
 		test('requester never sees the portal login form (E-19)', async ({ page }) => {

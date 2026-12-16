@@ -244,7 +244,7 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
                                             <?php if ($ticket->getAssignedTo()): ?>
                                                 <span class="helpdesk-text-muted">
                                                     <?php print_unescaped(IconCatalog::render('user', 'helpdesk-ticket-card__assignee-icon')); ?>
-                                                    <?php p($ticket->getAssignedTo()); ?>
+                                                    <?php p($_['assigneeNameMap'][$ticket->getAssignedTo()] ?? $ticket->getAssignedTo()); ?>
                                                 </span>
                                                 <?php $coList = $_['coAssigneeMap'][(int)$ticket->getId()] ?? []; if (!empty($coList)): $totalAssigned = 1 + count($coList); ?>
                                                     <span class="helpdesk-badge tc-coassignee-badge" role="img"
@@ -354,7 +354,7 @@ $categoryLabel = static function (?string $key) use ($categoryLabelMap): string 
                                             <?php if ($ticket->getAssignedTo()): ?>
                                                 <div class="helpdesk-text-muted helpdesk-ticket-card__assignee">
                                                     <?php print_unescaped(IconCatalog::render('user', 'helpdesk-ticket-card__assignee-icon')); ?>
-                                                    <?php p($ticket->getAssignedTo()); ?>
+                                                    <?php p($_['assigneeNameMap'][$ticket->getAssignedTo()] ?? $ticket->getAssignedTo()); ?>
                                                     <?php $coList = $_['coAssigneeMap'][(int)$ticket->getId()] ?? []; if (!empty($coList)): $totalAssigned = 1 + count($coList); ?>
                                                         <span class="helpdesk-badge tc-coassignee-badge" role="img"
                                                             aria-label="<?php p($l->t('assigned_people_count', [(string)$totalAssigned])); ?>"

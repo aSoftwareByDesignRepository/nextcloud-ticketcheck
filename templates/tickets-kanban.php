@@ -231,16 +231,19 @@ $kanbanColumnClass = static function (string $columnStatus, array $meta = []): s
                                                     // NH-05: avatar stack — primary + co-assignees (initials, +N).
                                                     $coRows = $_['coAssigneeMap'][(int)$item->getId()] ?? [];
                                                     $primaryUid = trim((string)($item->getAssignedTo() ?? ''));
+                                                    $primaryName = $primaryUid !== ''
+                                                        ? (string)($_['assigneeNameMap'][$primaryUid] ?? $primaryUid)
+                                                        : '';
                                                     $stackTotal = ($primaryUid !== '' ? 1 : 0) + count($coRows);
                                                     if ($stackTotal > 0):
                                                     ?>
                                                         <span class="tc-avatar-stack" role="img"
                                                             aria-label="<?php p($l->t('assigned_people_count', [(string)$stackTotal])); ?>"
-                                                            title="<?php p(implode(', ', array_filter(array_merge([$primaryUid], array_map(static function ($r) { return $r['display_name'] ?? $r['user_id']; }, $coRows))))); ?>">
+                                                            title="<?php p(implode(', ', array_filter(array_merge([$primaryName], array_map(static function ($r) { return $r['display_name'] ?? $r['user_id']; }, $coRows))))); ?>">
                                                             <?php
                                                             $stack = [];
-                                                            if ($primaryUid !== '') {
-                                                                $stack[] = $primaryUid;
+                                                            if ($primaryName !== '') {
+                                                                $stack[] = $primaryName;
                                                             }
                                                             foreach ($coRows as $r) {
                                                                 $stack[] = (string)($r['display_name'] ?? $r['user_id']);

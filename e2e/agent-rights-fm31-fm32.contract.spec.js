@@ -67,6 +67,19 @@ test.describe('FM-31: /portal is own tickets for staff-scope NC users (#31)', ()
 		expect(res.status()).toBeLessThan(400);
 		const link = page.locator('a.tc-nav__back-staff');
 		await expect(link).toBeVisible({ timeout: 15_000 });
+		// #26 follow-up: exactly one "Back to Nextcloud", both exit links
+		// neutral (not the danger logout style) and separated by a real gap —
+		// measured, not eyeballed.
+		const home = page.locator('a.tc-nav__back-home');
+		await expect(home).toHaveCount(1);
+		await expect(home).toBeVisible();
+		expect(await link.getAttribute('class')).not.toContain('tc-nav__logout-btn');
+		expect(await home.getAttribute('class')).not.toContain('tc-nav__logout-btn');
+		const staffBox = await link.boundingBox();
+		const homeBox = await home.boundingBox();
+		expect(staffBox).not.toBeNull();
+		expect(homeBox).not.toBeNull();
+		expect(homeBox.y).toBeGreaterThan(staffBox.y + staffBox.height);
 		// AC-26.1: following the link lands on a staff surface with HTTP 200.
 		// goto instead of click — on mobile the guest nav is viewport-clipped.
 		const target = await link.getAttribute('href');

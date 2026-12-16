@@ -12379,6 +12379,7 @@ button.tc-select-combobox__option:focus-visible {
 body.guest-user #app-navigation.tc-nav .tc-brand, body#body-login:has([data-tc-nav-mode="guest"]) #app-navigation.tc-nav .tc-brand,
 body.guest-user #app-navigation.tc-nav .tc-nav__head, body#body-login:has([data-tc-nav-mode="guest"]) #app-navigation.tc-nav .tc-nav__head,
 body.guest-user #app-navigation.tc-nav .tc-nav__logout, body#body-login:has([data-tc-nav-mode="guest"]) #app-navigation.tc-nav .tc-nav__logout,
+body.guest-user #app-navigation.tc-nav .tc-nav__exit, body#body-login:has([data-tc-nav-mode="guest"]) #app-navigation.tc-nav .tc-nav__exit,
 body.guest-user #app-navigation.tc-nav .tc-nav__footer , body#body-login:has([data-tc-nav-mode="guest"]) #app-navigation.tc-nav .tc-nav__footer {
 	flex-shrink: 0;
 }
@@ -12583,9 +12584,13 @@ body.guest-user .tc-nav__link:focus-visible .tc-nav__name, body#body-login:has([
 body.guest-user .tc-nav__link:focus-visible .tc-nav__hint , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__link:focus-visible .tc-nav__hint {
 	text-decoration: none;
 }
-body.guest-user .tc-nav__logout , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__logout {
+body.guest-user .tc-nav__logout , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__logout,
+body.guest-user .tc-nav__exit , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit {
 	padding: var(--tc-space-2, 0.5rem) var(--tc-space-4, 1rem);
 	border-top: 1px solid var(--color-border);
+	display: flex;
+	flex-direction: column;
+	gap: var(--tc-space-2, 0.5rem);
 }
 body.guest-user .tc-nav__footer , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__footer {
 	padding: var(--tc-space-3, 0.75rem) var(--tc-space-4, 1rem);
@@ -12624,6 +12629,37 @@ body.guest-user .tc-nav__logout-btn:focus-visible , body#body-login:has([data-tc
 }
 body.guest-user .tc-nav__logout-btn:focus-visible , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__logout-btn:focus-visible {
 	outline: 3px solid color-mix(in srgb, var(--tc-error-element) 45%, transparent);
+	outline-offset: 2px;
+}
+/* Exit links ("Back to staff view" / "Back to Nextcloud") are neutral
+   navigation actions, not session-ending ones — secondary-button chrome,
+   never the danger-tinted .tc-nav__logout-btn (#26). */
+body.guest-user .tc-nav__exit-btn , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit-btn {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--tc-space-2, 0.5rem);
+	width: 100%;
+	min-height: var(--tc-touch-min, 44px);
+	padding: var(--tc-space-2, 0.5rem) var(--tc-space-3, 0.75rem);
+	border: 1px solid var(--tc-form-border, var(--color-border));
+	border-radius: var(--tc-radius-md, 8px);
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+body.guest-user .tc-nav__exit-btn .tc-icon, body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit-btn .tc-icon,
+body.guest-user .tc-nav__exit-btn svg , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit-btn svg {
+	color: var(--color-text-maxcontrast, var(--tc-muted));
+}
+body.guest-user .tc-nav__exit-btn:hover, body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit-btn:hover,
+body.guest-user .tc-nav__exit-btn:focus-visible , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit-btn:focus-visible {
+	background: var(--color-background-dark, var(--color-background-hover));
+}
+body.guest-user .tc-nav__exit-btn:focus-visible , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__exit-btn:focus-visible {
+	outline: 3px solid var(--color-primary-element);
 	outline-offset: 2px;
 }
 body.guest-user .tc-nav__footer-cta , body#body-login:has([data-tc-nav-mode="guest"]) .tc-nav__footer-cta {

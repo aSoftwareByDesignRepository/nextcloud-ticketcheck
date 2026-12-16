@@ -637,9 +637,10 @@ class NavigationContextService
 			$account[] = $accountItem;
 		}
 		$account[] = ['id' => 'portal-email-prefs', 'label' => $l->t('email_preferences'), 'icon' => 'mail', 'url' => $urls['portalEmailPrefs'], 'hint' => $l->t('portal_email_nav_hint')];
-		if ($ncManaged) {
-			$account[] = ['id' => 'back-to-nextcloud', 'label' => $l->t('back_to_nextcloud'), 'icon' => 'arrow-left', 'url' => $urls['home'], 'hint' => $l->t('back_to_nextcloud_nav_hint')];
-		}
+		// #26 follow-up: "Back to Nextcloud" / "Back to staff view" are exit
+		// actions owned solely by the pinned .tc-nav__exit block in
+		// templates/common/navigation.php. Rendering the link here as well
+		// produced two identical exits for every NC-managed portal user.
 		$groups[] = ['group' => $l->t('nav_group_account'), 'items' => $this->navItemsFromDefs($account, $currentPageId)];
 
 		return array_values($groups);

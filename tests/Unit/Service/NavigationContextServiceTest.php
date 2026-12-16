@@ -337,6 +337,48 @@ class NavigationContextServiceTest extends TestCase
         $this->assertContains('portal-tickets', $ids);
     }
 
+    /**
+     * #26 follow-up: "Back to Nextcloud" is an exit action owned solely by
+     * the pinned .tc-nav__exit block in navigation.php — it must never
+     * appear inside a nav group, otherwise NC-managed users see it twice
+     * (account group + exit block). The account group id set is exact for
+     * both actor classes.
+     */
+    public function testGuestNavigationNeverCarriesBackToNextcloudNavItem(): void
+    {
+        // NC-managed actor (internal requester / dual-role staff): no portal
+        // credential item, account group = email preferences only.
+        $ncManaged = $this->createMock(PermissionService::class);
+        $ncManaged->method('isGuest')->willReturn(false);
+        $ncManaged->method('getCurrentUserId')->willReturn('req1');
+        $ncManaged->method('isNcManagedPortalUser')->willReturn(true);
+        $ncManaged->method('isKnowledgeBasePortalContentEnabled')->willReturn(false);
+
+        $service = $this->createService($ncManaged, $this->createMock(IRequest::class));
+        $ids = $this->collectNavigationItemIds(
+            $service->buildNavigation('portal-home', 'guest', $this->mockL10n(), $this->mockUrlGenerator())
+        );
+
+        $this->assertNotContains('back-to-nextcloud', $ids);
+        $this->assertSame(['portal-home', 'portal-tickets', 'portal-email-prefs'], $ids);
+
+        // External/contained guest: portal credential item stays, still no
+        // exit link inside the nav groups.
+        $guest = $this->createMock(PermissionService::class);
+        $guest->method('isGuest')->willReturn(true);
+        $guest->method('getCurrentUserId')->willReturn('guest1');
+        $guest->method('isNcManagedPortalUser')->willReturn(false);
+        $guest->method('isKnowledgeBasePortalContentEnabled')->willReturn(false);
+
+        $service = $this->createService($guest, $this->createMock(IRequest::class));
+        $ids = $this->collectNavigationItemIds(
+            $service->buildNavigation('portal-home', 'guest', $this->mockL10n(), $this->mockUrlGenerator())
+        );
+
+        $this->assertNotContains('back-to-nextcloud', $ids);
+        $this->assertSame(['portal-home', 'portal-tickets', 'portal-password', 'portal-email-prefs'], $ids);
+    }
+
     public function testBuildScopeContextForGuestSkipsOrganizationWhenPageProvidesProject(): void
     {
         $perm = $this->createMock(PermissionService::class);

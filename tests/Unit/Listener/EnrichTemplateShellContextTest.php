@@ -446,4 +446,66 @@ class EnrichTemplateShellContextTest extends TestCase
         $this->assertTrue($params['isNcManagedPortalUser']);
         $this->assertSame([], $params['guestLanguageOptions']);
     }
+
+    /**
+     * #26 follow-up: a requester on a NON-portal guest-nav page (error.php,
+     * isGuest stays false) must still get the exit-block shell params —
+     * isRequester + canViewStaff + staffViewUrl — otherwise the sidebar
+     * falls through to the portal logout form, which is meaningless or
+     * destructive on an NC session (D-R07/NN-07).
+     */
+    public function testRequesterOnNonPortalGuestNavPageGetsExitBlockParams(): void
+    {
+        $navContext = $this->createMock(NavigationContextService::class);
+        $navContext->method('buildNavigation')->willReturn([]);
+        $navContext->method('buildCanonicalUrls')->willReturn(['portalHome' => '/h']);
+        $navContext->method('buildScopeContext')->willReturn(['roleLabel' => 'Requester', 'roleBadge' => 'requester']);
+        $navContext->method('resolvePageMeta')->willReturn(['pageTitle' => 'Error', 'pageHelp' => '']);
+        $navContext->method('buildSidebarFooterStats')->willReturn(null);
+
+        $perm = $this->createMock(PermissionService::class);
+        $perm->method('isGuest')->willReturn(false);
+        $perm->method('isRequester')->willReturn(true);
+        $perm->method('isNcManagedPortalUser')->willReturn(true);
+        $perm->method('isHelpdeskAdmin')->willReturn(false);
+        $perm->method('isAgent')->willReturn(false);
+        $perm->method('canExportData')->willReturn(false);
+        $perm->method('isKnowledgeBaseIndexAvailable')->willReturn(false);
+        $perm->method('isKnowledgeBasePortalContentEnabled')->willReturn(false);
+        $perm->method('getCurrentUserId')->willReturn('req1');
+        $perm->method('canViewStaffTicketList')->with('req1')->willReturn(false);
+
+        $localeFormat = $this->createMock(LocaleFormatService::class);
+        $localeFormat->method('clientHints')->willReturn(['locale' => 'en', 'htmlLang' => 'en']);
+
+        $l10n = $this->createMock(IL10N::class);
+        $l10nFactory = $this->createMock(IFactory::class);
+        $l10nFactory->method('get')->willReturn($l10n);
+
+        $urlGenerator = $this->createMock(IURLGenerator::class);
+        $urlGenerator->method('linkToRoute')->willReturn('/mock');
+        $urlGenerator->method('linkToDefaultPageUrl')->willReturn('/home');
+
+        // Non-portal template: the 'error' path forces navMode 'guest' for a
+        // requester even though isGuest is false.
+        $response = new TemplateResponse(Application::APP_ID, 'error', [
+            'l' => $l10n,
+            'requesttoken' => 'unit-test-csrf',
+        ]);
+        $event = new BeforeTemplateRenderedEvent(true, $response);
+
+        $cspService = $this->createMock(CSPService::class);
+        $cspService->method('applyPolicyWithNonce')->willReturnArgument(0);
+        $userSession = $this->createMock(IUserSession::class);
+        $userSession->method('getUser')->willReturn(null);
+        $listener = new EnrichTemplateShellContext($navContext, $perm, $localeFormat, $this->createMock(FrontEndAssetService::class), $cspService, $urlGenerator, $l10nFactory, $userSession, $this->createMock(IRequest::class));
+        $listener->handle($event);
+
+        $params = $response->getParams();
+        $this->assertSame('guest', $params['navMode']);
+        $this->assertTrue($params['isRequester']);
+        $this->assertTrue($params['isNcManagedPortalUser']);
+        $this->assertFalse($params['canViewStaff']);
+        $this->assertSame('/mock', $params['staffViewUrl']);
+    }
 }
