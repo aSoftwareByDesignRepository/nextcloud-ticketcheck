@@ -225,7 +225,7 @@ foreach ($categoryOptions as $opt) {
                             <label for="description" class="helpdesk-form-label helpdesk-form-label--required"><?php p($l->t('description')); ?></label>
                             <textarea id="description"
                                 name="description"
-                                rows="8"
+                                rows="6"
                                 aria-required="true"
                                 data-tc-required="1"
                                 placeholder="<?php p($l->t('detailed_information')); ?>"

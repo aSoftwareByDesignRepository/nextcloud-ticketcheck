@@ -18178,6 +18178,41 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 	}
 }
 
+/* #29 density pass — measured: the submit CTA sat ~2.5 viewport heights deep
+   on the staff create/edit flow (y≈2205 at a 900px viewport) because every
+   field row paid a 24px tail margin and card chrome paid 24px padding on
+   both axes. Scoped to the staff ticket form only — portal-create carries
+   its own compact pass above; customer/project forms keep the default. */
+#app-content.tc-app--ticket-form .tc-ticket-form-required-hint {
+	padding: var(--tc-space-2) var(--tc-space-3);
+	margin-bottom: var(--tc-space-3);
+}
+#app-content.tc-app--ticket-form .tc-ticket-form-card > .helpdesk-card__header {
+	padding: var(--tc-space-3) var(--tc-space-4);
+}
+#app-content.tc-app--ticket-form .tc-ticket-form-card > .helpdesk-card__body {
+	padding: var(--tc-space-4);
+}
+#app-content.tc-app--ticket-form .tc-ticket-form-card .helpdesk-form-group {
+	margin-bottom: var(--tc-space-3);
+}
+#app-content.tc-app--ticket-form .tc-ticket-form-card .helpdesk-form-group:last-child {
+	margin-bottom: 0;
+}
+/* The form legitimately stays taller than one viewport (project picker,
+   description, attachments) — so the submit row pins to the scroll
+   container's bottom edge: the CTA is reachable at any scroll position
+   instead of requiring a full trip through the form (§12.4: no dead end). */
+#app-content.tc-app--ticket-form .ticket-form-actions {
+	position: sticky;
+	bottom: 0;
+	z-index: 20;
+	margin-top: var(--tc-space-3);
+	padding: var(--tc-space-3) 0;
+	background: var(--color-main-background);
+	border-top: 1px solid var(--color-border);
+}
+
 /* === Deletion modal (merged from deletion-modal.css, M4) === */
 /* Deletion Modal Base */
 .helpdesk-deletion-modal {
