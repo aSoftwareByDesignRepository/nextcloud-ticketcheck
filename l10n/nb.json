@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "SMTP-passord",
 		"inbound_smtp_port_label": "SMTP-port",
 		"inbound_smtp_username_label": "SMTP-brukernavn",
+		"inbound_static_reply_help": "For leverandører som avviser +-adresser (ticket+5-…@…). Svar matches fortsatt mot saken via den skjulte trådreferansen.",
+		"inbound_static_reply_label": "Send den vanlige postkasseadressen som svaradresse",
 		"inbound_status_backlog": "Ulest e-post i kø",
 		"inbound_status_configured_disabled": "Postkassen er konfigurert, men ikke aktiv. Kjør en test og aktiver den deretter.",
 		"inbound_status_enabled": "Postkassen er aktiv — ny e-post blir saker og svar.",

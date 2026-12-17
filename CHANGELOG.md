@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Static Reply-To option for inbound mail:** new "Send the plain mailbox address as Reply-To" checkbox under Settings → Inbound mail sends customer-bound ticket mails with the bare mailbox address instead of `local+{id}-{token}@` plus-addresses — for providers that reject plus-addressing (e.g. STRATO "550 5.1.2"). Replies stay attributable via the signed thread reference already carried in the mail headers.
+
 ### Changed
 
 - **Project name in ticket notification emails (issue #34):** ticket-scoped mails — new ticket, assignment, customer reply, comment, status change, update and SLA alerts — now name the ticket's project in the subject (`[TicketCheck] [Project] …`) and carry a "Project" row in the body, so members of several projects can tell which project a mail belongs to at a glance. The subject segment is header-sanitized before it reaches the wire.

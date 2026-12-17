@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "Hasło SMTP",
 	"inbound_smtp_port_label" : "Port SMTP",
 	"inbound_smtp_username_label" : "Nazwa użytkownika SMTP",
+	"inbound_static_reply_help" : "Dla dostawców odrzucających adresy z + (ticket+5-…@…). Odpowiedzi nadal trafiają do zgłoszenia dzięki ukrytemu odniesieniu wątku.",
+	"inbound_static_reply_label" : "Wysyłaj zwykły adres skrzynki jako adres odpowiedzi",
 	"inbound_status_backlog" : "Nieprzeczytana poczta oczekująca",
 	"inbound_status_configured_disabled" : "Skrzynka jest skonfigurowana, ale nieaktywna. Uruchom test, a następnie włącz.",
 	"inbound_status_enabled" : "Skrzynka aktywna — nowa poczta zamienia się w zgłoszenia i odpowiedzi.",

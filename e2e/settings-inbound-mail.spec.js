@@ -1,5 +1,7 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const path = require('path');
 const { ensureAuthenticated } = require('./helpers/auth-guard');
 
 /**
@@ -9,6 +11,19 @@ const { ensureAuthenticated } = require('./helpers/auth-guard');
  */
 
 const SECTION_URL = '/apps/ticketcheck/settings/inbound-mail';
+const COMPOSE_DIR = path.resolve(__dirname, '..', '..', '..');
+
+function dcExec(args) {
+  return execFileSync('docker', ['compose', 'exec', '-T', ...args], {
+    cwd: COMPOSE_DIR,
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+}
+
+function occ(...args) {
+  return dcExec(['-u', 'www-data', 'nextcloud', 'php', 'occ', ...args]);
+}
 
 async function openSection(page) {
   await page.goto(SECTION_URL, { waitUntil: 'domcontentloaded' });
@@ -36,6 +51,20 @@ async function openSection(page) {
 }
 
 test.describe('TicketCheck inbound-mail settings', () => {
+  test.beforeAll(() => {
+    // Fixture hygiene: a leftover successful connection test (manual probe,
+    // interrupted run) keeps test_passed true and renders the Enable button
+    // enabled — the gating assertions below require the untested baseline.
+    // occ + graceful restart because appconfig is APCu-cached in web workers.
+    try {
+      execFileSync('docker', ['compose', 'ps', 'nextcloud'], { cwd: COMPOSE_DIR, encoding: 'utf8', timeout: 30_000 });
+    } catch (e) {
+      test.skip(true, 'docker compose stack not reachable: ' + String(e).slice(0, 200));
+    }
+    occ('config:app:delete', 'ticketcheck', 'inbound_imap_test_passed_hash');
+    occ('config:app:delete', 'ticketcheck', 'inbound_imap_test_passed_at');
+    dcExec(['nextcloud', 'apache2ctl', '-k', 'graceful']);
+  });
   test('renders status card, form steps, and gated action buttons', async ({ page }) => {
     await openSection(page);
 

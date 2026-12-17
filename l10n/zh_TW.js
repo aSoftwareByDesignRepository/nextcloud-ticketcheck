@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "SMTP 密碼",
 	"inbound_smtp_port_label" : "SMTP 埠",
 	"inbound_smtp_username_label" : "SMTP 使用者名稱",
+	"inbound_static_reply_help" : "適用於拒絕 + 地址（ticket+5-…@…）的服務商。回覆仍會透過隱藏的會話串參照對應到工單。",
+	"inbound_static_reply_label" : "以一般信箱地址作為回覆地址傳送",
 	"inbound_status_backlog" : "有未讀郵件等待處理",
 	"inbound_status_configured_disabled" : "郵箱已設定但未啟用。請先執行測試，然後啟用它。",
 	"inbound_status_enabled" : "郵箱已啟用——新郵件會成為工單和回覆。",

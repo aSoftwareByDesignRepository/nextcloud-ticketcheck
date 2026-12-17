@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "SMTP-Passwort",
 		"inbound_smtp_port_label": "SMTP-Port",
 		"inbound_smtp_username_label": "SMTP-Benutzername",
+		"inbound_static_reply_help": "Für Anbieter, die Plus-Adressen ablehnen (ticket+5-…@…). Antworten werden weiterhin über die versteckte Thread-Referenz dem Ticket zugeordnet.",
+		"inbound_static_reply_label": "Nur die Postfach-Adresse als Antwortadresse senden",
 		"inbound_status_backlog": "Ungelesene Mails in Warteschlange",
 		"inbound_status_configured_disabled": "Postfach ist konfiguriert, aber nicht aktiv. Test starten, dann aktivieren.",
 		"inbound_status_enabled": "Postfach ist aktiv — neue Mails werden zu Tickets und Antworten.",

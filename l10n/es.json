@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "Contraseña SMTP",
 		"inbound_smtp_port_label": "Puerto SMTP",
 		"inbound_smtp_username_label": "Usuario SMTP",
+		"inbound_static_reply_help": "Para proveedores que rechazan direcciones con + (ticket+5-…@…). Las respuestas se siguen asociando al ticket mediante la referencia de hilo oculta.",
+		"inbound_static_reply_label": "Enviar la dirección del buzón sin etiqueta como respuesta",
 		"inbound_status_backlog": "Correo no leído en espera",
 		"inbound_status_configured_disabled": "El buzón está configurado pero inactivo. Ejecute una prueba y luego actívelo.",
 		"inbound_status_enabled": "Buzón activo — el correo nuevo se convierte en tickets y respuestas.",

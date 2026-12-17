@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "Senha SMTP",
 	"inbound_smtp_port_label" : "Porta SMTP",
 	"inbound_smtp_username_label" : "Usuário SMTP",
+	"inbound_static_reply_help" : "Para provedores que rejeitam endereços com + (ticket+5-…@…). As respostas continuam sendo associadas ao ticket pela referência de conversa oculta.",
+	"inbound_static_reply_label" : "Enviar o endereço simples da caixa como endereço de resposta",
 	"inbound_status_backlog" : "E-mails não lidos aguardando",
 	"inbound_status_configured_disabled" : "A caixa está configurada, mas inativa. Execute um teste e depois ative.",
 	"inbound_status_enabled" : "Caixa ativa — novos e-mails viram chamados e respostas.",

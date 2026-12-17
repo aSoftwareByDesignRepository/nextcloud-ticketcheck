@@ -67,6 +67,7 @@ final class InboundMailConfigService
 		'inbound_imap_allow_self_signed',
 		'inbound_imap_process_backlog',
 		'inbound_imap_require_reply_token',
+		'inbound_imap_static_reply_to',
 		'inbound_imap_unknown_sender_policy',
 		'inbound_imap_routing_json',
 		'inbound_imap_send_via_smtp',
@@ -160,6 +161,7 @@ final class InboundMailConfigService
 			'allow_self_signed' => $this->boolKey('allow_self_signed'),
 			'process_backlog' => $this->boolKey('process_backlog'),
 			'require_reply_token' => $this->boolKey('require_reply_token'),
+			'static_reply_to' => $this->boolKey('static_reply_to'),
 			'unknown_sender_policy' => $this->getKey('unknown_sender_policy', 'create') === 'ignore' ? 'ignore' : 'create',
 			'send_via_smtp' => $this->boolKey('send_via_smtp', true),
 		];
@@ -317,6 +319,7 @@ final class InboundMailConfigService
 			'allow_self_signed' => $cfg['allow_self_signed'],
 			'process_backlog' => $cfg['process_backlog'],
 			'require_reply_token' => $cfg['require_reply_token'],
+			'static_reply_to' => $cfg['static_reply_to'],
 			'unknown_sender_policy' => $cfg['unknown_sender_policy'],
 			'send_via_smtp' => $cfg['send_via_smtp'],
 			'smtp' => [
@@ -409,6 +412,7 @@ final class InboundMailConfigService
 		$out['allow_self_signed'] = $this->truthy($raw['allow_self_signed'] ?? null);
 		$out['process_backlog'] = $this->truthy($raw['process_backlog'] ?? null);
 		$out['require_reply_token'] = $this->truthy($raw['require_reply_token'] ?? null);
+		$out['static_reply_to'] = $this->truthy($raw['static_reply_to'] ?? null);
 		$out['send_via_smtp'] = $this->truthy($raw['send_via_smtp'] ?? true);
 		$out['dsgvo_ack'] = $this->truthy($raw['dsgvo_ack'] ?? null);
 		if (!$out['dsgvo_ack']) {
@@ -581,6 +585,7 @@ final class InboundMailConfigService
 		$this->setBoolKey('allow_self_signed', $v['allow_self_signed']);
 		$this->setBoolKey('process_backlog', $v['process_backlog']);
 		$this->setBoolKey('require_reply_token', $v['require_reply_token']);
+		$this->setBoolKey('static_reply_to', $v['static_reply_to']);
 		$this->setBoolKey('send_via_smtp', $v['send_via_smtp']);
 		$this->setBoolKey('dsgvo_ack', $v['dsgvo_ack']);
 		$this->setKey('unknown_sender_policy', $v['unknown_sender_policy']);

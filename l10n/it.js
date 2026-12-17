@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "Password SMTP",
 	"inbound_smtp_port_label" : "Porta SMTP",
 	"inbound_smtp_username_label" : "Nome utente SMTP",
+	"inbound_static_reply_help" : "Per i provider che rifiutano gli indirizzi con + (ticket+5-…@…). Le risposte vengono comunque associate al ticket tramite il riferimento di thread nascosto.",
+	"inbound_static_reply_label" : "Invia l'indirizzo semplice della casella come Reply-To",
 	"inbound_status_backlog" : "Posta non letta in attesa",
 	"inbound_status_configured_disabled" : "La casella è configurata ma non attiva. Esegui un test, poi attivala.",
 	"inbound_status_enabled" : "Casella attiva — la nuova posta diventa ticket e risposte.",

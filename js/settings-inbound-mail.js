@@ -195,6 +195,7 @@
 			allow_self_signed: bool('allow_self_signed'),
 			process_backlog: bool('process_backlog'),
 			require_reply_token: bool('require_reply_token'),
+			static_reply_to: bool('static_reply_to'),
 			send_via_smtp: bool('send_via_smtp'),
 			dsgvo_ack: bool('dsgvo_ack'),
 			unknown_sender_policy: fd.get('unknown_sender_policy') || 'create',

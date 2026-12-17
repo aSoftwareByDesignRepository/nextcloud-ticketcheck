@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "Mot de passe SMTP",
 	"inbound_smtp_port_label" : "Port SMTP",
 	"inbound_smtp_username_label" : "Identifiant SMTP",
+	"inbound_static_reply_help" : "Pour les fournisseurs qui rejettent les adresses avec + (ticket+5-…@…). Les réponses restent rattachées au ticket via la référence de fil cachée.",
+	"inbound_static_reply_label" : "Envoyer l'adresse simple de la boîte comme adresse de réponse",
 	"inbound_status_backlog" : "Mails non lus en attente",
 	"inbound_status_configured_disabled" : "La boîte est configurée mais inactive. Lancez un test, puis activez-la.",
 	"inbound_status_enabled" : "Boîte active — les nouveaux mails deviennent des tickets et des réponses.",

@@ -678,7 +678,11 @@ class EmailService
         if ($inboundAddress === '') {
             return '';
         }
-        if ($ticketId === null) {
+        // Static Reply-To mode: providers that reject +addressing outright
+        // (e.g. "550 no such mailbox") get the bare mailbox address — reply
+        // routing then relies on the token-bound thread anchor (NH-04) and,
+        // when allowed, the subject ticket number.
+        if ($ticketId === null || $this->staticReplyToEnabled()) {
             return $inboundAddress;
         }
         $atPos = strpos($inboundAddress, '@');
@@ -689,6 +693,17 @@ class EmailService
             return $localPart . '+' . $ticketId . '-' . $token . '@' . $domain;
         }
         return $localPart . '+' . $ticketId . '@' . $domain;
+    }
+
+    /**
+     * Static Reply-To toggle (inbound_imap_static_reply_to). Loose parsing
+     * matches InboundMailConfigService::boolKey semantics — a hand-set
+     * '1'/'true' must behave like the UI's 'yes'.
+     */
+    private function staticReplyToEnabled(): bool
+    {
+        $v = strtolower(trim((string)$this->config->getAppValue($this->appName, 'inbound_imap_static_reply_to', 'no')));
+        return $v === 'yes' || $v === '1' || $v === 'true';
     }
 
     private function buildFromAddress(): string

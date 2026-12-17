@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "SMTP-lösenord",
 		"inbound_smtp_port_label": "SMTP-port",
 		"inbound_smtp_username_label": "SMTP-användarnamn",
+		"inbound_static_reply_help": "För leverantörer som avvisar +-adresser (ticket+5-…@…). Svar matchas fortfarande till ärendet via den dolda trådreferensen.",
+		"inbound_static_reply_label": "Skicka den vanliga brevlådeadressen som svarsadress",
 		"inbound_status_backlog": "Oläst e-post i kö",
 		"inbound_status_configured_disabled": "Postlådan är konfigurerad men inte aktiv. Kör ett test och aktivera den sedan.",
 		"inbound_status_enabled": "Postlådan aktiv — ny e-post blir ärenden och svar.",

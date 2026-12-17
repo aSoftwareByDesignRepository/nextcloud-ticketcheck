@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "SMTP-wachtwoord",
 		"inbound_smtp_port_label": "SMTP-poort",
 		"inbound_smtp_username_label": "SMTP-gebruikersnaam",
+		"inbound_static_reply_help": "Voor providers die +-adressen weigeren (ticket+5-…@…). Antwoorden worden nog steeds aan het ticket gekoppeld via de verborgen threadreferentie.",
+		"inbound_static_reply_label": "Het gewone postbusadres als antwoordadres versturen",
 		"inbound_status_backlog": "Ongelezen mail in de wacht",
 		"inbound_status_configured_disabled": "De mailbox is geconfigureerd maar niet actief. Voer een test uit en schakel daarna in.",
 		"inbound_status_enabled": "Mailbox actief — nieuwe mail wordt tickets en antwoorden.",

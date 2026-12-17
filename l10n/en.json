@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "SMTP password",
 		"inbound_smtp_port_label": "SMTP port",
 		"inbound_smtp_username_label": "SMTP username",
+		"inbound_static_reply_help": "For providers that reject +addresses (ticket+5-…@…). Replies are still matched to the ticket via the hidden thread reference.",
+		"inbound_static_reply_label": "Send the plain mailbox address as Reply-To",
 		"inbound_status_backlog": "Unread mail waiting",
 		"inbound_status_configured_disabled": "Mailbox is configured but not enabled. Run a test, then enable it.",
 		"inbound_status_enabled": "Mailbox is enabled — new mail becomes tickets and replies.",

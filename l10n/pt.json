@@ -1678,6 +1678,8 @@
 		"inbound_smtp_password_label": "Palavra-passe SMTP",
 		"inbound_smtp_port_label": "Porta SMTP",
 		"inbound_smtp_username_label": "Nome de utilizador SMTP",
+		"inbound_static_reply_help": "Para fornecedores que rejeitam endereços com + (ticket+5-…@…). As respostas continuam a ser associadas ao ticket através da referência de conversa oculta.",
+		"inbound_static_reply_label": "Enviar o endereço simples da caixa como endereço de resposta",
 		"inbound_status_backlog": "Correio por ler em espera",
 		"inbound_status_configured_disabled": "A caixa de correio está configurada mas não está ativada. Execute um teste e depois ative-a.",
 		"inbound_status_enabled": "A caixa de correio está ativada — o novo correio transforma-se em tickets e respostas.",

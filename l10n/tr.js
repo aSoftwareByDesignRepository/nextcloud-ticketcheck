@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "SMTP parolası",
 	"inbound_smtp_port_label" : "SMTP bağlantı noktası",
 	"inbound_smtp_username_label" : "SMTP kullanıcı adı",
+	"inbound_static_reply_help" : "+ adresleri (ticket+5-…@…) reddeden sağlayıcılar için. Yanıtlar yine de gizli ileti dizisi referansı üzerinden taleple eşleştirilir.",
+	"inbound_static_reply_label" : "Yanıt adresi olarak düz posta kutusu adresini gönder",
 	"inbound_status_backlog" : "Bekleyen okunmamış e-postalar",
 	"inbound_status_configured_disabled" : "Posta kutusu yapılandırıldı ancak etkin değil. Önce test edin, ardından etkinleştirin.",
 	"inbound_status_enabled" : "Posta kutusu etkin — yeni e-postalar talep ve yanıt olarak kaydedilir.",

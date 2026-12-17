@@ -109,6 +109,66 @@ class EmailServiceWorkflowTest extends TestCase
         self::assertTrue($result);
     }
 
+    public function testStaticReplyToUsesPlainMailboxAddress(): void
+    {
+        // Providers that bounce +addresses (STRATO's "550 no such mailbox")
+        // need the bare inbound address as Reply-To — the token-bound thread
+        // anchor keeps reply routing working without the +tag.
+        $mailer = $this->createMock(IMailer::class);
+        $message = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::once())->method('send')->with($message);
+        $message->expects(self::once())->method('setReplyTo')->with(['support@example.com']);
+
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $default = ''): string {
+                return match ($key) {
+                    'email_notifications_enabled' => 'yes',
+                    'inbound_email_enabled' => 'yes',
+                    'inbound_email_address' => 'support@example.com',
+                    'inbound_imap_static_reply_to' => 'yes',
+                    'email_from_name' => 'Helpdesk',
+                    default => $default,
+                };
+            }
+        );
+        $config->method('getSystemValue')->willReturnCallback(
+            static function (string $key, mixed $default = null): mixed {
+                return match ($key) {
+                    'mail_from_address' => 'noreply',
+                    'mail_domain' => 'example.com',
+                    'secret' => 'test-secret',
+                    default => $default,
+                };
+            }
+        );
+
+        $guestProjectAccessMapper = $this->createMock(GuestProjectAccessMapper::class);
+        $guestProjectAccessMapper->method('getUsersForProject')->with(10)->willReturn(['guest1']);
+
+        $user = $this->createMock(IUser::class);
+        $user->method('getEMailAddress')->willReturn('guest@example.com');
+        $user->method('getDisplayName')->willReturn('Guest');
+
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('get')->with('guest1')->willReturn($user);
+
+        $service = $this->buildService($mailer, $config, $guestProjectAccessMapper, $userManager);
+
+        $ticket = new Ticket();
+        $ticket->setId(55);
+        $ticket->setTicketNumber('55');
+        $ticket->setTitle('Issue');
+        $ticket->setCustomerName('Customer');
+        $ticket->setCustomerEmail('guest@example.com');
+        $ticket->setProjectId(10);
+        $ticket->setCreatedByGuest(false);
+
+        $result = $service->sendTicketUpdatedNotification($ticket, 'updated');
+        self::assertTrue($result);
+    }
+
     public function testInvalidMailFromConfigUsesSafeFallbackSender(): void
     {
         $mailer = $this->createMock(IMailer::class);

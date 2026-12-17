@@ -128,14 +128,27 @@ class InboundMailConfigServiceTest extends TestCase
 		// api-security-patterns §4: 'false'/'0' strings must parse as false.
 		$v = $this->service()->validateInput($this->validInput([
 			'require_reply_token' => 'false',
+			'static_reply_to' => 'false',
 			'process_backlog' => '0',
 			'send_via_smtp' => 'false',
 			'allow_self_signed' => 'off',
 		]));
 		self::assertFalse($v['require_reply_token']);
+		self::assertFalse($v['static_reply_to']);
 		self::assertFalse($v['process_backlog']);
 		self::assertFalse($v['send_via_smtp']);
 		self::assertFalse($v['allow_self_signed']);
+	}
+
+	public function testStaticReplyToRoundtrip(): void
+	{
+		$svc = $this->service();
+		$v = $svc->validateInput($this->validInput(['static_reply_to' => 'on']));
+		self::assertTrue($v['static_reply_to']);
+		$svc->save($v);
+		self::assertSame('yes', $this->store['inbound_imap_static_reply_to']);
+		self::assertTrue($svc->mailboxConfig()['static_reply_to']);
+		self::assertTrue($svc->status()['static_reply_to']);
 	}
 
 	public function testRoutingMapValidation(): void

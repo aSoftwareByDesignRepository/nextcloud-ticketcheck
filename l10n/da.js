@@ -1604,6 +1604,8 @@ OC.L10N.register(
 	"inbound_smtp_password_label" : "SMTP-adgangskode",
 	"inbound_smtp_port_label" : "SMTP-port",
 	"inbound_smtp_username_label" : "SMTP-brugernavn",
+	"inbound_static_reply_help" : "Til udbydere, der afviser +-adresser (ticket+5-…@…). Svar matches stadig til sagen via den skjulte trådreference.",
+	"inbound_static_reply_label" : "Send den almindelige postkasseadresse som svaradresse",
 	"inbound_status_backlog" : "Ulæst mail i venteposition",
 	"inbound_status_configured_disabled" : "Postkassen er konfigureret, men ikke aktiv. Kør en test og aktivér den derefter.",
 	"inbound_status_enabled" : "Postkassen er aktiv — ny mail bliver til sager og svar.",

@@ -209,6 +209,13 @@ $tcImapSmtp = is_array($tcImapStatus['smtp'] ?? null) ? $tcImapStatus['smtp'] : 
 					</div>
 
 					<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
+						<input type="checkbox" name="static_reply_to" id="tc-imap-static-reply"
+							<?php if (!empty($tcImapStatus['static_reply_to'])) { p('checked'); } ?>>
+						<label for="tc-imap-static-reply"><?php p($l->t('inbound_static_reply_label')); ?></label>
+						<span class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('inbound_static_reply_help')); ?></span>
+					</div>
+
+					<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
 						<input type="checkbox" name="process_backlog" id="tc-imap-process-backlog"
 							<?php if (!empty($tcImapStatus['process_backlog'])) { p('checked'); } ?>>
 						<label for="tc-imap-process-backlog"><?php p($l->t('inbound_backlog_label')); ?></label>

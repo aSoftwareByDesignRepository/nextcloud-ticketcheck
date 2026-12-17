@@ -2054,6 +2054,7 @@ class SettingsController extends Controller
             'allow_self_signed' => $this->request->getParam('allow_self_signed'),
             'process_backlog' => $this->request->getParam('process_backlog'),
             'require_reply_token' => $this->request->getParam('require_reply_token'),
+            'static_reply_to' => $this->request->getParam('static_reply_to'),
             'send_via_smtp' => $this->request->getParam('send_via_smtp'),
             'dsgvo_ack' => $this->request->getParam('dsgvo_ack'),
             'unknown_sender_policy' => $this->request->getParam('unknown_sender_policy'),

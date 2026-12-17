@@ -98,6 +98,7 @@ final class TransferManifest extends AbstractTransferManifest
 			// parameters stay instance-bound (env below) ──
 			'inbound_imap_process_backlog' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_require_reply_token' => ['class' => 'plain', 'section' => 'inbound-mail'],
+			'inbound_imap_static_reply_to' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_dsgvo_ack' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_unknown_sender_policy' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			// ── secrets — redacted inside the encrypted container ──

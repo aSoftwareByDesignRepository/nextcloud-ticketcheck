@@ -1703,6 +1703,8 @@
 		"inbound_smtp_password_label": "Пароль SMTP",
 		"inbound_smtp_port_label": "Порт SMTP",
 		"inbound_smtp_username_label": "Имя пользователя SMTP",
+		"inbound_static_reply_help": "Для провайдеров, отклоняющих адреса с + (ticket+5-…@…). Ответы по-прежнему сопоставляются с заявкой через скрытую ссылку на цепочку писем.",
+		"inbound_static_reply_label": "Отправлять обычный адрес ящика как адрес для ответа",
 		"inbound_status_backlog": "Ожидает непрочитанная почта",
 		"inbound_status_configured_disabled": "Почтовый ящик настроен, но не включён. Проведите тест, затем включите его.",
 		"inbound_status_enabled": "Почтовый ящик включён — новая почта превращается в заявки и ответы.",

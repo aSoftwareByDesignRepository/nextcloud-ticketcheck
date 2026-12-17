@@ -65,6 +65,7 @@ final class TransferHooks implements ConfigTransferHooks
 		'sla_business_hours_enabled',
 		'inbound_imap_process_backlog',
 		'inbound_imap_require_reply_token',
+		'inbound_imap_static_reply_to',
 		'inbound_imap_dsgvo_ack',
 	];
 
