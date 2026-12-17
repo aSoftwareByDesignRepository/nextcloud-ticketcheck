@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.9.1 - 2026-12-17
+
+### Fixed
+
+- compact staff ticket form and pin submit actions
+- single-source nav exit actions + resolve assignee uid to display name
+- trim fr/ru summaries under the 128-char store limit
+- sweep workflow-lock contention to 409/429 across mutating endpoints
+- map workflow-lock contention to retryable 409 in changeStatus
+- recurse nested MIME parts in the BODY[TEXT] fallback
+- close 2.9.0 metadata and deterministic gate debt
+- resync self-contained dropzone focus ring
+
+### Changed
+
+- sync pending worktree changes
+- resync config-transfer
+- resync agent-auth co-load variant
+- ticketcheck 2.9.0 — fold unreleased fixes into dated entry
+- commit pending worktree changes
+- resync app-feedback, config-transfer and support-us consumer copies
+- import table catalog in backup integrity test
+- refresh localized app metadata
+
 ## 2.9.0 - 2026-12-16
 
 ### Added
