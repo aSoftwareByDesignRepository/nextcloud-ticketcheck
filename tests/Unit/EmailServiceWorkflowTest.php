@@ -1021,9 +1021,10 @@ class EmailServiceWorkflowTest extends TestCase
         // Single address, keyed by the mailbox only — no injected Bcc recipient/key.
         self::assertSame(['teambox@example.com'], array_keys($to));
         $displayName = (string)$to['teambox@example.com'];
-        // Real EmailHeaderSanitizer strips CR/LF: the payload collapses into
-        // inert display-name text, it can never become a header line.
-        self::assertSame('xBcc: victim@evil.example', $displayName);
+        // Real EmailHeaderSanitizer space-substitutes CR/LF: the payload
+        // collapses into inert display-name text, it can never become a
+        // header line.
+        self::assertSame('x Bcc: victim@evil.example', $displayName);
         self::assertStringNotContainsString("\r", $displayName);
         self::assertStringNotContainsString("\n", $displayName);
         self::assertStringNotContainsString("\r\nBcc:", $displayName);
@@ -1112,6 +1113,175 @@ class EmailServiceWorkflowTest extends TestCase
             self::assertStringNotContainsString('notification_email', $source, $relative . ' must not expose notification_email');
             self::assertStringNotContainsString('notification_delivery', $source, $relative . ' must not expose notification_delivery');
         }
+    }
+
+    /**
+     * #34 — internal new-ticket mail names the project in subject AND body
+     * for every recipient (member + mailbox legs share the same compose).
+     */
+    public function testInternalNewTicketMailCarriesProjectScope(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('none', '', 'Support Project'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertCount(1, $recorder->subjects);
+        $subject = (string)array_values($recorder->subjects)[0];
+        self::assertStringContainsString('[Support Project]', $subject);
+
+        $html = (string)array_values($recorder->htmlBodies)[0];
+        self::assertStringContainsString('Support Project', $html);
+        $plain = (string)array_values($recorder->plainBodies)[0];
+        self::assertStringContainsString('Support Project', $plain);
+    }
+
+    /**
+     * #34 — a deleted/missing project row degrades to the unscoped subject
+     * shape "[<App>] <subject>"; no dangling second bracket segment.
+     */
+    public function testInternalNewTicketMailWithoutProjectHasNoScopeSegment(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            null,
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertCount(1, $recorder->subjects);
+        $subject = (string)array_values($recorder->subjects)[0];
+        self::assertSame(1, substr_count($subject, '['), 'unscoped ticket mail must not emit an empty project bracket');
+    }
+
+    /**
+     * #34 — the same compose feeds the project mailbox leg, so its subject
+     * carries the scope too.
+     */
+    public function testInternalCustomerReplyMailCarriesProjectScope(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'teambox@example.com', 'Support Project'),
+            [],
+        );
+
+        $service->sendInternalCustomerCommentNotification($this->mailboxTicket(), 'Customer', 'reply body');
+
+        self::assertCount(1, $recorder->subjects);
+        $subject = (string)array_values($recorder->subjects)[0];
+        self::assertStringContainsString('[Support Project]', $subject);
+    }
+
+    /**
+     * #34 — assignment mail (sendTicketAssignedNotification path) puts the
+     * project segment in the subject and the row in both bodies.
+     */
+    public function testAssignmentMailCarriesProjectScope(): void
+    {
+        $recorder = new \stdClass();
+        $recorder->subjects = [];
+        $recorder->htmlBodies = [];
+        $recorder->plainBodies = [];
+
+        $message = $this->createMock(IMessage::class);
+        $message->method('setSubject')->willReturnCallback(
+            static function (string $s) use ($message, $recorder): IMessage {
+                $recorder->subjects[] = $s;
+                return $message;
+            }
+        );
+        $message->method('setHtmlBody')->willReturnCallback(
+            static function (string $b) use ($message, $recorder): IMessage {
+                $recorder->htmlBodies[] = $b;
+                return $message;
+            }
+        );
+        $message->method('setPlainBody')->willReturnCallback(
+            static function (string $b) use ($message, $recorder): IMessage {
+                $recorder->plainBodies[] = $b;
+                return $message;
+            }
+        );
+        $message->method('setTo')->willReturnSelf();
+        $message->method('setFrom')->willReturnSelf();
+        $message->method('setReplyTo')->willReturnSelf();
+        $message->method('setAutoSubmitted')->willReturnSelf();
+
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::once())->method('send')->with($message);
+
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static fn (string $app, string $key, string $default = ''): string =>
+                $key === 'email_notifications_enabled' ? 'yes' : $default
+        );
+
+        $projectService = $this->createMock(ProjectService::class);
+        $projectService->expects(self::once())->method('getProject')->with(10)
+            ->willReturn($this->mailboxProjectRow('none', '', 'Support Project'));
+
+        $service = $this->buildService($mailer, $config, null, null, $projectService);
+
+        $result = $service->sendAssignmentNotification($this->mailboxTicket(), 'agent@example.com', 'Agent One', 'agent1', 'Lead Dev');
+        self::assertTrue($result);
+
+        self::assertCount(1, $recorder->subjects);
+        self::assertStringContainsString('[Support Project]', $recorder->subjects[0]);
+        self::assertStringContainsString('Support Project', $recorder->htmlBodies[0]);
+        self::assertStringContainsString('Support Project', $recorder->plainBodies[0]);
+    }
+
+    /**
+     * #34 — project names are admin-entered strings landing in a mail
+     * header; CR/LF must be stripped by the real sanitizer, never reach
+     * the wire (header-injection class).
+     */
+    public function testAssignmentSubjectSanitizesProjectName(): void
+    {
+        $recorder = new \stdClass();
+        $recorder->subjects = [];
+
+        $message = $this->createMock(IMessage::class);
+        $message->method('setSubject')->willReturnCallback(
+            static function (string $s) use ($message, $recorder): IMessage {
+                $recorder->subjects[] = $s;
+                return $message;
+            }
+        );
+        $message->method('setTo')->willReturnSelf();
+        $message->method('setFrom')->willReturnSelf();
+        $message->method('setReplyTo')->willReturnSelf();
+        $message->method('setAutoSubmitted')->willReturnSelf();
+        $message->method('setHtmlBody')->willReturnSelf();
+        $message->method('setPlainBody')->willReturnSelf();
+
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::once())->method('send');
+
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static fn (string $app, string $key, string $default = ''): string =>
+                $key === 'email_notifications_enabled' ? 'yes' : $default
+        );
+
+        $projectService = $this->createMock(ProjectService::class);
+        $projectService->method('getProject')->willReturn(
+            $this->mailboxProjectRow('none', '', "Support\r\nBcc: victim@example.com")
+        );
+
+        $service = $this->buildService($mailer, $config, null, null, $projectService, new EmailHeaderSanitizer());
+
+        $service->sendAssignmentNotification($this->mailboxTicket(), 'agent@example.com', 'Agent One', 'agent1');
+
+        self::assertCount(1, $recorder->subjects);
+        $subject = $recorder->subjects[0];
+        self::assertStringNotContainsString("\r", $subject);
+        self::assertStringNotContainsString("\n", $subject);
+        self::assertStringContainsString('[Support Bcc: victim@example.com]', $subject);
     }
 
     private function mailboxTicket(): Ticket
@@ -1209,6 +1379,9 @@ class EmailServiceWorkflowTest extends TestCase
         $recorder->sent = [];
         $recorder->messages = [];
         $recorder->toByMessage = [];
+        $recorder->subjects = [];
+        $recorder->htmlBodies = [];
+        $recorder->plainBodies = [];
         $recorder->warnings = [];
         $recorder->infos = [];
         $recorder->errors = [];
@@ -1228,9 +1401,24 @@ class EmailServiceWorkflowTest extends TestCase
                     return $message;
                 }
             );
-            $message->method('setSubject')->willReturnSelf();
-            $message->method('setHtmlBody')->willReturnSelf();
-            $message->method('setPlainBody')->willReturnSelf();
+            $message->method('setSubject')->willReturnCallback(
+                static function (string $subject) use ($message, $recorder): IMessage {
+                    $recorder->subjects[spl_object_id($message)] = $subject;
+                    return $message;
+                }
+            );
+            $message->method('setHtmlBody')->willReturnCallback(
+                static function (string $body) use ($message, $recorder): IMessage {
+                    $recorder->htmlBodies[spl_object_id($message)] = $body;
+                    return $message;
+                }
+            );
+            $message->method('setPlainBody')->willReturnCallback(
+                static function (string $body) use ($message, $recorder): IMessage {
+                    $recorder->plainBodies[spl_object_id($message)] = $body;
+                    return $message;
+                }
+            );
             $message->method('setFrom')->willReturnSelf();
             $message->method('setReplyTo')->willReturnSelf();
             $message->method('setAutoSubmitted')->willReturnSelf();
@@ -1321,6 +1509,9 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer->method('sanitizeWithDefault')->willReturnCallback(
                 static fn (?string $value, string $default): string => $value !== null && trim($value) !== '' ? trim($value) : $default
             );
+            $sanitizer->method('sanitize')->willReturnCallback(
+                static fn (string $value): string => trim(preg_replace('/[\r\n\x00]/', ' ', $value) ?? '')
+            );
         }
 
         $groupManager = $this->createMock(IGroupManager::class);
@@ -1349,13 +1540,15 @@ class EmailServiceWorkflowTest extends TestCase
         IMailer $mailer,
         IConfig $config,
         ?GuestProjectAccessMapper $guestProjectAccessMapper = null,
-        ?IUserManager $userManager = null
+        ?IUserManager $userManager = null,
+        ?ProjectService $projectService = null,
+        ?EmailHeaderSanitizer $sanitizer = null
     ): EmailService {
         $urlGenerator = $this->createMock(IURLGenerator::class);
         $urlGenerator->method('linkToRouteAbsolute')->willReturn('https://example.com/ticket');
 
         $logger = $this->createMock(LoggerInterface::class);
-        $projectService = $this->createMock(ProjectService::class);
+        $projectService = $projectService ?? $this->createMock(ProjectService::class);
 
         $l10n = $this->createMock(IL10N::class);
         $l10n->method('t')->willReturnCallback(static fn (string $key, array $params = []): string => $key);
@@ -1365,10 +1558,15 @@ class EmailServiceWorkflowTest extends TestCase
         $emailPreferences = $this->createMock(EmailPreferencesService::class);
         $emailPreferences->method('userWantsEmail')->willReturn(true);
 
-        $sanitizer = $this->createMock(EmailHeaderSanitizer::class);
-        $sanitizer->method('sanitizeWithDefault')->willReturnCallback(
-            static fn (?string $value, string $default): string => $value !== null && trim($value) !== '' ? trim($value) : $default
-        );
+        $sanitizer = $sanitizer ?? $this->createMock(EmailHeaderSanitizer::class);
+        if ($sanitizer instanceof \PHPUnit\Framework\MockObject\MockObject) {
+            $sanitizer->method('sanitizeWithDefault')->willReturnCallback(
+                static fn (?string $value, string $default): string => $value !== null && trim($value) !== '' ? trim($value) : $default
+            );
+            $sanitizer->method('sanitize')->willReturnCallback(
+                static fn (string $value): string => trim(preg_replace('/[\r\n\x00]/', '', $value) ?? '')
+            );
+        }
 
         $groupManager = $this->createMock(IGroupManager::class);
 

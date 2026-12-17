@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Project name in ticket notification emails (issue #34):** ticket-scoped mails — new ticket, assignment, customer reply, comment, status change, update and SLA alerts — now name the ticket's project in the subject (`[TicketCheck] [Project] …`) and carry a "Project" row in the body, so members of several projects can tell which project a mail belongs to at a glance. The subject segment is header-sanitized before it reaches the wire.
 ## 2.9.1 - 2026-12-17
 
 ### Fixed
@@ -484,8 +489,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fund
 - side
 - side
-
-## [Unreleased]
 
 ## [2.3.3] - 2026-08-01
 

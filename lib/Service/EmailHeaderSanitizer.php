@@ -29,8 +29,10 @@ class EmailHeaderSanitizer
             return $value;
         }
 
-        // Strip CR, LF, NUL – the primary injection vectors
-        $sanitized = preg_replace('/[\r\n\x00]/', '', $value);
+        // Replace CR, LF, NUL with a space – the primary injection vectors;
+        // substituting (not stripping) keeps "Support\r\nBcc" from gluing
+        // into "SupportBcc" before the whitespace collapse below.
+        $sanitized = preg_replace('/[\r\n\x00]/', ' ', $value);
 
         // Trim and collapse whitespace
         $sanitized = preg_replace('/\s+/', ' ', trim($sanitized ?? ''));

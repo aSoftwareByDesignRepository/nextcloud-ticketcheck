@@ -209,16 +209,16 @@ class EmailService
      */
     public function sendTicketCreatedNotification(Ticket $ticket, ?string $authorEmail = null): bool
     {
-        $compose = function (string $audience = 'guest') use ($ticket): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $projectName = $this->ticketProjectName($ticket);
+        $compose = function (string $audience = 'guest') use ($ticket, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_ticket_created_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->customerCta($ticket, $audience, $this->getL()->t('email_ticket_created_view'));
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderTicketCreatedEmail($ticket, $cta),
-                'textBody' => $this->renderTicketCreatedEmailText($ticket, $cta),
+                'htmlBody' => $this->renderTicketCreatedEmail($ticket, $cta, $projectName),
+                'textBody' => $this->renderTicketCreatedEmailText($ticket, $cta, $projectName),
             ];
         };
 
@@ -239,28 +239,27 @@ class EmailService
      */
     public function sendTicketUpdatedNotification(Ticket $ticket, string $updateMessage, ?string $authorEmail = null): bool
     {
-        $composeGuest = function (string $audience = 'guest') use ($ticket, $updateMessage): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $projectName = $this->ticketProjectName($ticket);
+        $composeGuest = function (string $audience = 'guest') use ($ticket, $updateMessage, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_ticket_updated_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->customerCta($ticket, $audience, $this->getL()->t('email_ticket_updated_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderTicketUpdatedEmail($ticket, $updateMessage, $cta),
-                'textBody' => $this->renderTicketUpdatedEmailText($ticket, $updateMessage, $cta),
+                'htmlBody' => $this->renderTicketUpdatedEmail($ticket, $updateMessage, $cta, $projectName),
+                'textBody' => $this->renderTicketUpdatedEmailText($ticket, $updateMessage, $cta, $projectName),
             ];
         };
-        $composeStaff = function () use ($ticket, $updateMessage): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $composeStaff = function () use ($ticket, $updateMessage, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_ticket_updated_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->linkCta($this->getTicketUrl($ticket, 'staff'), $this->getL()->t('email_ticket_updated_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderTicketUpdatedEmail($ticket, $updateMessage, $cta),
-                'textBody' => $this->renderTicketUpdatedEmailText($ticket, $updateMessage, $cta),
+                'htmlBody' => $this->renderTicketUpdatedEmail($ticket, $updateMessage, $cta, $projectName),
+                'textBody' => $this->renderTicketUpdatedEmailText($ticket, $updateMessage, $cta, $projectName),
             ];
         };
 
@@ -281,28 +280,27 @@ class EmailService
     public function sendStatusChangedNotification(Ticket $ticket, string $oldStatus, string $newStatus, ?string $changedByDisplayName = null, ?string $authorEmail = null): bool
     {
         $actorName = $this->normalizeActorDisplayName($changedByDisplayName);
-        $composeGuest = function (string $audience = 'guest') use ($ticket, $oldStatus, $newStatus, $actorName): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $projectName = $this->ticketProjectName($ticket);
+        $composeGuest = function (string $audience = 'guest') use ($ticket, $oldStatus, $newStatus, $actorName, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_status_changed_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->customerCta($ticket, $audience, $this->getL()->t('email_status_changed_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderStatusChangedEmail($ticket, $oldStatus, $newStatus, $cta, $actorName),
-                'textBody' => $this->renderStatusChangedEmailText($ticket, $oldStatus, $newStatus, $cta, $actorName),
+                'htmlBody' => $this->renderStatusChangedEmail($ticket, $oldStatus, $newStatus, $cta, $actorName, $projectName),
+                'textBody' => $this->renderStatusChangedEmailText($ticket, $oldStatus, $newStatus, $cta, $actorName, $projectName),
             ];
         };
-        $composeStaff = function () use ($ticket, $oldStatus, $newStatus, $actorName): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $composeStaff = function () use ($ticket, $oldStatus, $newStatus, $actorName, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_status_changed_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->linkCta($this->getTicketUrl($ticket, 'staff'), $this->getL()->t('email_status_changed_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderStatusChangedEmail($ticket, $oldStatus, $newStatus, $cta, $actorName),
-                'textBody' => $this->renderStatusChangedEmailText($ticket, $oldStatus, $newStatus, $cta, $actorName),
+                'htmlBody' => $this->renderStatusChangedEmail($ticket, $oldStatus, $newStatus, $cta, $actorName, $projectName),
+                'textBody' => $this->renderStatusChangedEmailText($ticket, $oldStatus, $newStatus, $cta, $actorName, $projectName),
             ];
         };
 
@@ -322,28 +320,27 @@ class EmailService
      */
     public function sendNewCommentNotification(Ticket $ticket, string $commentAuthor, string $commentContent, ?string $excludeUserId = null, bool $isCustomerComment = false, ?string $authorEmail = null): bool
     {
-        $composeGuest = function (string $audience = 'guest') use ($ticket, $commentAuthor, $commentContent): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $projectName = $this->ticketProjectName($ticket);
+        $composeGuest = function (string $audience = 'guest') use ($ticket, $commentAuthor, $commentContent, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_comment_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->customerCta($ticket, $audience, $this->getL()->t('email_comment_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderNewCommentEmail($ticket, $commentAuthor, $commentContent, $cta),
-                'textBody' => $this->renderNewCommentEmailText($ticket, $commentAuthor, $commentContent, $cta),
+                'htmlBody' => $this->renderNewCommentEmail($ticket, $commentAuthor, $commentContent, $cta, $projectName),
+                'textBody' => $this->renderNewCommentEmailText($ticket, $commentAuthor, $commentContent, $cta, $projectName),
             ];
         };
-        $composeStaff = function () use ($ticket, $commentAuthor, $commentContent): array {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $composeStaff = function () use ($ticket, $commentAuthor, $commentContent, $projectName): array {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_comment_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->linkCta($this->getTicketUrl($ticket, 'staff'), $this->getL()->t('email_comment_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderNewCommentEmail($ticket, $commentAuthor, $commentContent, $cta),
-                'textBody' => $this->renderNewCommentEmailText($ticket, $commentAuthor, $commentContent, $cta),
+                'htmlBody' => $this->renderNewCommentEmail($ticket, $commentAuthor, $commentContent, $cta, $projectName),
+                'textBody' => $this->renderNewCommentEmailText($ticket, $commentAuthor, $commentContent, $cta, $projectName),
             ];
         };
 
@@ -378,14 +375,14 @@ class EmailService
     public function sendAssignmentNotification(Ticket $ticket, string $agentEmail, string $agentName, ?string $recipientUserId = null, ?string $assignedByDisplayName = null): bool
     {
         $assignerName = $this->normalizeActorDisplayName($assignedByDisplayName);
-        return (bool)$this->withUserLanguage($recipientUserId, function () use ($ticket, $agentEmail, $agentName, $assignerName): bool {
-            $appName = $this->getAppNameForSubject();
-            $subject = sprintf('[%s] %s', $appName,
+        $projectName = $this->ticketProjectName($ticket);
+        return (bool)$this->withUserLanguage($recipientUserId, function () use ($ticket, $agentEmail, $agentName, $assignerName, $projectName): bool {
+            $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_assignment_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $ticketUrl = $this->getTicketUrl($ticket, 'staff');
 
-            $htmlBody = $this->renderAssignmentEmail($ticket, $agentName, $ticketUrl, $assignerName);
-            $textBody = $this->renderAssignmentEmailText($ticket, $agentName, $ticketUrl, $assignerName);
+            $htmlBody = $this->renderAssignmentEmail($ticket, $agentName, $ticketUrl, $assignerName, $projectName);
+            $textBody = $this->renderAssignmentEmailText($ticket, $agentName, $ticketUrl, $assignerName, $projectName);
 
             return $this->sendEmail(
                 $agentEmail,
@@ -918,9 +915,22 @@ class EmailService
 
             $lines = [$intro, ''];
             $htmlItems = '';
+            $projectNames = [];
             foreach ($tickets as $ticket) {
                 $url = $this->getTicketUrl($ticket, 'staff');
+                // #34: scope each listed ticket to its project (memoized —
+                // an alert batch can span several projects).
+                $pid = $ticket->getProjectId();
+                if (is_int($pid) && $pid > 0 && !array_key_exists($pid, $projectNames)) {
+                    $projectNames[$pid] = $this->ticketProjectName($ticket);
+                }
+                $projectLabel = ($pid !== null && ($projectNames[$pid] ?? null) !== null)
+                    ? $l->t('project') . ': ' . $projectNames[$pid]
+                    : null;
                 $lines[] = '#' . $ticket->getTicketNumber() . ': ' . $ticket->getTitle();
+                if ($projectLabel !== null) {
+                    $lines[] = $projectLabel;
+                }
                 $lines[] = $l->t('customer') . ': ' . ($ticket->getCustomerName() ?: '—');
                 $lines[] = $l->t('priority') . ': ' . $l->t('priority_' . $ticket->getPriority());
                 $lines[] = $l->t('status') . ': ' . $l->t('status_' . $ticket->getStatus());
@@ -931,6 +941,7 @@ class EmailService
                     . '<span class="ticket-number">#' . htmlspecialchars((string) $ticket->getTicketNumber()) . '</span> '
                     . '<a href="' . htmlspecialchars($url) . '">' . htmlspecialchars($ticket->getTitle()) . '</a>'
                     . '<br><span class="ticket-meta">'
+                    . ($projectLabel !== null ? htmlspecialchars($projectLabel) . ' · ' : '')
                     . htmlspecialchars($l->t('customer')) . ': ' . htmlspecialchars($ticket->getCustomerName() ?: '—')
                     . ' · ' . htmlspecialchars($l->t('priority_' . $ticket->getPriority()))
                     . ' · ' . htmlspecialchars($l->t('status_' . $ticket->getStatus()))
@@ -986,6 +997,60 @@ class EmailService
      *
      * @param 'guest'|'staff' $audience
      */
+    /**
+     * Project name for mail scope context (#34) — members of several
+     * projects must see which project a ticket mail belongs to. Resolved
+     * once per send event; a lookup failure degrades to "no project
+     * marker", never a send-blocker.
+     */
+    private function ticketProjectName(Ticket $ticket): ?string
+    {
+        $projectId = $ticket->getProjectId();
+        if (!is_int($projectId) || $projectId <= 0) {
+            return null;
+        }
+        try {
+            $project = $this->projectService->getProject($projectId);
+        } catch (\Throwable) {
+            return null;
+        }
+        $name = is_array($project) ? trim((string)($project['name'] ?? '')) : '';
+        return $name !== '' ? $name : null;
+    }
+
+    /**
+     * #34: "[<AppName>] [<Project>] <subject>" — the project segment is
+     * header-sanitized; project names are admin-entered strings landing
+     * in a mail header (CR/LF strip + length cap via the sanitizer).
+     */
+    private function ticketSubject(?string $projectName, string $subject): string
+    {
+        $prefix = '[' . $this->getAppNameForSubject() . ']';
+        if ($projectName !== null) {
+            $safeProject = $this->emailHeaderSanitizer->sanitize($projectName);
+            if ($safeProject !== '') {
+                $prefix .= ' [' . $safeProject . ']';
+            }
+        }
+        return $prefix . ' ' . $subject;
+    }
+
+    /** #34: optional "Project: <name>" row for HTML mail blocks. */
+    private function projectRowHtml(?string $projectName): string
+    {
+        if ($projectName === null) {
+            return '';
+        }
+        return '<p><strong>' . htmlspecialchars($this->getL()->t('project')) . ':</strong> '
+            . htmlspecialchars($projectName) . '</p>';
+    }
+
+    /** #34: optional "Project: <name>" line for text bodies (newline incl.). */
+    private function projectRowText(?string $projectName): string
+    {
+        return $projectName === null ? '' : $this->getL()->t('project') . ': ' . $projectName . "\n";
+    }
+
     private function getTicketUrl(Ticket $ticket, string $audience): string
     {
         if ($audience === 'guest') {
@@ -1005,22 +1070,21 @@ class EmailService
             return;
         }
 
-        $compose = function () use ($ticket): array {
-            $appName = $this->getAppNameForSubject();
+        $compose = function (?string $projectName = null) use ($ticket): array {
             $subjectPrefix = $ticket->getPriority() === \OCA\Ticketcheck\Db\Ticket::PRIORITY_URGENT
                 ? '[' . $this->getL()->t('priority_urgent') . '] '
                 : '';
-            $subject = $subjectPrefix . sprintf(
-                '[%s] %s',
-                $appName,
+            $subject = $subjectPrefix . $this->ticketSubject(
+                $projectName,
                 $this->getL()->t('email_internal_new_ticket_subject', [$ticket->getTicketNumber(), $ticket->getTitle()])
             );
             $ticketUrl = $this->urlGenerator->linkToRouteAbsolute('ticketcheck.ticket.show', ['id' => $ticket->getId()]);
             $htmlBody = sprintf(
-                '<p>%s</p><p><strong>#%s</strong> %s</p><p>%s: %s &nbsp; %s: %s</p><p><a href="%s">%s</a></p>',
+                '<p>%s</p><p><strong>#%s</strong> %s</p>%s<p>%s: %s &nbsp; %s: %s</p><p><a href="%s">%s</a></p>',
                 htmlspecialchars($this->getL()->t('email_internal_new_ticket_intro')),
                 htmlspecialchars($ticket->getTicketNumber()),
                 htmlspecialchars($ticket->getTitle()),
+                $this->projectRowHtml($projectName),
                 htmlspecialchars($this->getL()->t('email_ticket_created_priority')),
                 htmlspecialchars($this->getL()->t('priority_' . $ticket->getPriority())),
                 htmlspecialchars($this->getL()->t('email_ticket_created_status')),
@@ -1029,10 +1093,11 @@ class EmailService
                 htmlspecialchars($this->getL()->t('email_internal_view_ticket'))
             );
             $textBody = sprintf(
-                "%s\n\n#%s %s\n%s: %s  %s: %s\n\n%s: %s",
+                "%s\n\n#%s %s\n%s%s: %s  %s: %s\n\n%s: %s",
                 $this->getL()->t('email_internal_new_ticket_intro'),
                 $ticket->getTicketNumber(),
                 $ticket->getTitle(),
+                $this->projectRowText($projectName),
                 $this->getL()->t('email_ticket_created_priority'),
                 $this->getL()->t('priority_' . $ticket->getPriority()),
                 $this->getL()->t('email_ticket_created_status'),
@@ -1055,21 +1120,22 @@ class EmailService
             return;
         }
 
-        $compose = function () use ($ticket, $commentAuthor, $commentContent): array {
-            $appName = $this->getAppNameForSubject();
+        $compose = function (?string $projectName = null) use ($ticket, $commentAuthor, $commentContent): array {
             $safeComment = $this->normalizeEmailCommentContent($commentContent);
-            $subject = sprintf('[%s] %s', $appName, $this->getL()->t('email_internal_customer_reply_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
+            $subject = $this->ticketSubject($projectName, $this->getL()->t('email_internal_customer_reply_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $ticketUrl = $this->urlGenerator->linkToRouteAbsolute('ticketcheck.ticket.show', ['id' => $ticket->getId()]);
             $htmlBody = sprintf(
-                '<p>%s</p><blockquote>%s</blockquote><p><a href="%s">%s</a></p>',
+                '<p>%s</p>%s<blockquote>%s</blockquote><p><a href="%s">%s</a></p>',
                 htmlspecialchars($this->getL()->t('email_internal_customer_reply_intro', [$commentAuthor, $ticket->getTicketNumber()])),
+                $this->projectRowHtml($projectName),
                 nl2br(htmlspecialchars($safeComment)),
                 htmlspecialchars($ticketUrl),
                 htmlspecialchars($this->getL()->t('email_internal_view_ticket'))
             );
             $textBody = sprintf(
-                "%s\n\n%s\n\n%s: %s",
+                "%s\n\n%s%s\n\n%s: %s",
                 $this->getL()->t('email_internal_customer_reply_intro', [$commentAuthor, $ticket->getTicketNumber()]),
+                $this->projectRowText($projectName),
                 $safeComment,
                 $this->getL()->t('email_internal_view_ticket'),
                 $ticketUrl
@@ -1140,6 +1206,11 @@ class EmailService
                 $mailboxMode = 'none';
             }
         }
+        // #34: the already-resolved row also names the mail's scope — the
+        // compose closures receive it so subject and body can carry it.
+        $projectName = is_array($project) ? trim((string)($project['name'] ?? '')) : '';
+        $projectName = $projectName !== '' ? $projectName : null;
+
         $mailboxEligible = ($mailboxMode === 'only' || $mailboxMode === 'plus_members') && $mailboxEmail !== '';
         if ($mailboxEligible && !filter_var($mailboxEmail, FILTER_VALIDATE_EMAIL)) {
             $this->logger->warning('Stored project notification address is invalid; mailbox leg skipped', [
@@ -1197,7 +1268,7 @@ class EmailService
             }
 
             if ($email && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $payload = $this->withUserLanguage($userId, fn () => $composeContent());
+                $payload = $this->withUserLanguage($userId, fn () => $composeContent($projectName));
                 if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticketId)) {
                     $sentCount++;
                     // FM-20 dedupe set: claimed on successful send only.
@@ -1232,7 +1303,7 @@ class EmailService
                 ]);
             } else {
                 try {
-                    $payload = $composeContent();
+                    $payload = $composeContent($projectName);
                     $displayName = is_array($project) ? (string)($project['name'] ?? '') : '';
                     $mailboxSent = $this->sendEmail(
                         $mailboxEmail,
@@ -1638,8 +1709,8 @@ class EmailService
         }
 
         $l = $this->getL();
-        $appName = $this->getAppNameForSubject();
-        $subject = sprintf('[%s] %s', $appName,
+        $projectName = $this->ticketProjectName($ticket);
+        $subject = $this->ticketSubject($projectName,
             $l->t('extmail_digest_subject', [$ticket->getTicketNumber(), $droppedCount]));
         $body = $l->t('extmail_digest_body', [$ticket->getTicketNumber(), $droppedCount]);
         $cta = $this->customerCta($ticket, 'external', '');
@@ -1657,15 +1728,16 @@ class EmailService
             . '</style></head><body><div class="container">'
             . '<div class="header"><h1>%s</h1></div>'
             . '<div class="content"><p>%s</p>'
-            . '<div class="update-info"><p><strong>%s</strong></p></div>'
+            . '<div class="update-info">%s<p><strong>%s</strong></p></div>'
             . '%s</div><div class="footer"><p>%s</p></div></div></body></html>',
             htmlspecialchars($title),
             htmlspecialchars($body),
+            $this->projectRowHtml($projectName),
             htmlspecialchars((string)$ticket->getTitle()),
             $cta['html'],
             htmlspecialchars($footer)
         );
-        $textBody = $title . "\n\n" . $body . "\n" . (string)$ticket->getTitle() . "\n\n"
+        $textBody = $title . "\n\n" . $body . "\n" . $this->projectRowText($projectName) . (string)$ticket->getTitle() . "\n\n"
             . ($cta['text'] !== '' ? $cta['text'] . "\n\n" : '') . $footer;
 
         $name = trim((string)$ticket->getCustomerName());
@@ -1895,7 +1967,7 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderTicketCreatedEmail(Ticket $ticket, array $cta): string
+    private function renderTicketCreatedEmail(Ticket $ticket, array $cta, ?string $projectName = null): string
     {
         $priority = htmlspecialchars($this->getL()->t('priority_' . $ticket->getPriority()));
         $status = htmlspecialchars($this->getL()->t('status_' . $ticket->getStatus()));
@@ -1926,6 +1998,7 @@ class EmailService
             <p>%s</p>
             <div class="ticket-info">
                 <h3>%s #%s</h3>
+                %s
                 <p><strong>%s:</strong> %s</p>
                 <p><strong>%s:</strong> %s</p>
                 <p><strong>%s:</strong> %s</p>
@@ -1944,6 +2017,7 @@ class EmailService
             htmlspecialchars($this->getL()->t('email_ticket_created_intro')),
             htmlspecialchars($this->getL()->t('email_ticket_created_number')),
             htmlspecialchars($ticket->getTicketNumber()),
+            $this->projectRowHtml($projectName),
             htmlspecialchars($this->getL()->t('email_ticket_created_title_label')),
             htmlspecialchars($ticket->getTitle()),
             htmlspecialchars($this->getL()->t('email_ticket_created_priority')),
@@ -1960,7 +2034,7 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderTicketCreatedEmailText(Ticket $ticket, array $cta): string
+    private function renderTicketCreatedEmailText(Ticket $ticket, array $cta, ?string $projectName = null): string
     {
         $priority = $this->getL()->t('priority_' . $ticket->getPriority());
         $status = $this->getL()->t('status_' . $ticket->getStatus());
@@ -1969,6 +2043,7 @@ class EmailService
             "%s\n\n" .
                 "%s\n\n" .
                 "%s #%s\n" .
+                "%s" .
                 "%s: %s\n" .
                 "%s: %s\n" .
                 "%s: %s\n\n" .
@@ -1978,6 +2053,7 @@ class EmailService
             $this->getL()->t('email_ticket_created_intro'),
             $this->getL()->t('email_ticket_created_number'),
             $ticket->getTicketNumber(),
+            $this->projectRowText($projectName),
             $this->getL()->t('email_ticket_created_title_label'),
             $ticket->getTitle(),
             $this->getL()->t('email_ticket_created_priority'),
@@ -1994,7 +2070,7 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderTicketUpdatedEmail(Ticket $ticket, string $updateMessage, array $cta): string
+    private function renderTicketUpdatedEmail(Ticket $ticket, string $updateMessage, array $cta, ?string $projectName = null): string
     {
         return sprintf(
             '
@@ -2021,6 +2097,7 @@ class EmailService
             <p>%s</p>
             <p>%s</p>
             <div class="update-info">
+                %s
                 <p><strong>%s:</strong> %s</p>
             </div>
             %s
@@ -2035,6 +2112,7 @@ class EmailService
             htmlspecialchars($this->getL()->t('email_ticket_updated_title')),
             htmlspecialchars($this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()])),
             htmlspecialchars($this->getL()->t('email_ticket_updated_intro', [$ticket->getTicketNumber()])),
+            $this->projectRowHtml($projectName),
             htmlspecialchars($this->getL()->t('email_ticket_updated_update')),
             htmlspecialchars($updateMessage),
             $cta['html'],
@@ -2047,16 +2125,18 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderTicketUpdatedEmailText(Ticket $ticket, string $updateMessage, array $cta): string
+    private function renderTicketUpdatedEmailText(Ticket $ticket, string $updateMessage, array $cta, ?string $projectName = null): string
     {
         return sprintf(
             "%s\n\n" .
                 "%s\n\n" .
+                "%s" .
                 "%s: %s\n\n" .
                 "%s\n\n" .
                 "%s",
             $this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()]),
             $this->getL()->t('email_ticket_updated_intro', [$ticket->getTicketNumber()]),
+            $this->projectRowText($projectName),
             $this->getL()->t('email_ticket_updated_update'),
             $updateMessage,
             $cta['text'],
@@ -2074,7 +2154,7 @@ class EmailService
     }
 
     /** @param array{html: string, text: string} $cta */
-    private function renderStatusChangedEmail(Ticket $ticket, string $oldStatus, string $newStatus, array $cta, ?string $changedByDisplayName = null): string
+    private function renderStatusChangedEmail(Ticket $ticket, string $oldStatus, string $newStatus, array $cta, ?string $changedByDisplayName = null, ?string $projectName = null): string
     {
         $oldStatusLabel = htmlspecialchars($this->getL()->t('status_' . $oldStatus));
         $newStatusLabel = htmlspecialchars($this->getL()->t('status_' . $newStatus));
@@ -2108,6 +2188,7 @@ class EmailService
             <p>%s</p>
             <div class="status-info">
                 %s
+                %s
                 <p><strong>%s:</strong> %s</p>
                 <p><strong>%s:</strong> %s</p>
             </div>
@@ -2124,6 +2205,7 @@ class EmailService
             htmlspecialchars($this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()])),
             htmlspecialchars($this->getL()->t('email_status_changed_intro', [$ticket->getTicketNumber()])),
             $actorLine,
+            $this->projectRowHtml($projectName),
             htmlspecialchars($this->getL()->t('email_status_changed_from')),
             $oldStatusLabel,
             htmlspecialchars($this->getL()->t('email_status_changed_to')),
@@ -2138,17 +2220,18 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderStatusChangedEmailText(Ticket $ticket, string $oldStatus, string $newStatus, array $cta, ?string $changedByDisplayName = null): string
+    private function renderStatusChangedEmailText(Ticket $ticket, string $oldStatus, string $newStatus, array $cta, ?string $changedByDisplayName = null, ?string $projectName = null): string
     {
         $oldStatusLabel = $this->getL()->t('status_' . $oldStatus);
         $newStatusLabel = $this->getL()->t('status_' . $newStatus);
         $actorBlock = $changedByDisplayName !== null
             ? $this->getL()->t('email_status_changed_by') . ': ' . $changedByDisplayName . "\n\n"
             : '';
-        
+
         return sprintf(
             "%s\n\n" .
                 "%s\n\n" .
+                "%s" .
                 "%s" .
                 "%s: %s\n" .
                 "%s: %s\n\n" .
@@ -2157,6 +2240,7 @@ class EmailService
             $this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()]),
             $this->getL()->t('email_status_changed_intro', [$ticket->getTicketNumber()]),
             $actorBlock,
+            $this->projectRowText($projectName),
             $this->getL()->t('email_status_changed_from'),
             $oldStatusLabel,
             $this->getL()->t('email_status_changed_to'),
@@ -2171,7 +2255,7 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderNewCommentEmail(Ticket $ticket, string $authorName, string $content, array $cta): string
+    private function renderNewCommentEmail(Ticket $ticket, string $authorName, string $content, array $cta, ?string $projectName = null): string
     {
         return sprintf(
             '
@@ -2198,6 +2282,7 @@ class EmailService
             <p>%s</p>
             <p>%s</p>
             <div class="comment-box">
+                %s
                 <p><strong>%s</strong></p>
                 <p>%s</p>
             </div>
@@ -2213,6 +2298,7 @@ class EmailService
             htmlspecialchars($this->getL()->t('email_comment_title')),
             htmlspecialchars($this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()])),
             htmlspecialchars($this->getL()->t('email_comment_intro', [$authorName, $ticket->getTicketNumber()])),
+            $this->projectRowHtml($projectName),
             htmlspecialchars($this->getL()->t('email_comment_wrote', [$authorName])),
             nl2br(htmlspecialchars($content)),
             $cta['html'],
@@ -2225,17 +2311,19 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderNewCommentEmailText(Ticket $ticket, string $authorName, string $content, array $cta): string
+    private function renderNewCommentEmailText(Ticket $ticket, string $authorName, string $content, array $cta, ?string $projectName = null): string
     {
         return sprintf(
             "%s\n\n" .
                 "%s\n\n" .
+                "%s" .
                 "%s\n" .
                 "%s\n\n" .
                 "%s\n\n" .
                 "%s",
             $this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()]),
             $this->getL()->t('email_comment_intro', [$authorName, $ticket->getTicketNumber()]),
+            $this->projectRowText($projectName),
             $this->getL()->t('email_comment_wrote', [$authorName]),
             $content,
             $cta['text'],
@@ -2246,7 +2334,7 @@ class EmailService
     /**
      * Render assignment email (HTML)
      */
-    private function renderAssignmentEmail(Ticket $ticket, string $agentName, string $ticketUrl, ?string $assignedByDisplayName = null): string
+    private function renderAssignmentEmail(Ticket $ticket, string $agentName, string $ticketUrl, ?string $assignedByDisplayName = null, ?string $projectName = null): string
     {
         $priority = htmlspecialchars($this->getL()->t('priority_' . $ticket->getPriority()));
         $assignerLine = $assignedByDisplayName !== null
@@ -2280,6 +2368,7 @@ class EmailService
             <div class="ticket-info">
                 <h3>%s #%s</h3>
                 %s
+                %s
                 <p><strong>%s:</strong> %s</p>
                 <p><strong>%s:</strong> %s</p>
             </div>
@@ -2298,6 +2387,7 @@ class EmailService
             htmlspecialchars($this->getL()->t('email_ticket_created_number')),
             htmlspecialchars($ticket->getTicketNumber()),
             $assignerLine,
+            $this->projectRowHtml($projectName),
             htmlspecialchars($this->getL()->t('email_ticket_created_title_label')),
             htmlspecialchars($ticket->getTitle()),
             htmlspecialchars($this->getL()->t('email_ticket_created_priority')),
@@ -2311,17 +2401,18 @@ class EmailService
     /**
      * Render assignment email (plain text)
      */
-    private function renderAssignmentEmailText(Ticket $ticket, string $agentName, string $ticketUrl, ?string $assignedByDisplayName = null): string
+    private function renderAssignmentEmailText(Ticket $ticket, string $agentName, string $ticketUrl, ?string $assignedByDisplayName = null, ?string $projectName = null): string
     {
         $priority = $this->getL()->t('priority_' . $ticket->getPriority());
         $assignerBlock = $assignedByDisplayName !== null
             ? $this->getL()->t('email_assignment_assigned_by') . ': ' . $assignedByDisplayName . "\n"
             : '';
-        
+
         return sprintf(
             "%s\n\n" .
                 "%s\n\n" .
                 "%s #%s\n" .
+                "%s" .
                 "%s" .
                 "%s: %s\n" .
                 "%s: %s\n\n" .
@@ -2332,6 +2423,7 @@ class EmailService
             $this->getL()->t('email_ticket_created_number'),
             $ticket->getTicketNumber(),
             $assignerBlock,
+            $this->projectRowText($projectName),
             $this->getL()->t('email_ticket_created_title_label'),
             $ticket->getTitle(),
             $this->getL()->t('email_ticket_created_priority'),
