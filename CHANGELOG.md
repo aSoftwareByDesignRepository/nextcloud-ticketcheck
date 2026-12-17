@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Project name in ticket notification emails (issue #34):** ticket-scoped mails — new ticket, assignment, customer reply, comment, status change, update and SLA alerts — now name the ticket's project in the subject (`[TicketCheck] [Project] …`) and carry a "Project" row in the body, so members of several projects can tell which project a mail belongs to at a glance. The subject segment is header-sanitized before it reaches the wire.
+- **Portal create-ticket density (issue #29):** the guest create form's project/template picker cards and card chrome are compacted to the design-system density level (space-2/3 padding, one-baseline name+meta, md radius); card header/body padding and form rhythm move from space-5 to space-4. The 44px touch floor is unchanged.
+
 ## 2.9.1 - 2026-12-17
 
 ### Fixed

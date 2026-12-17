@@ -8672,7 +8672,7 @@ body.guest-user .portal-ticket-list , body#body-login:has([data-tc-nav-mode="gue
 #app-content.tc-app--portal-create .portal-create__form {
     display: flex;
     flex-direction: column;
-    gap: var(--tc-space-5);
+    gap: var(--tc-space-4);
 }
 
 #app-content.tc-app--portal-create .portal-create__form > .tc-ticket-form-required-hint,
@@ -8684,17 +8684,20 @@ body.guest-user .portal-ticket-list , body#body-login:has([data-tc-nav-mode="gue
     margin-bottom: 0;
 }
 
-/* Form cards: guest layout zeroes .helpdesk-card__body padding — restore rhythm here */
+/* Form cards: guest layout zeroes .helpdesk-card__body padding — restore rhythm here.
+   #29 density pass: header/body chrome compacted to the staff-form level
+   (space-3/space-4), inner field rhythm space-4 — the 24px padding axes
+   were the second height driver after the picker cards. */
 #app-content.tc-app--portal-create .tc-ticket-form-card > .helpdesk-card__header {
-    padding: var(--tc-space-5) var(--tc-space-5) var(--tc-space-4);
+    padding: var(--tc-space-3) var(--tc-space-4);
     margin-bottom: 0;
 }
 
 #app-content.tc-app--portal-create .tc-ticket-form-card > .helpdesk-card__body {
     display: flex;
     flex-direction: column;
-    gap: var(--tc-space-5);
-    padding: var(--tc-space-4) var(--tc-space-5) var(--tc-space-5);
+    gap: var(--tc-space-4);
+    padding: var(--tc-space-4);
 }
 
 #app-content.tc-app--portal-create .tc-ticket-form-card > .helpdesk-card__body > * {
@@ -8808,7 +8811,7 @@ body.guest-user #app-content.tc-app--portal-create .tc-ticket-form-card .helpdes
 #app-content.tc-app--portal-create .portal-project-picker__options {
     display: flex;
     flex-direction: column;
-    gap: var(--helpdesk-spacing-sm);
+    gap: var(--tc-space-2);
     margin: 0;
     padding: 0;
 }
@@ -8835,14 +8838,22 @@ body.guest-user #app-content.tc-app--portal-create .tc-ticket-form-card .helpdes
     border: 0;
 }
 
+/* #29 density pass — each picker card paid 24/32px padding plus a stacked
+   name+meta block, so 4–6 options pushed the create form ~2 viewport
+   heights deep. Compact pass: space-2/space-3 padding, name and meta on
+   one baseline (wraps under narrow columns), md radius to match the NC
+   chrome scale. The 44px touch floor is unchanged. */
 #app-content.tc-app--portal-create .portal-project-picker__card {
     display: flex;
-    flex-direction: column;
-    gap: var(--helpdesk-spacing-xs);
-    padding: var(--helpdesk-spacing-md) var(--helpdesk-spacing-lg);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--tc-space-3);
+    row-gap: var(--tc-space-1);
+    padding: var(--tc-space-2) var(--tc-space-3);
     min-height: var(--tc-touch-min, 44px);
     border: 2px solid var(--color-border);
-    border-radius: var(--helpdesk-border-radius-lg);
+    border-radius: var(--helpdesk-border-radius-md);
     background: var(--color-main-background);
     transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -8858,6 +8869,8 @@ body.guest-user #app-content.tc-app--portal-create .tc-ticket-form-card .helpdes
 #app-content.tc-app--portal-create .portal-project-picker__meta {
     font-size: var(--helpdesk-text-sm);
     line-height: 1.4;
+    overflow-wrap: anywhere;
+    min-width: 0;
 }
 
 #app-content.tc-app--portal-create .portal-project-picker__input:focus-visible + .portal-project-picker__card {
@@ -8895,7 +8908,7 @@ body.guest-user #app-content.tc-app--portal-create .tc-ticket-form-card .helpdes
     #app-content.tc-app--portal-create .portal-project-picker__options {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--helpdesk-spacing-md);
+        gap: var(--tc-space-3);
     }
 }
 
