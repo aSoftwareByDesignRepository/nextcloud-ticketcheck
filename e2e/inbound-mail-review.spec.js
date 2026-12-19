@@ -338,14 +338,16 @@ test.describe('TicketCheck inbound-mail review queue', () => {
   });
 
   // MH-05 empty branch (executed 2026-12-10 review fix; previously
-  // code-audited only). Dual-mode: skips while seed rows are present.
+  // code-audited only). Dual-mode: skips while ANY review row is present —
+  // not just the named seeds, because other specs legitimately create
+  // ignored_* rows earlier in a shared-instance run.
   test('review page shows empty state when no rows are set aside', async ({ page }) => {
     await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
     await ensureAuthenticated(page);
     await page.waitForSelector('#tc-page-title', { timeout: 30_000 });
-    if ((await page.locator('text=E2E Review Seed One').count()) > 0
-      || (await page.locator('text=E2E Pagination Row').count()) > 0) {
-      test.skip(true, 'seed rows present — empty state not applicable');
+    const rowCount = await page.locator('#tc-inbound-mail-review-page tbody tr').count();
+    if (rowCount > 0) {
+      test.skip(true, `review queue has ${rowCount} row(s) from other specs/seeds — empty state not applicable`);
       return;
     }
     await expect(page.locator('text=No mail set aside for review.')).toBeVisible();

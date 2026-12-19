@@ -21,7 +21,7 @@
  * helpdesk admin, so the admin table (all tokens + owner chips) renders.
  */
 const { test, expect } = require('@playwright/test');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { ensureAuthenticated } = require('./helpers/auth-guard');
@@ -38,8 +38,12 @@ const LABEL_SCOPED = `${RUN}-scoped`;
 const LABEL_DIALOG = `${RUN}-dialog`;
 
 function db(sql) {
-	return execSync(
-		`docker exec nextcloud-mariadb mariadb -u nextcloud -pnextcloud_password nextcloud -N -e "${sql}"`,
+	// Container-generated DB creds: never hardcode them. SQL travels via an
+	// env var so shell quoting cannot mangle it.
+	return execFileSync(
+		'docker',
+		['exec', '-e', `SQL=${sql}`, 'nextcloud-mariadb', 'sh', '-c',
+			'mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e "$SQL"'],
 		{ encoding: 'utf8' },
 	).trim();
 }
