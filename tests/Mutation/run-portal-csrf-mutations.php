@@ -51,15 +51,15 @@ $mutations = [
 		// presented !== cookie is the double-submit contract; inverting it
 		// means only forged requests pass.
 		'file' => 'lib/Middleware/SessionCsrfMiddleware.php',
-		'from' => '|| $presented !== $cookie)',
-		'to'   => '|| $presented === $cookie)',
+		'from' => '|| !hash_equals($cookie, $presented)) {',
+		'to'   => '|| hash_equals($cookie, $presented)) {',
 		'kill' => 'php',
 	],
 	'identity_throw_unconditional' => [
 		// The compound throw made unconditional → every identity mutation
 		// fails regardless of tokens (denial of service on the whole portal).
 		'file' => 'lib/Middleware/SessionCsrfMiddleware.php',
-		'from' => 'if ($session === null || $presented === \'\' || $cookie === \'\' || $presented !== $cookie) {',
+		'from' => 'if ($session === null || $presented === \'\' || $cookie === \'\' || !hash_equals($cookie, $presented)) {',
 		'to'   => 'if (true) {',
 		'kill' => 'php',
 	],
