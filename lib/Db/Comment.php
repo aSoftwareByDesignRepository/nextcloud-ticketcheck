@@ -44,6 +44,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setMovedFromTicketId(int|null $movedFromTicketId)
  * @method \DateTime getCreatedAt()
  * @method void setCreatedAt(\DateTime $createdAt)
+ * @method string|null getInboundMsgHash()
+ * @method void setInboundMsgHash(string|null $inboundMsgHash)
  */
 class Comment extends Entity
 {
@@ -86,6 +88,9 @@ class Comment extends Entity
     /** @var \DateTime */
     protected $createdAt;
 
+    /** @var string|null Inbound dedupe hash of the mail that created this comment (effects ledger) */
+    protected $inboundMsgHash;
+
     /**
      * Comment constructor
      */
@@ -104,6 +109,7 @@ class Comment extends Entity
         $this->addType('deletedBy', 'string');
         $this->addType('movedFromTicketId', 'integer');
         $this->addType('createdAt', 'datetime');
+        $this->addType('inboundMsgHash', 'string');
     }
 
     /**

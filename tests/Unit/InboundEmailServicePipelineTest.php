@@ -497,7 +497,9 @@ class InboundEmailServicePipelineTest extends TestCase
 			->method('createTicketFromEmail')
 			->with(self::callback(fn (array $d) => $d['customer_email'] === 'visitor@example.com'
 				&& $d['customer_name'] === 'Visitor Name'
-				&& $d['customer_id'] === null))
+				&& $d['customer_id'] === null
+				// Effects ledger: the dedupe hash travels with the side effect.
+				&& $d['inbound_msg_hash'] === $this->claimedRow?->getMsgHash()))
 			->willReturn($ticket);
 
 		$r = $this->service->processInboundMessage($this->relayMsg(), 'imap', 10, 1);
@@ -605,7 +607,8 @@ class InboundEmailServicePipelineTest extends TestCase
 		$this->ticketService->method('getActiveTicket')->with(42)->willReturn($ticket);
 		$this->ticketService->expects(self::once())
 			->method('addCommentFromEmail')
-			->with(42, self::anything(), 'visitor@example.com', 'Visitor Name')
+			->with(42, self::anything(), 'visitor@example.com', 'Visitor Name',
+				self::callback(fn (string $h) => $h === $this->claimedRow?->getMsgHash()))
 			->willReturn($comment);
 
 		$r = $this->service->processInboundMessage($this->relayMsg([

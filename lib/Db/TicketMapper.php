@@ -483,13 +483,36 @@ class TicketMapper extends QBMapper
     }
 
     /**
+     * Effects-ledger lookup: the ticket created by a given inbound mail, if
+     * any. Returns null when the marker is unknown (or the table predates the
+     * migration).
+     */
+    public function findByInboundMsgHash(string $msgHash): ?Ticket
+    {
+        $msgHash = trim($msgHash);
+        if ($msgHash === '') {
+            return null;
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->eq('inbound_msg_hash', $qb->createNamedParameter($msgHash)))
+                ->setMaxResults(1);
+            return $this->findTicketEntity($qb);
+        } catch (\OCP\AppFramework\Db\DoesNotExistException) {
+            return null;
+        } catch (\Throwable $e) {
+            if (DbQueryGuard::isMissingSchemaObject($e)) {
+                return null;
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * Find all tickets
      *
-     * @param int|null $limit
-     * @param int|null $offset
-     * @return Ticket[]
-     */
-    /**
      * @param int|null $limit
      * @param int|null $offset
      * @param bool $excludeDone If true, exclude tickets with status done/resolved/closed (for dashboard recent activity)

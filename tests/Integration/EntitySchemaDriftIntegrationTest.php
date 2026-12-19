@@ -76,6 +76,8 @@ class EntitySchemaDriftIntegrationTest extends TestCase
 			'attachments: checklist_item_id' => ['helpdesk_attachments', 'checklist_item_id'],
 			'comments: checklist_item_id' => ['helpdesk_comments', 'checklist_item_id'],
 			'inbound messages: customer_addr' => ['helpdesk_inbound_msgs', 'customer_addr'],
+			'inbound effects: tickets.inbound_msg_hash' => ['helpdesk_tickets', 'inbound_msg_hash'],
+			'inbound effects: comments.inbound_msg_hash' => ['helpdesk_comments', 'inbound_msg_hash'],
 		];
 	}
 
@@ -102,5 +104,28 @@ class EntitySchemaDriftIntegrationTest extends TestCase
 		$step->changeSchema($output, static fn () => $wrapper, []);
 		$step->changeSchema($output, static fn () => $wrapper, []);
 		self::assertTrue($wrapper->getTable('helpdesk_inbound_msgs')->hasColumn('customer_addr'));
+	}
+
+	/**
+	 * ATLAS ARCH-01: the effects-ledger migration is guarded per column and
+	 * unique index on both tables, so re-running after an interruption is safe.
+	 */
+	public function testInboundEffectsLedgerMigrationIdempotent(): void
+	{
+		$ms = new MigrationService('ticketcheck', \OC::$server->get(Connection::class));
+		$ms->migrate('latest');
+		$ms->migrate('latest');
+
+		$step = new \OCA\Ticketcheck\Migration\Version4235Date202612190000();
+		$output = $this->createMock(\OCP\Migration\IOutput::class);
+		$output->method('info');
+		$wrapper = new \OC\DB\SchemaWrapper(\OC::$server->get(Connection::class));
+		$step->changeSchema($output, static fn () => $wrapper, []);
+		$step->changeSchema($output, static fn () => $wrapper, []);
+
+		foreach ([['helpdesk_tickets', 'hd_tkt_inb_hash_ux'], ['helpdesk_comments', 'hd_cmt_inb_hash_ux']] as [$table, $index]) {
+			self::assertTrue($wrapper->getTable($table)->hasColumn('inbound_msg_hash'), $table);
+			self::assertTrue($wrapper->getTable($table)->hasIndex($index), $index);
+		}
 	}
 }

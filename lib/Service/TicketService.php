@@ -329,27 +329,45 @@ class TicketService
      *   category?: string} $data
      * @throws \Exception
      */
+    /**
+     * @param array{title: string, description: string, customer_email: string,
+     *   customer_name?: string, customer_id?: int|null, project_id?: int|null,
+     *   category?: string, inbound_msg_hash?: string} $data
+     */
     public function createTicketFromEmail(array $data): Ticket
     {
+        $recovered = false;
         $ticket = $this->ticketCategories !== null
             ? $this->ticketCategories->withCategoryWriteGuard(
-                fn (): Ticket => $this->doCreateTicketFromEmail($data)
+                function () use ($data, &$recovered): Ticket {
+                    $result = $this->doCreateTicketFromEmail($data);
+                    $recovered = $result['recovered'];
+                    return $result['ticket'];
+                }
             )
-            : $this->doCreateTicketFromEmail($data);
+            : (function () use ($data, &$recovered): Ticket {
+                $result = $this->doCreateTicketFromEmail($data);
+                $recovered = $result['recovered'];
+                return $result['ticket'];
+            })();
         // Exactly one automated reply: the created-ticket confirmation. Its
         // Reply-To carries the tokenized address so "reply to this email"
         // closes the email-first loop (MH-19). authorEmail is null — the
         // sender IS the customer and must not self_author-suppress (US-01).
-        $this->notifier?->ticketCreated($ticket, null);
+        // A recovered create already mailed on the interrupted attempt.
+        if (!$recovered) {
+            $this->notifier?->ticketCreated($ticket, null);
+        }
         return $ticket;
     }
 
     /**
      * @param array{title: string, description: string, customer_email: string,
      *   customer_name?: string, customer_id?: int|null, project_id?: int|null,
-     *   category?: string} $data
+     *   category?: string, inbound_msg_hash?: string} $data
+     * @return array{ticket: Ticket, recovered: bool}
      */
-    private function doCreateTicketFromEmail(array $data): Ticket
+    private function doCreateTicketFromEmail(array $data): array
     {
         $ticket = new Ticket();
         $ticket->setTicketNumber($this->generateUniqueTicketNumber());
@@ -369,6 +387,10 @@ class TicketService
         $ticket->setUpdatedAt(Ticket::nextUpdatedAt($ticket->getUpdatedAt()));
         $ticket->setCreatedBy('inbound-email');
         $ticket->setCreatedByGuest(false);
+        // Effects ledger: the marker and the row are one atomic insert, so a
+        // retried inbound attempt collides instead of duplicating.
+        $inboundHash = strtolower(trim((string)($data['inbound_msg_hash'] ?? '')));
+        $ticket->setInboundMsgHash($inboundHash !== '' ? $inboundHash : null);
 
         $this->calculateSLADates($ticket);
 
@@ -380,9 +402,18 @@ class TicketService
         $maxInsertAttempts = 5;
         for ($insertAttempt = 1; $insertAttempt <= $maxInsertAttempts; $insertAttempt++) {
             try {
-                return $this->ticketMapper->insert($ticket);
+                return ['ticket' => $this->ticketMapper->insert($ticket), 'recovered' => false];
             } catch (\OCP\DB\Exception $e) {
                 $isUniqueViolation = $e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION;
+                if ($isUniqueViolation && $inboundHash !== '') {
+                    $existing = $this->ticketMapper->findByInboundMsgHash($inboundHash);
+                    if ($existing !== null) {
+                        $this->logger->info('Inbound ticket create recovered from effects ledger', [
+                            'ticket_id' => $existing->getId(),
+                        ]);
+                        return ['ticket' => $existing, 'recovered' => true];
+                    }
+                }
                 if (!$isUniqueViolation || $insertAttempt === $maxInsertAttempts) {
                     $this->logger->error('Failed to create ticket from email: ' . $e->getMessage(), ['exception' => $e]);
                     throw new \Exception('Failed to create ticket', 0, $e);
@@ -1229,8 +1260,12 @@ class TicketService
      * @return Comment
      * @throws \Exception
      */
-    public function addCommentFromEmail(int $ticketId, string $content, string $authorEmail, string $authorName = ''): Comment
+    public function addCommentFromEmail(int $ticketId, string $content, string $authorEmail, string $authorName = '', string $inboundMsgHash = ''): Comment
     {
+        // Effects ledger marker: the insert and the marker are one atomic DB
+        // write, so a retried inbound attempt recovers the existing comment
+        // instead of duplicating it (ATLAS ARCH-01).
+        $inboundHash = strtolower(trim($inboundMsgHash));
         // Plus-addressing may still target a merged source id; follow the chain.
         // Sender authz is re-checked under the lock against the ticket being written
         // so a concurrent merge cannot inject a comment onto a different survivor.
@@ -1245,10 +1280,11 @@ class TicketService
             $activeId = (int) $ticket->getId();
 
             $notifyTicket = null;
+            $recovered = false;
             try {
                 $saved = $this->workflowLock->withTicketLocks(
                     [$activeId],
-                    function () use ($activeId, $content, $authorEmail, $authorName, &$notifyTicket): Comment {
+                    function () use ($activeId, $content, $authorEmail, $authorName, $inboundHash, &$notifyTicket, &$recovered): Comment {
                         // Re-resolve under the lock. If a merge just finished, the
                         // source lock does not protect the survivor — bail out so
                         // the outer retry locks the real active ticket.
@@ -1273,13 +1309,30 @@ class TicketService
                         $comment->setContent($content);
                         $comment->setIsInternal(false);
                         $comment->setCreatedAt(new \DateTime());
+                        $comment->setInboundMsgHash($inboundHash !== '' ? $inboundHash : null);
 
                         $errors = $comment->validate();
                         if (!empty($errors)) {
                             throw new \Exception('Validation failed: ' . implode(', ', $errors));
                         }
 
-                        $savedComment = $this->commentMapper->insert($comment);
+                        try {
+                            $savedComment = $this->commentMapper->insert($comment);
+                        } catch (\OCP\DB\Exception $e) {
+                            if ($e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION && $inboundHash !== '') {
+                                $existing = $this->commentMapper->findByInboundMsgHash($inboundHash);
+                                if ($existing !== null) {
+                                    // Same merge-race contract as a fresh insert.
+                                    if ((int) $existing->getTicketId() !== $lockedId
+                                        || !$this->ticketMapper->touchUpdatedAtIfUnmerged($lockedId)) {
+                                        throw new \Exception('Cannot modify a ticket that has been merged into another ticket');
+                                    }
+                                    $recovered = true;
+                                    return $existing;
+                                }
+                            }
+                            throw $e;
+                        }
                         if ($this->ticketMapper->touchUpdatedAtIfUnmerged($lockedId)) {
                             /** @var Comment $savedComment */
                             return $savedComment;
@@ -1301,7 +1354,8 @@ class TicketService
                 // the same guest/requester/creator/external legs are
                 // evaluated. self_author suppresses echoing the reply back to
                 // the sender (authorEmail == customer_email by authz rule).
-                if ($notifyTicket instanceof Ticket) {
+                // A recovered comment already notified on the earlier attempt.
+                if (!$recovered && $notifyTicket instanceof Ticket) {
                     $this->notifier?->commentAdded($notifyTicket, $saved->getAuthorName(), $content, null, true, $authorEmail);
                 }
                 return $saved;

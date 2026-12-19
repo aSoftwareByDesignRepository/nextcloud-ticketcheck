@@ -128,6 +128,13 @@ final class DisablePreserveDataIntegrationTest extends TestCase
 			$installer->installApp(UninstallDropTables::APP_ID);
 			$appManager->enableApp(UninstallDropTables::APP_ID);
 		}
+		// disableApp() removes the app's registered background jobs and
+		// enableApp() does not re-register them. Without this restore, every
+		// integration run silently drops InboundMailSyncJob (and the other
+		// info.xml jobs), so later IMAP sync e2e legs fail with
+		// "job not registered" while this test stays green.
+		$info = $appManager->getAppInfo(UninstallDropTables::APP_ID);
+		\OC_App::setupBackgroundJobs($info['background-jobs'] ?? []);
 		// After the re-enable above: its pre-migration snapshot is swept too.
 		$this->backupStateGuard->tearDown();
 		parent::tearDown();

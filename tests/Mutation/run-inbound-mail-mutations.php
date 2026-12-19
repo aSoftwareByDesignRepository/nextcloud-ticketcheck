@@ -21,7 +21,7 @@ declare(strict_types=1);
 $appRoot = dirname(__DIR__, 2);
 $phpFilter = 'ReplyTokenServiceTest|InboundMailClassifierTest|HelpdeskSmtpClientTest'
 	. '|InboundMailSyncServiceTest|InboundEmailServicePipelineTest|InboundMailConfigServiceTest'
-	. '|ImapSupportTest|InboundAttachmentIngest|MailToTextTest';
+	. '|ImapSupportTest|InboundAttachmentIngest|MailToTextTest|TicketServiceNotificationDispatchTest';
 
 function run_php_tests(string $appRoot, string $filter): int {
 	$nextcloudRoot = dirname($appRoot, 2);
@@ -239,6 +239,20 @@ $mutations = [
 		'file' => 'lib/Service/InboundEmailService.php',
 		'from' => "\$customer = !empty(\$msg['relayApplied']) ? null : \$this->customerMapper->findByEmail(\$from);",
 		'to' => '$customer = $this->customerMapper->findByEmail($from);',
+	],
+
+	// --- Inbound effects ledger (ATLAS ARCH-01) --------------------------------
+	'effects_create_recovery_disabled' => [
+		// A retried create after a crash would duplicate the ticket.
+		'file' => 'lib/Service/TicketService.php',
+		'from' => "\$existing = \$this->ticketMapper->findByInboundMsgHash(\$inboundHash);\n                    if (\$existing !== null) {",
+		'to' => "\$existing = \$this->ticketMapper->findByInboundMsgHash(\$inboundHash);\n                    if (false) {",
+	],
+	'effects_comment_recovery_disabled' => [
+		// A retried comment after a crash would duplicate the comment.
+		'file' => 'lib/Service/TicketService.php',
+		'from' => "\$existing = \$this->commentMapper->findByInboundMsgHash(\$inboundHash);\n                                if (\$existing !== null) {",
+		'to' => "\$existing = \$this->commentMapper->findByInboundMsgHash(\$inboundHash);\n                                if (false) {",
 	],
 
 	// --- ImapConnection ----------------------------------------------------------

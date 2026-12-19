@@ -431,7 +431,7 @@ class InboundEmailService
 		}
 
 		try {
-			$comment = $this->ticketService->addCommentFromEmail($activeId, $body, $from, $authorName);
+			$comment = $this->ticketService->addCommentFromEmail($activeId, $body, $from, $authorName, $row->getMsgHash());
 		} catch (\Throwable $e) {
 			if ($e->getMessage() === 'Sender not authorized for this ticket') {
 				$this->finish($row, InboundMessage::ACTION_IGNORED_UNAUTHORIZED, error: 'sender_mismatch_locked');
@@ -534,6 +534,8 @@ class InboundEmailService
 			'customer_id' => $customer !== null ? (int)$customer->getId() : null,
 			'project_id' => $projectId,
 			'category' => $category,
+			// Effects ledger: at-most-once side effect across stale reclaims.
+			'inbound_msg_hash' => $row->getMsgHash(),
 		]);
 		$ticketId = (int)$ticket->getId();
 

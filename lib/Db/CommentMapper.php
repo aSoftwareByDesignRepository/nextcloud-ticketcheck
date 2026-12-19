@@ -43,6 +43,35 @@ class CommentMapper extends QBMapper
     }
 
     /**
+     * Effects-ledger lookup: the comment created by a given inbound mail.
+     * Null when the marker is unknown (or the table predates the migration).
+     */
+    public function findByInboundMsgHash(string $msgHash): ?Comment
+    {
+        $msgHash = trim($msgHash);
+        if ($msgHash === '') {
+            return null;
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->eq('inbound_msg_hash', $qb->createNamedParameter($msgHash)))
+                ->setMaxResults(1);
+            /** @var Comment $entity */
+            $entity = $this->findEntity($qb);
+            return $entity;
+        } catch (\OCP\AppFramework\Db\DoesNotExistException) {
+            return null;
+        } catch (\Throwable $e) {
+            if (DbQueryGuard::isMissingSchemaObject($e)) {
+                return null;
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * Find all comments for a ticket (soft-deleted tombstones excluded — the
      * default safe direction for every reader; staff uses
      * {@see findByTicketIdIncludingDeleted} to render tombstones).

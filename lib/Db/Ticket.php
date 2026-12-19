@@ -66,6 +66,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setGeoLng(float|null $geoLng)
  * @method string|null getSourceRef()
  * @method void setSourceRef(string|null $sourceRef)
+ * @method string|null getInboundMsgHash()
+ * @method void setInboundMsgHash(string|null $inboundMsgHash)
  */
 class Ticket extends Entity
 {
@@ -141,6 +143,9 @@ class Ticket extends Entity
     /** @var string|null Upstream source reference (e.g. defectcheck report code) */
     protected $sourceRef;
 
+    /** @var string|null Inbound dedupe hash of the mail that created this ticket (effects ledger) */
+    protected $inboundMsgHash;
+
     // Available statuses (simplified)
     public const STATUS_NEW = 'new';
     public const STATUS_IN_PROGRESS = 'in_progress';
@@ -189,6 +194,7 @@ class Ticket extends Entity
         $this->addType('geoLat', 'float');
         $this->addType('geoLng', 'float');
         $this->addType('sourceRef', 'string');
+        $this->addType('inboundMsgHash', 'string');
     }
 
     /**

@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Trusted relay senders (issue #36):** inbound contact-form mail can now be attributed to the visitor in `Reply-To` when the sending relay is admin-listed and proves itself with a shared `X-Ticketcheck-Relay-Token` header or a DMARC pass scoped to the configured receiving-MX authserv-id. The verified claim drives the ticket's customer, confirmation/agent-reply recipients, dedupe and the per-sender cap; a failed proof lands in the existing review queue as "Relay authentication failed" and stays unread. A per-relay companion cap (50/day) bounds a compromised relay. Configure under Settings → Inbound mail → Advanced.
 - **Static Reply-To option for inbound mail:** new "Send the plain mailbox address as Reply-To" checkbox under Settings → Inbound mail sends customer-bound ticket mails with the bare mailbox address instead of `local+{id}-{token}@` plus-addresses — for providers that reject plus-addressing (e.g. STRATO "550 5.1.2"). Replies stay attributable via the signed thread reference already carried in the mail headers.
 
+### Fixed
+
+- **Inbound retry safety:** a crash between creating a ticket or comment from incoming mail and recording the result could duplicate it on the automatic retry. The inbound dedupe hash is now stored on the created object under a unique index, so a retry recovers the existing ticket/comment instead of creating a second one.
+
 ### Changed
 
 - **Project name in ticket notification emails (issue #34):** ticket-scoped mails — new ticket, assignment, customer reply, comment, status change, update and SLA alerts — now name the ticket's project in the subject (`[TicketCheck] [Project] …`) and carry a "Project" row in the body, so members of several projects can tell which project a mail belongs to at a glance. The subject segment is header-sanitized before it reaches the wire.

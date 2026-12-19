@@ -262,4 +262,59 @@ class TicketServiceNotificationDispatchTest extends TestCase
 
         $this->service()->changeStatus(5, Ticket::STATUS_DONE);
     }
+
+    /**
+     * Effects ledger (ATLAS ARCH-01): a retried inbound create whose first
+     * attempt already inserted the ticket recovers it from the unique
+     * marker instead of creating a second one — and must not mail again.
+     */
+    public function testCreateTicketFromEmailRecoversExistingEffect(): void
+    {
+        $this->ticketMapper->method('findByTicketNumber')
+            ->willThrowException(new DoesNotExistException('none'));
+        $unique = $this->createMock(\OCP\DB\Exception::class);
+        $unique->method('getReason')->willReturn(\OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION);
+        $this->ticketMapper->method('insert')->willThrowException($unique);
+        $existing = $this->makeTicket();
+        $this->ticketMapper->expects(self::once())
+            ->method('findByInboundMsgHash')
+            ->with('hash-create')
+            ->willReturn($existing);
+        $this->notifier->expects(self::never())->method('ticketCreated');
+
+        $ticket = $this->service()->createTicketFromEmail([
+            'title' => 'Mail issue',
+            'description' => 'Details',
+            'customer_email' => 'ext@customer.de',
+            'customer_name' => 'Customer',
+            'inbound_msg_hash' => 'hash-create',
+        ]);
+        self::assertSame($existing, $ticket);
+    }
+
+    /**
+     * Effects ledger (ATLAS ARCH-01): a retried inbound comment recovers the
+     * previously inserted comment and stays silent.
+     */
+    public function testCommentFromEmailRecoversExistingEffect(): void
+    {
+        $ticket = $this->makeTicket();
+        $this->ticketMapper->method('find')->with(5)->willReturn($ticket);
+        $this->ticketMapper->method('touchUpdatedAtIfUnmerged')->with(5)->willReturn(true);
+        $unique = $this->createMock(\OCP\DB\Exception::class);
+        $unique->method('getReason')->willReturn(\OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION);
+        $this->commentMapper->method('insert')->willThrowException($unique);
+        $existing = new Comment();
+        $existing->setId(12);
+        $existing->setTicketId(5);
+        $existing->setAuthorName('Customer');
+        $this->commentMapper->expects(self::once())
+            ->method('findByInboundMsgHash')
+            ->with('hash-comment')
+            ->willReturn($existing);
+        $this->notifier->expects(self::never())->method('commentAdded');
+
+        $comment = $this->service()->addCommentFromEmail(5, 'reply', 'ext@customer.de', 'Customer', 'hash-comment');
+        self::assertSame($existing, $comment);
+    }
 }
