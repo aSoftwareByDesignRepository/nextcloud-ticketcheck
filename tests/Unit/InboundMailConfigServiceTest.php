@@ -9,8 +9,11 @@ use OCA\Ticketcheck\Service\InboundMailConfigService;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IL10N;
+use OCP\IUser;
+use OCP\IUserSession;
 use OCP\Security\ICrypto;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class InboundMailConfigServiceTest extends TestCase
 {
@@ -19,7 +22,7 @@ class InboundMailConfigServiceTest extends TestCase
 	/** @var array<string, string> in-memory appconfig backing store */
 	private array $store = [];
 
-	private function service(): InboundMailConfigService
+	private function service(?LoggerInterface $logger = null, ?IUserSession $userSession = null): InboundMailConfigService
 	{
 		$this->appConfig = $this->createMock(IAppConfig::class);
 		$this->appConfig->method('getValueString')
@@ -27,6 +30,11 @@ class InboundMailConfigServiceTest extends TestCase
 		$this->appConfig->method('setValueString')
 			->willReturnCallback(function (string $app, string $key, string $value): bool {
 				$this->store[$key] = $value;
+				return true;
+			});
+		$this->appConfig->method('deleteKey')
+			->willReturnCallback(function (string $app, string $key): bool {
+				unset($this->store[$key]);
 				return true;
 			});
 		$config = $this->createMock(IConfig::class);
@@ -41,7 +49,7 @@ class InboundMailConfigServiceTest extends TestCase
 		$l = $this->createMock(IL10N::class);
 		$l->method('t')->willReturnCallback(static fn (string $k) => $k);
 
-		return new InboundMailConfigService($this->appConfig, $config, $this->crypto, $l);
+		return new InboundMailConfigService($this->appConfig, $config, $this->crypto, $l, null, $logger, $userSession);
 	}
 
 	private function validInput(array $overrides = []): array
@@ -359,5 +367,202 @@ class InboundMailConfigServiceTest extends TestCase
 
 		$svc->disable();
 		self::assertSame('no', $this->store['inbound_imap_enabled']);
+	}
+
+	// ---------- trusted relay registry (issue #36) ----------
+
+	private const RELAY_TOKEN_A = 'relaytokenA_12345678';
+	private const RELAY_TOKEN_B = 'relaytokenB_87654321';
+
+	public function testRelayRegistryRoundtripDecryptsTokens(): void
+	{
+		$svc = $this->service();
+		$v = $svc->validateInput($this->validInput([
+			'relay_authserv' => 'MX.Example.org',
+			'trusted_relays' => [
+				['address' => 'Noreply-Form@Example.org', 'token' => self::RELAY_TOKEN_A, 'dmarc' => true],
+				['address' => 'webmaster@example.org', 'token' => self::RELAY_TOKEN_B, 'dmarc' => false],
+			],
+		]));
+		$svc->save($v);
+
+		$relays = $svc->trustedRelays();
+		self::assertCount(2, $relays);
+		self::assertSame('noreply-form@example.org', $relays[0]['address']);
+		self::assertSame(self::RELAY_TOKEN_A, $relays[0]['token']);
+		self::assertTrue($relays[0]['dmarc']);
+		self::assertSame(self::RELAY_TOKEN_B, $relays[1]['token']);
+		self::assertSame('mx.example.org', $svc->relayAuthservId());
+		// Token at rest goes through encryptField (the fake cipher wraps the
+		// plaintext; real ICrypto is irreversible).
+		self::assertStringContainsString('"token_enc":"ENC(', $this->store['inbound_imap_trusted_relays_json']);
+	}
+
+	public function testRelayRegistryRejectsEntryWithoutProof(): void
+	{
+		try {
+			$this->service()->validateInput($this->validInput([
+				'trusted_relays' => [['address' => 'form@example.org', 'dmarc' => false]],
+			]));
+			self::fail('expected ValidationException');
+		} catch (ValidationException $e) {
+			self::assertSame('inbound_err_relay_proof', $e->getErrors()['trusted_relays'] ?? null);
+		}
+	}
+
+	public function testRelayRegistryDmarcRequiresAuthserv(): void
+	{
+		try {
+			$this->service()->validateInput($this->validInput([
+				'trusted_relays' => [['address' => 'form@example.org', 'dmarc' => true]],
+			]));
+			self::fail('expected ValidationException');
+		} catch (ValidationException $e) {
+			self::assertSame('inbound_err_relay_authserv', $e->getErrors()['trusted_relays'] ?? null);
+		}
+	}
+
+	public function testRelayStatusNeverEchoesTokens(): void
+	{
+		$svc = $this->service();
+		$v = $svc->validateInput($this->validInput([
+			'trusted_relays' => [['address' => 'form@example.org', 'token' => self::RELAY_TOKEN_A]],
+		]));
+		$svc->save($v);
+
+		$status = $svc->status();
+		$flat = (string)json_encode($status);
+		self::assertStringNotContainsString(self::RELAY_TOKEN_A, $flat);
+		self::assertSame([['address' => 'form@example.org', 'has_token' => true, 'dmarc' => false]], $status['trusted_relays']);
+	}
+
+	public function testRelayRegistryCorruptStoredJsonDisablesFeature(): void
+	{
+		$warnings = [];
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->method('warning')->willReturnCallback(function (string $msg) use (&$warnings): void {
+			$warnings[] = $msg;
+		});
+		$svc = $this->service($logger);
+
+		$this->store['inbound_imap_trusted_relays_json'] = '{not json';
+		self::assertSame([], $svc->trustedRelays());
+
+		// Hand-edited but decodable garbage: an entry with no proof is invalid.
+		$this->store['inbound_imap_trusted_relays_json'] = json_encode([['address' => 'x@example.org']]);
+		self::assertSame([], $svc->trustedRelays());
+		self::assertNotSame([], $warnings);
+	}
+
+	public function testRelayRegistryRejectsDuplicates(): void
+	{
+		try {
+			$this->service()->validateInput($this->validInput([
+				'trusted_relays' => [
+					['address' => 'form@example.org', 'token' => self::RELAY_TOKEN_A],
+					['address' => 'FORM@example.org', 'token' => self::RELAY_TOKEN_B],
+				],
+			]));
+			self::fail('expected ValidationException');
+		} catch (ValidationException $e) {
+			self::assertSame('inbound_err_relay_dup', $e->getErrors()['trusted_relays'] ?? null);
+		}
+	}
+
+	public function testRelayRegistryRejectsWildcardAndBadTokens(): void
+	{
+		foreach ([
+			[['address' => '*@example.org', 'token' => self::RELAY_TOKEN_A], 'inbound_err_relay_address'],
+			[['address' => 'form@example.org', 'token' => 'short'], 'inbound_err_relay_token'],
+			[['address' => 'form@example.org', 'token' => 'has spaces in a token'], 'inbound_err_relay_token'],
+		] as [$entry, $expected]) {
+			try {
+				$this->service()->validateInput($this->validInput(['trusted_relays' => [$entry]]));
+				self::fail('expected ValidationException for ' . json_encode($entry));
+			} catch (ValidationException $e) {
+				self::assertSame($expected, $e->getErrors()['trusted_relays'] ?? null);
+			}
+		}
+	}
+
+	public function testRelayRegistryEmptyTokenPreservesStoredToken(): void {
+		$svc = $this->service();
+		$first = $svc->validateInput($this->validInput([
+			'trusted_relays' => [['address' => 'form@example.org', 'token' => self::RELAY_TOKEN_A]],
+		]));
+		$svc->save($first);
+		$stored = $this->store['inbound_imap_trusted_relays_json'];
+
+		// Re-submitted row with an empty token field (UI absent-preserve).
+		$second = $svc->validateInput($this->validInput([
+			'trusted_relays' => [['address' => 'form@example.org', 'token' => '', 'dmarc' => false]],
+		]));
+		$svc->save($second);
+		self::assertSame($stored, $this->store['inbound_imap_trusted_relays_json']);
+		self::assertSame(self::RELAY_TOKEN_A, $svc->trustedRelays()[0]['token']);
+
+		// Rotation: a new token replaces the old one.
+		$third = $svc->validateInput($this->validInput([
+			'trusted_relays' => [['address' => 'form@example.org', 'token' => self::RELAY_TOKEN_B]],
+		]));
+		$svc->save($third);
+		self::assertSame(self::RELAY_TOKEN_B, $svc->trustedRelays()[0]['token']);
+	}
+
+	public function testRelayRegistryMutationLoggedWithoutTokenBytes(): void
+	{
+		$events = [];
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->method('info')->willReturnCallback(function (string $msg, array $ctx = []) use (&$events): void {
+			$events[] = [$msg, $ctx];
+		});
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('admin1');
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn($user);
+		$svc = $this->service($logger, $session);
+
+		$this->store['inbound_imap_trusted_relays_json'] = (string)json_encode([
+			['address' => 'old@example.org', 'token_enc' => 'ENC(' . self::RELAY_TOKEN_A . ')', 'dmarc' => false],
+		]);
+		$v = $svc->validateInput($this->validInput([
+			'trusted_relays' => [['address' => 'new@example.org', 'token' => self::RELAY_TOKEN_B]],
+		]));
+		$svc->save($v);
+
+		self::assertCount(1, $events);
+		[$msg, $ctx] = $events[0];
+		self::assertStringContainsString('relay registry changed', strtolower($msg));
+		self::assertSame('admin1', $ctx['actor_uid']);
+		self::assertSame(['new@example.org'], $ctx['added']);
+		self::assertSame(['old@example.org'], $ctx['removed']);
+		self::assertSame(1, $ctx['count']);
+		$flat = (string)json_encode($events);
+		self::assertStringNotContainsString(self::RELAY_TOKEN_A, $flat);
+		self::assertStringNotContainsString(self::RELAY_TOKEN_B, $flat);
+	}
+
+	public function testRelayRegistryIsSecretClassedInTransferManifest(): void
+	{
+		// NN-03: tokens ride a `secret` wire class (redacted on export), the
+		// authserv-id is deployment-specific (`env`).
+		$manifest = new \OCA\Ticketcheck\ConfigTransfer\TransferManifest();
+		self::assertSame('secret', $manifest->keySpec('inbound_imap_trusted_relays_json')['class']);
+		self::assertSame('env', $manifest->keySpec('inbound_imap_relay_authserv')['class']);
+	}
+
+	public function testRelayRegistryPurgedWithAllKeys(): void
+	{		$svc = $this->service();
+		$v = $svc->validateInput($this->validInput([
+			'relay_authserv' => 'mx.example.org',
+			'trusted_relays' => [['address' => 'form@example.org', 'token' => self::RELAY_TOKEN_A]],
+		]));
+		$svc->save($v);
+		self::assertArrayHasKey('inbound_imap_trusted_relays_json', $this->store);
+		self::assertArrayHasKey('inbound_imap_relay_authserv', $this->store);
+
+		$svc->purge();
+		self::assertArrayNotHasKey('inbound_imap_trusted_relays_json', $this->store);
+		self::assertArrayNotHasKey('inbound_imap_relay_authserv', $this->store);
 	}
 }

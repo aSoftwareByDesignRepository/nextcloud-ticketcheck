@@ -33,6 +33,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setMessageId(?string $messageId)
  * @method string|null getFromAddr()
  * @method void setFromAddr(?string $fromAddr)
+ * @method string|null getCustomerAddr()
+ * @method void setCustomerAddr(?string $customerAddr)
  * @method string|null getSubject()
  * @method void setSubject(?string $subject)
  * @method string getChannel()
@@ -75,6 +77,7 @@ class InboundMessage extends Entity
 	public const ACTION_IGNORED_CAP = 'ignored_cap';
 	public const ACTION_IGNORED_POLICY = 'ignored_policy';
 	public const ACTION_IGNORED_EMPTY = 'ignored_empty';
+	public const ACTION_IGNORED_RELAY_AUTH = 'ignored_relay_auth';
 	public const ACTION_ERROR_RETRYABLE = 'error_retryable';
 	public const ACTION_ERROR_PERMANENT = 'error_permanent';
 
@@ -95,6 +98,9 @@ class InboundMessage extends Entity
 
 	/** @var string|null */
 	protected $fromAddr;
+
+	/** @var string|null verified Reply-To identity (trusted relay claim) or null */
+	protected $customerAddr;
 
 	/** @var string|null */
 	protected $subject;
@@ -140,6 +146,7 @@ class InboundMessage extends Entity
 		$this->addType('msgHash', 'string');
 		$this->addType('messageId', 'string');
 		$this->addType('fromAddr', 'string');
+		$this->addType('customerAddr', 'string');
 		$this->addType('subject', 'string');
 		$this->addType('channel', 'string');
 		$this->addType('action', 'string');

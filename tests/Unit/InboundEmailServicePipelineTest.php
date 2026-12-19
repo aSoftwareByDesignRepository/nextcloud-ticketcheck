@@ -33,10 +33,18 @@ class InboundEmailServicePipelineTest extends TestCase
 	private TicketService $ticketService;
 	private InboundMessageMapper $inboundMapper;
 	private HelpdeskProjectMapper $projectMapper;
+	private HelpdeskCustomerMapper $customerMapper;
+	private LoggerInterface $logger;
+	/** @var list<array{0: string, 1: array<string, mixed>}> */
+	private array $logRecords = [];
 	private InboundEmailService $service;
 	private ?string $finishedAction = null;
+	private ?string $finishedError = null;
+	private ?InboundMessage $claimedRow = null;
+	private array $senderCapArgs = [];
 	private int $senderCreates = 0;
 	private int $globalCreates = 0;
+	private int $relayCreates = 0;
 
 	protected function setUp(): void
 	{
@@ -53,6 +61,8 @@ class InboundEmailServicePipelineTest extends TestCase
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValue')->willReturnCallback(fn (string $k, $d = '') => $k === 'secret' ? 'test-secret' : $d);
 		$crypto = $this->createMock(ICrypto::class);
+		$crypto->method('encrypt')->willReturnCallback(fn (string $v) => 'ENC(' . $v . ')');
+		$crypto->method('decrypt')->willReturnCallback(fn (string $v) => str_starts_with($v, 'ENC(') ? substr($v, 4, -1) : '');
 		$l = $this->createMock(IL10N::class);
 		$l->method('t')->willReturnCallback(static fn (string $k) => $k);
 		$mailboxConfig = new InboundMailConfigService($appConfig, $config, $crypto, $l);
@@ -61,29 +71,42 @@ class InboundEmailServicePipelineTest extends TestCase
 		$this->projectMapper = $this->createMock(HelpdeskProjectMapper::class);
 		$this->inboundMapper = $this->createMock(InboundMessageMapper::class);
 		$this->inboundMapper->method('claim')
-			->willReturnCallback(static fn (InboundMessage $row) => ['row' => $row, 'status' => 'claimed']);
+			->willReturnCallback(function (InboundMessage $row) {
+				$this->claimedRow = $row;
+				$this->claimedHashes[] = $row->getMsgHash();
+				return ['row' => $row, 'status' => 'claimed'];
+			});
 		$this->inboundMapper->method('finish')
-			->willReturnCallback(function (InboundMessage $row, string $action) {
+			->willReturnCallback(function (InboundMessage $row, string $action, ?int $ticketId = null, ?int $commentId = null, ?string $error = null) {
 				$this->finishedAction = $action;
+				$this->finishedError = $error;
 				return $row;
 			});
 		$this->inboundMapper->method('countTicketCreationsBySender')
-			->willReturnCallback(fn () => $this->senderCreates);
+			->willReturnCallback(function (string $addr) {
+				$this->senderCapArgs[] = $addr;
+				return $this->senderCreates;
+			});
 		$this->inboundMapper->method('countTicketCreationsSince')
 			->willReturnCallback(fn () => $this->globalCreates);
+		$this->inboundMapper->method('countTicketCreationsByRelay')
+			->willReturnCallback(fn () => $this->relayCreates);
 		$l10nFactory = $this->createMock(L10NFactory::class);
 		$l10nFactory->method('get')->willReturn($l);
 
 		$this->service = new InboundEmailService(
 			$this->ticketService,
-			$this->createMock(LoggerInterface::class),
+			$this->logger = $this->createMock(LoggerInterface::class),
 			$mailboxConfig,
 			$this->inboundMapper,
 			new ReplyTokenService($config),
-			$this->createMock(HelpdeskCustomerMapper::class),
+			$this->customerMapper = $this->createMock(HelpdeskCustomerMapper::class),
 			$this->projectMapper,
 			$l10nFactory,
 		);
+		$this->logger->method('info')->willReturnCallback(function (string $message, array $context = []): void {
+			$this->logRecords[] = [$message, $context];
+		});
 	}
 
 	private function msg(array $overrides = []): array
@@ -435,6 +458,235 @@ class InboundEmailServicePipelineTest extends TestCase
 		// instead the mail is processed normally as a new ticket.
 		self::assertTrue($r['success']);
 		self::assertSame(5, $r['ticket_id']);
+	}
+
+	// ---------- trusted relay / effective sender (issue #36) ----------
+
+	private const RELAY = 'form@relay.tld';
+	private const RELAY_TOKEN = 'token_aaaaaaaaaaaa';
+	/** @var list<string> */
+	private array $claimedHashes = [];
+
+	private function enableRelay(bool $dmarc = false, string $token = self::RELAY_TOKEN): void
+	{
+		$this->store['inbound_imap_trusted_relays_json'] = (string)json_encode([
+			['address' => self::RELAY, 'token_enc' => $token !== '' ? 'ENC(' . $token . ')' : '', 'dmarc' => $dmarc],
+		]);
+	}
+
+	private function relayMsg(array $overrides = []): array
+	{
+		return $this->msg(array_merge([
+			'from' => self::RELAY,
+			'fromName' => 'Contact form',
+			'replyTo' => 'visitor@example.com',
+			'replyToName' => 'Visitor Name',
+			'rawHeader' => 'X-Ticketcheck-Relay-Token: ' . self::RELAY_TOKEN . "\r\n",
+		], $overrides));
+	}
+
+	public function testRelayMailCreatesTicketForVisitorNotRelay(): void
+	{
+		$this->enableRelay();
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_email'] === 'visitor@example.com'
+				&& $d['customer_name'] === 'Visitor Name'
+				&& $d['customer_id'] === null))
+			->willReturn($ticket);
+
+		$r = $this->service->processInboundMessage($this->relayMsg(), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $r['action']);
+		self::assertSame(self::RELAY, $this->claimedRow->getFromAddr(), 'transport From kept for forensics');
+		self::assertSame('visitor@example.com', $this->claimedRow->getCustomerAddr());
+	}
+
+	public function testRelayEmptyDisplayNameFallsBackToVisitorEmail(): void
+	{
+		$this->enableRelay();
+		$ticket = new Ticket();
+		$ticket->setId(1);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_name'] === 'visitor@example.com'))
+			->willReturn($ticket);
+
+		$this->service->processInboundMessage($this->relayMsg(['replyToName' => '']), 'imap', 10, 1);
+	}
+
+	public function testRelayTrustFailureIsReviewItemNotTicket(): void
+	{
+		$this->enableRelay();
+		$this->ticketService->expects(self::never())->method('createTicketFromEmail');
+
+		$r = $this->service->processInboundMessage(
+			$this->relayMsg(['rawHeader' => "X-Ticketcheck-Relay-Token: wrong_token_value_1\r\n"]),
+			'imap',
+			10,
+			1
+		);
+		self::assertSame(InboundMessage::ACTION_IGNORED_RELAY_AUTH, $r['action']);
+		self::assertSame(InboundMessage::ACTION_IGNORED_RELAY_AUTH, $this->finishedAction);
+		self::assertSame('token_mismatch', $this->finishedError);
+		self::assertSame(self::RELAY, $this->claimedRow->getFromAddr());
+		self::assertNull($this->claimedRow->getCustomerAddr());
+	}
+
+	public function testRelayAuthFailStaysUnseen(): void
+	{
+		self::assertNotContains(InboundMessage::ACTION_IGNORED_RELAY_AUTH, \OCA\Ticketcheck\Service\InboundMailSyncService::seenActions());
+	}
+
+	public function testRelayDedupeHashBindsEffectiveSender(): void
+	{
+		$this->enableRelay();
+		$ticket = new Ticket();
+		$ticket->setId(1);
+		$this->ticketService->method('createTicketFromEmail')->willReturn($ticket);
+
+		$sharedMid = '<shared@relay.tld>';
+		$this->service->processInboundMessage($this->relayMsg(['messageId' => $sharedMid]), 'imap', 1, 1);
+		$this->service->processInboundMessage($this->relayMsg([
+			'messageId' => $sharedMid,
+			'replyTo' => 'other-visitor@example.com',
+		]), 'imap', 2, 1);
+
+		self::assertCount(2, $this->claimedHashes);
+		self::assertNotSame($this->claimedHashes[0], $this->claimedHashes[1], 'same Message-ID, different claimed customer → distinct dedupe space');
+	}
+
+	public function testRelayCapsUseEffectiveSenderAndRelayCompanion(): void
+	{
+		$this->enableRelay();
+		$ticket = new Ticket();
+		$ticket->setId(1);
+		$this->ticketService->method('createTicketFromEmail')->willReturn($ticket);
+
+		// Effective-sender cap counts the visitor, never the relay.
+		$this->senderCreates = 5;
+		$r = $this->service->processInboundMessage($this->relayMsg(), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_IGNORED_CAP, $r['action']);
+		self::assertSame('sender_cap', $this->finishedError);
+		self::assertContains('visitor@example.com', $this->senderCapArgs);
+		self::assertNotContains(self::RELAY, $this->senderCapArgs);
+
+		// Relay companion cap binds independently of the claimed address.
+		$this->senderCreates = 0;
+		$this->relayCreates = InboundEmailService::MAX_CREATE_PER_RELAY_PER_DAY;
+		$r = $this->service->processInboundMessage($this->relayMsg(), 'imap', 11, 1);
+		self::assertSame(InboundMessage::ACTION_IGNORED_CAP, $r['action']);
+		self::assertSame('relay_cap', $this->finishedError);
+	}
+
+	public function testRelayCapDoesNotApplyToOrdinaryMail(): void
+	{
+		$this->relayCreates = 999;
+		$ticket = new Ticket();
+		$ticket->setId(1);
+		$this->ticketService->expects(self::once())->method('createTicketFromEmail')->willReturn($ticket);
+		$r = $this->service->processInboundMessage($this->msg(), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $r['action']);
+	}
+
+	public function testRelayedCommentAuthoredAsVisitor(): void
+	{
+		$this->enableRelay();
+		$token = $this->ticketToken(42, 'visitor@example.com');
+		$ticket = new Ticket();
+		$ticket->setId(42);
+		$ticket->setCustomerEmail('visitor@example.com');
+		$comment = new Comment();
+		$comment->setId(9);
+		$this->ticketService->method('getActiveTicket')->with(42)->willReturn($ticket);
+		$this->ticketService->expects(self::once())
+			->method('addCommentFromEmail')
+			->with(42, self::anything(), 'visitor@example.com', 'Visitor Name')
+			->willReturn($comment);
+
+		$r = $this->service->processInboundMessage($this->relayMsg([
+			'rawHeader' => 'X-Ticketcheck-Relay-Token: ' . self::RELAY_TOKEN . "\r\n"
+				. "In-Reply-To: <tc.ticket.42-{$token}@example.com>\r\n",
+		]), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_COMMENT, $r['action']);
+	}
+
+	public function testRelayedCommentFromOtherAddressUnauthorized(): void
+	{
+		$this->enableRelay();
+		$token = $this->ticketToken(42, 'someone-else@example.com');
+		$ticket = new Ticket();
+		$ticket->setId(42);
+		$ticket->setCustomerEmail('someone-else@example.com');
+		$this->ticketService->method('getActiveTicket')->willReturn($ticket);
+		$this->ticketService->expects(self::never())->method('addCommentFromEmail');
+
+		$r = $this->service->processInboundMessage($this->relayMsg([
+			'rawHeader' => 'X-Ticketcheck-Relay-Token: ' . self::RELAY_TOKEN . "\r\n"
+				. "In-Reply-To: <tc.ticket.42-{$token}@example.com>\r\n",
+		]), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_IGNORED_UNAUTHORIZED, $r['action']);
+	}
+
+	public function testRelayReplyToOwnInboundAddressIsAutoIgnored(): void
+	{
+		$this->enableRelay();
+		$r = $this->service->processInboundMessage(
+			$this->relayMsg(['replyTo' => 'support@example.com']),
+			'imap',
+			10,
+			1
+		);
+		self::assertSame(InboundMessage::ACTION_IGNORED_AUTO, $r['action']);
+	}
+
+	public function testWebhookIgnoresReplyToField(): void
+	{
+		// Same address is a trusted relay for IMAP; the webhook channel must
+		// never resolve it (different trust model, NN-08).
+		$this->enableRelay();
+		$ticket = new Ticket();
+		$ticket->setId(1);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_email'] === self::RELAY))
+			->willReturn($ticket);
+
+		$r = $this->service->processWebhook([
+			'from' => self::RELAY,
+			'reply_to' => 'victim@example.com',
+			'Reply-To' => 'victim@example.com',
+			'to' => 'support@example.com',
+			'subject' => 'Hello',
+			'text' => 'Webhook body.',
+		]);
+		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $this->finishedAction, 'webhook must process normally');
+		self::assertTrue($r['success']);
+	}
+
+	public function testRelayAppliedIsLoggedWithoutSensitiveValues(): void
+	{
+		$this->enableRelay();
+		$ticket = new Ticket();
+		$ticket->setId(9);
+		$this->ticketService->method('createTicketFromEmail')->willReturn($ticket);
+
+		$this->service->processInboundMessage($this->relayMsg(), 'imap', 10, 1);
+
+		$relayLogs = array_values(array_filter(
+			$this->logRecords,
+			static fn (array $r): bool => ($r[1]['action'] ?? '') === 'relay_applied',
+		));
+		self::assertCount(1, $relayLogs);
+		self::assertSame(self::RELAY, $relayLogs[0][1]['relay']);
+		self::assertSame(9, $relayLogs[0][1]['ticket_id']);
+		$flat = (string)json_encode($this->logRecords);
+		self::assertStringNotContainsString(self::RELAY_TOKEN, $flat);
+		self::assertStringNotContainsString('visitor@example.com', $flat);
 	}
 
 	// ---------- dedupe / claim semantics ----------

@@ -28,7 +28,8 @@ use Psr\Log\LoggerInterface;
 /**
  * @phpstan-type InboundMsg array{from: string, fromName?: string, to: list<string>, cc: list<string>,
  *   subject: string, messageId: ?string, rawHeader?: string, text: string,
- *   html?: string, internalDate?: ?string}
+ *   html?: string, internalDate?: ?string, replyTo?: ?string, replyToName?: string,
+ *   transportFrom?: string, relayApplied?: bool, relayAddr?: string}
  * @phpstan-type InboundOpts array{attachments?: array{names: list<string>, rejected: list<array{name: string, reason: string}>,
  *   persist: callable(int, ?int): array{saved: list<string>, rejected: list<array{name: string, reason: string}>}}}
  * @phpstan-type InboundResult array{action: string, ticket_id?: int, comment_id?: int, duplicate?: bool}
@@ -40,6 +41,12 @@ class InboundEmailService
 	/** Creation caps (spec §9.6) — runaway-create breakers. */
 	public const MAX_CREATE_PER_SENDER_PER_DAY = 5;
 	public const MAX_CREATE_GLOBAL_PER_DAY = 200;
+	/**
+	 * Companion cap on the attacker-uncontrolled dimension: a compromised
+	 * relay must not mint unbounded victims by rotating Reply-To
+	 * (api-security-patterns §10, per-claim caps rotate).
+	 */
+	public const MAX_CREATE_PER_RELAY_PER_DAY = 50;
 
 	public function __construct(
 		private TicketService $ticketService,
@@ -181,6 +188,38 @@ class InboundEmailService
 		$from = strtolower(trim((string)($msg['from'] ?? '')));
 		$subject = trim((string)($msg['subject'] ?? ''));
 
+		// Relay claim resolution happens BEFORE the dedupe claim is built:
+		// msgHash binds the effective sender, so a verified claim gets its
+		// own dedupe space and a forger never shares the victim's
+		// (spec FM-04, T-05). CHANNEL_WEBHOOK never enters this block —
+		// different trust model (scope fence, NN-08).
+		$transportFrom = $from;
+		$relayApplied = false;
+		$relayAddr = '';
+		$relayFailure = null;
+		if ($channel === InboundMessage::CHANNEL_IMAP) {
+			$relayClaim = InboundMailClassifier::resolveRelayClaim(
+				$msg,
+				$this->mailboxConfig->trustedRelays(),
+				$this->mailboxConfig->relayAuthservId(),
+			);
+			if ($relayClaim['trustFailed']) {
+				$relayFailure = (string)($relayClaim['reason'] ?? 'no_proof');
+			} elseif ($relayClaim['applied']) {
+				$msg['transportFrom'] = $from;
+				$msg['from'] = (string)$relayClaim['email'];
+				// Empty replyToName stays empty: the create path falls back
+				// to the customer email, never to the transport relay
+				// address (that would misattribute the relay as the visitor).
+				$msg['fromName'] = (string)$relayClaim['name'];
+				$msg['relayApplied'] = true;
+				$msg['relayAddr'] = $from;
+				$relayApplied = true;
+				$relayAddr = $from;
+				$from = strtolower(trim((string)$msg['from']));
+			}
+		}
+
 		$row = new InboundMessage();
 		$row->setMailboxId(InboundMailConfigService::MAILBOX_ID);
 		$row->setUid($uid);
@@ -193,7 +232,10 @@ class InboundEmailService
 			$uid,
 		));
 		$row->setMessageId($msg['messageId'] ?? null);
-		$row->setFromAddr($from !== '' ? mb_substr($from, 0, 255) : null);
+		// from_addr stays the transport sender (forensics + relay cap);
+		// customer_addr carries the verified claimed identity, if any.
+		$row->setFromAddr($transportFrom !== '' ? mb_substr($transportFrom, 0, 255) : null);
+		$row->setCustomerAddr($relayApplied && $from !== '' ? mb_substr($from, 0, 255) : null);
 		$row->setSubject($subject !== '' ? mb_substr($subject, 0, 255) : null);
 		$row->setChannel($channel);
 		$row->setAction(InboundMessage::ACTION_PROCESSING);
@@ -232,6 +274,13 @@ class InboundEmailService
 			return ['action' => InboundMessage::ACTION_ERROR_PERMANENT];
 		}
 
+		// A claimed relay that failed its proof is a security signal, not a
+		// mail to process: terminal review item, stays UNSEEN (DEC-20).
+		if ($relayFailure !== null) {
+			$this->finish($row, InboundMessage::ACTION_IGNORED_RELAY_AUTH, error: $relayFailure);
+			return ['action' => InboundMessage::ACTION_IGNORED_RELAY_AUTH];
+		}
+
 		try {
 			$result = $this->process($msg, $row, $opts);
 		} catch (\Throwable $e) {
@@ -241,6 +290,17 @@ class InboundEmailService
 				: InboundMessage::ACTION_ERROR_RETRYABLE;
 			$this->finish($row, $action, error: $e->getMessage());
 			return ['action' => $action];
+		}
+
+		if ($relayApplied) {
+			// Observability: relay address is admin config, never user PII;
+			// token and Reply-To values are never logged (NFR).
+			$this->logger->info('Inbound relay claim applied', [
+				'app' => 'ticketcheck',
+				'action' => 'relay_applied',
+				'relay' => $relayAddr,
+				'ticket_id' => $result['ticket_id'] ?? null,
+			]);
 		}
 
 		return $result;
@@ -411,15 +471,23 @@ class InboundEmailService
 	{
 		// Runaway-create breakers (spec §9.6). Terminal on purpose: a cap that
 		// only delays isn't a breaker; mail stays UNSEEN for humans.
+		// Order: global → relay companion → effective sender (cheapest/most
+		// global first; fixed for test pinning, spec FM-05).
 		$dayAgo = (new \DateTime())->modify('-24 hours');
-		if ($this->inboundMapper->countTicketCreationsBySender($from, $dayAgo) >= self::MAX_CREATE_PER_SENDER_PER_DAY) {
-			$this->bumpIgnoredCap();
-			$this->finish($row, InboundMessage::ACTION_IGNORED_CAP, error: 'sender_cap');
-			return ['action' => InboundMessage::ACTION_IGNORED_CAP];
-		}
 		if ($this->inboundMapper->countTicketCreationsSince($dayAgo) >= self::MAX_CREATE_GLOBAL_PER_DAY) {
 			$this->bumpIgnoredCap();
 			$this->finish($row, InboundMessage::ACTION_IGNORED_CAP, error: 'global_cap');
+			return ['action' => InboundMessage::ACTION_IGNORED_CAP];
+		}
+		if (!empty($msg['relayApplied'])
+			&& $this->inboundMapper->countTicketCreationsByRelay((string)($msg['relayAddr'] ?? ''), $dayAgo) >= self::MAX_CREATE_PER_RELAY_PER_DAY) {
+			$this->bumpIgnoredCap();
+			$this->finish($row, InboundMessage::ACTION_IGNORED_CAP, error: 'relay_cap');
+			return ['action' => InboundMessage::ACTION_IGNORED_CAP];
+		}
+		if ($this->inboundMapper->countTicketCreationsBySender($from, $dayAgo) >= self::MAX_CREATE_PER_SENDER_PER_DAY) {
+			$this->bumpIgnoredCap();
+			$this->finish($row, InboundMessage::ACTION_IGNORED_CAP, error: 'sender_cap');
 			return ['action' => InboundMessage::ACTION_IGNORED_CAP];
 		}
 
@@ -450,7 +518,11 @@ class InboundEmailService
 			$category = Ticket::CATEGORY_GENERAL;
 		}
 
-		$customer = $this->customerMapper->findByEmail($from);
+		// A verified relay claim is still an unauthenticated identity claim
+		// (forgeable From + relay-asserted Reply-To): it drives the customer
+		// fields but never binds to a stored identity (api-security §10,
+		// NN-06/BQ-02). The pending finding-1 fix owns the From-side rule.
+		$customer = !empty($msg['relayApplied']) ? null : $this->customerMapper->findByEmail($from);
 		$fromName = trim((string)($msg['fromName'] ?? ''));
 		$title = $subject !== '' ? mb_strcut($subject, 0, 200, 'UTF-8') : $l->t('inbound_no_subject');
 

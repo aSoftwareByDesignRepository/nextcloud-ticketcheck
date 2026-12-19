@@ -33,6 +33,9 @@
 		routingBody: document.getElementById('tc-imap-routing-body'),
 		routingAdd: document.getElementById('tc-imap-routing-add'),
 		routingTable: document.getElementById('tc-imap-routing-table'),
+		relayBody: document.getElementById('tc-imap-relay-body'),
+		relayAdd: document.getElementById('tc-imap-relay-add'),
+		relayWrap: document.getElementById('tc-imap-relay-table-wrap'),
 	};
 
 	function api() {
@@ -176,6 +179,82 @@
 		return map;
 	}
 
+	// --- trusted relay table -------------------------------------------------
+
+	function syncRelayWrap() {
+		if (els.relayWrap && els.relayBody) {
+			els.relayWrap.hidden = els.relayBody.querySelectorAll('tr').length === 0;
+		}
+	}
+
+	function labelRelayRow(row, index) {
+		const suffix = ' ' + String(index + 1);
+		const address = row.querySelector('input[name="relay_address"]');
+		const token = row.querySelector('input[name="relay_token"]');
+		const dmarc = row.querySelector('input[name="relay_dmarc"]');
+		if (address) {
+			address.setAttribute('aria-label', t('inbound_relay_addr_label') + suffix);
+		}
+		if (token) {
+			token.setAttribute('aria-label', t('inbound_relay_token_label') + suffix);
+		}
+		if (dmarc) {
+			dmarc.setAttribute('aria-label', t('inbound_relay_dmarc_label') + suffix);
+		}
+	}
+
+	if (els.relayAdd && els.relayBody) {
+		els.relayAdd.addEventListener('click', () => {
+			const tpl = document.getElementById('tc-imap-relay-row-template');
+			const row = tpl && tpl.content ? tpl.content.firstElementChild.cloneNode(true) : null;
+			if (!row) {
+				return;
+			}
+			els.relayBody.appendChild(row);
+			labelRelayRow(row, els.relayBody.querySelectorAll('tr').length - 1);
+			syncRelayWrap();
+			const address = row.querySelector('input[name="relay_address"]');
+			if (address) {
+				address.focus();
+			}
+		});
+	}
+	if (els.relayBody) {
+		els.relayBody.addEventListener('click', (e) => {
+			const btn = e.target.closest('.tc-imap-relay-remove');
+			if (btn) {
+				btn.closest('tr').remove();
+				syncRelayWrap();
+			}
+		});
+	}
+
+	/**
+	 * Rows → registry JSON. An empty token field is OMITTED, never sent as
+	 * '' (absent-preserve: the server keeps the stored token). The DOM never
+	 * holds a token for an existing row, so it cannot be re-submitted.
+	 */
+	function serializeRelays() {
+		const rows = [];
+		if (!els.relayBody) {
+			return rows;
+		}
+		els.relayBody.querySelectorAll('tr').forEach((tr) => {
+			const address = ((tr.querySelector('input[name="relay_address"]') || {}).value || '').trim();
+			if (address === '') {
+				return;
+			}
+			const token = ((tr.querySelector('input[name="relay_token"]') || {}).value || '').trim();
+			const dmarcEl = tr.querySelector('input[name="relay_dmarc"]');
+			const row = { address: address, dmarc: !!(dmarcEl && dmarcEl.checked) };
+			if (token !== '') {
+				row.token = token;
+			}
+			rows.push(row);
+		});
+		return rows;
+	}
+
 	// --- form payload -------------------------------------------------------
 
 	function payload() {
@@ -200,6 +279,8 @@
 			dsgvo_ack: bool('dsgvo_ack'),
 			unknown_sender_policy: fd.get('unknown_sender_policy') || 'create',
 			routing: JSON.stringify(serializeRouting()),
+			trusted_relays: JSON.stringify(serializeRelays()),
+			relay_authserv: (fd.get('relay_authserv') || '').trim(),
 			smtp_host: (fd.get('smtp_host') || '').trim(),
 			smtp_port: fd.get('smtp_port') || '',
 			smtp_enc: fd.get('smtp_enc') || '',

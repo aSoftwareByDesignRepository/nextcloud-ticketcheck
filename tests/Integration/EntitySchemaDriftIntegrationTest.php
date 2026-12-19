@@ -75,6 +75,32 @@ class EntitySchemaDriftIntegrationTest extends TestCase
 			'guest access: created_by' => ['helpdesk_guest_access', 'created_by'],
 			'attachments: checklist_item_id' => ['helpdesk_attachments', 'checklist_item_id'],
 			'comments: checklist_item_id' => ['helpdesk_comments', 'checklist_item_id'],
+			'inbound messages: customer_addr' => ['helpdesk_inbound_msgs', 'customer_addr'],
 		];
+	}
+
+	/**
+	 * FM-07: the customer_addr migration is guarded per column/index, so a
+	 * re-run after an interrupted upgrade converges instead of failing.
+	 */
+	public function testInboundCustomerAddrColumnIdempotent(): void
+	{
+		$ms = new MigrationService('ticketcheck', \OC::$server->get(Connection::class));
+		$ms->migrate('latest');
+		$ms->migrate('latest');
+
+		$schema = new \OC\DB\SchemaWrapper(\OC::$server->get(Connection::class));
+		$table = $schema->getTable('helpdesk_inbound_msgs');
+		self::assertTrue($table->hasColumn('customer_addr'));
+		self::assertTrue($table->hasIndex('hd_imsg_cust_idx'));
+
+		// Direct double-execution of the step's own guards.
+		$step = new \OCA\Ticketcheck\Migration\Version4234Date202612180000();
+		$output = $this->createMock(\OCP\Migration\IOutput::class);
+		$output->method('info');
+		$wrapper = new \OC\DB\SchemaWrapper(\OC::$server->get(Connection::class));
+		$step->changeSchema($output, static fn () => $wrapper, []);
+		$step->changeSchema($output, static fn () => $wrapper, []);
+		self::assertTrue($wrapper->getTable('helpdesk_inbound_msgs')->hasColumn('customer_addr'));
 	}
 }

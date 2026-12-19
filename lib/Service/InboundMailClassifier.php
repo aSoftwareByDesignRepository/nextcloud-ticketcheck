@@ -259,6 +259,184 @@ final class InboundMailClassifier
 	}
 
 	/**
+	 * Authenticate a claimed relay's Reply-To identity (issue #36).
+	 *
+	 * The From header is forgeable, so a sender listed as a trusted relay may
+	 * only re-attribute the customer when it proves itself: a shared token
+	 * header and/or a DMARC pass scoped to the admin-configured authserv-id.
+	 * Pure: no I/O, no config reads.
+	 *
+	 * Order is normative: not-listed → no claim; no/invalid Reply-To → no
+	 * claim; Reply-To == From → no-op; Reply-To is another relay → refused
+	 * (one hop only); proof fails → trustFailed.
+	 *
+	 * @param array{from?: string, replyTo?: ?string, replyToName?: string, rawHeader?: string} $msg
+	 * @param list<array{address: string, token: string, dmarc: bool}> $trustedRelays
+	 * @return array{applied: bool, trustFailed: bool, email: ?string, name: string, reason: ?string}
+	 */
+	public static function resolveRelayClaim(array $msg, array $trustedRelays, string $authservId): array
+	{
+		$none = ['applied' => false, 'trustFailed' => false, 'email' => null, 'name' => '', 'reason' => null];
+		$from = strtolower(trim((string)($msg['from'] ?? '')));
+		if ($from === '' || $trustedRelays === []) {
+			return $none;
+		}
+
+		$relay = null;
+		foreach ($trustedRelays as $entry) {
+			if (strtolower(trim((string)($entry['address'] ?? ''))) === $from) {
+				$relay = $entry;
+				break;
+			}
+		}
+		if ($relay === null) {
+			return $none;
+		}
+
+		$replyTo = strtolower(trim((string)($msg['replyTo'] ?? '')));
+		if ($replyTo === '' || filter_var($replyTo, FILTER_VALIDATE_EMAIL) === false) {
+			// A relay's own notices/bounces make no claim — ordinary mail.
+			return $none;
+		}
+		if ($replyTo === $from) {
+			return $none;
+		}
+		foreach ($trustedRelays as $entry) {
+			if (strtolower(trim((string)($entry['address'] ?? ''))) === $replyTo) {
+				return ['applied' => false, 'trustFailed' => true, 'email' => null, 'name' => '', 'reason' => 'relay_chain'];
+			}
+		}
+
+		$rawHeader = (string)($msg['rawHeader'] ?? '');
+		$proof = self::relayProof($relay, $rawHeader, $authservId);
+		if ($proof === null) {
+			return [
+				'applied' => true,
+				'trustFailed' => false,
+				'email' => $replyTo,
+				'name' => (string)($msg['replyToName'] ?? ''),
+				'reason' => null,
+			];
+		}
+
+		return ['applied' => false, 'trustFailed' => true, 'email' => null, 'name' => '', 'reason' => $proof];
+	}
+
+	/**
+	 * Proof check: pass when EITHER configured mechanism verifies (issue:
+	 * "one or both"). Returns null on pass, else the failure reason.
+	 *
+	 * @param array{address: string, token: string, dmarc: bool} $relay
+	 */
+	private static function relayProof(array $relay, string $rawHeader, string $authservId): ?string
+	{
+		$token = (string)($relay['token'] ?? '');
+		$dmarc = !empty($relay['dmarc']);
+		if ($token === '' && !$dmarc) {
+			return 'no_proof';
+		}
+		if ($token !== '' && self::relayTokenMatches($rawHeader, $token)) {
+			return null;
+		}
+		if ($dmarc && self::relayDmarcPasses($rawHeader, $authservId, (string)($relay['address'] ?? ''))) {
+			return null;
+		}
+		// Deterministic reason when both mechanisms were configured and failed.
+		return $token !== '' ? 'token_mismatch' : 'dmarc_fail';
+	}
+
+	/**
+	 * Any `X-Ticketcheck-Relay-Token:` occurrence matching via hash_equals.
+	 * Header name case-insensitive, value trimmed, compared verbatim.
+	 */
+	private static function relayTokenMatches(string $rawHeader, string $expected): bool
+	{
+		if ($rawHeader === '' || $expected === '') {
+			return false;
+		}
+		foreach (self::unfoldedHeaderLines($rawHeader) as $line) {
+			if (preg_match('/^X-Ticketcheck-Relay-Token:\s*(.*)$/i', $line, $m) === 1
+				&& hash_equals($expected, trim($m[1]))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * DMARC proof, non-forgeable by construction:
+	 *  - only the FIRST Authentication-Results occurrence counts (the MX
+	 *    prepends its own; anything below may be attacker-injected),
+	 *  - its authserv-id must equal the configured one,
+	 *  - `dmarc=pass` must be present,
+	 *  - `header.from=` (the evaluated From domain, NOT the DKIM header.d)
+	 *    must equal the relay address's domain.
+	 */
+	private static function relayDmarcPasses(string $rawHeader, string $authservId, string $relayAddress): bool
+	{
+		$authservId = strtolower(trim($authservId));
+		if ($authservId === '' || $rawHeader === '') {
+			return false;
+		}
+		$at = strrpos($relayAddress, '@');
+		$relayDomain = $at !== false ? strtolower(substr($relayAddress, $at + 1)) : '';
+		if ($relayDomain === '') {
+			return false;
+		}
+
+		$first = null;
+		foreach (self::unfoldedHeaderLines($rawHeader) as $line) {
+			if (preg_match('/^Authentication-Results:\s*(.+)$/i', $line, $m) === 1) {
+				$first = trim($m[1]);
+				break;
+			}
+		}
+		if ($first === null) {
+			return false;
+		}
+
+		// authserv-id = first whitespace-separated atom (optional version
+		// number may follow), compared case-insensitively as a hostname.
+		if (preg_match('/^(\S+)(?:\s+\d+)?\s*(?:;|$)/', $first, $am) !== 1) {
+			return false;
+		}
+		if (strtolower(rtrim($am[1], ';')) !== $authservId) {
+			return false;
+		}
+		// Bind header.from= to the SAME dmarc result clause: independent
+		// substring checks would let `dmarc=pass header.from=good.tld;
+		// spf=pass header.from=relay.tld` satisfy both halves.
+		if (preg_match('/\bdmarc\s*=\s*([a-z]+)\b([^;]*)/i', $first, $dm) !== 1) {
+			return false;
+		}
+		if (strtolower($dm[1]) !== 'pass') {
+			return false;
+		}
+		if (preg_match('/\bheader\.from\s*=\s*([^\s;]+)/i', $dm[2], $fm) !== 1) {
+			return false;
+		}
+		return strtolower(trim($fm[1], " \t\"'")) === $relayDomain;
+	}
+
+	/**
+	 * Header block → unfolded, trimmed logical lines.
+	 *
+	 * @return list<string>
+	 */
+	private static function unfoldedHeaderLines(string $rawHeader): array
+	{
+		$unfolded = preg_replace("/\r?\n[ \t]+/", ' ', str_replace("\r\n", "\n", $rawHeader)) ?? $rawHeader;
+		$out = [];
+		foreach (explode("\n", $unfolded) as $line) {
+			$line = trim($line);
+			if ($line !== '') {
+				$out[] = $line;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Strip quoted reply history + signatures from a plain-text body.
 	 * Bounded and conservative — only trims trailing quote blocks, never the
 	 * middle of a message.

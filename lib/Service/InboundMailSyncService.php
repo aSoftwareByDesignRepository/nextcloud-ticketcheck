@@ -325,6 +325,8 @@ final class InboundMailSyncService
 			$msg = [
 				'from' => (string)($headers['from'] ?? ''),
 				'fromName' => (string)($headers['fromName'] ?? ''),
+				'replyTo' => $headers['replyTo'] ?? null,
+				'replyToName' => (string)($headers['replyToName'] ?? ''),
 				'to' => $headers['to'] ?? [],
 				'cc' => $headers['cc'] ?? [],
 				'subject' => (string)($headers['subject'] ?? ''),

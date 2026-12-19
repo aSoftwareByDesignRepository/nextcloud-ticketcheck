@@ -108,6 +108,9 @@ final class TransferManifest extends AbstractTransferManifest
 			'inbound_imap_smtp_secret_enc' => ['class' => 'secret', 'section' => 'inbound-mail'],
 			'inbound_imap_oauth_access_enc' => ['class' => 'secret', 'section' => 'inbound-mail'],
 			'inbound_imap_oauth_refresh_enc' => ['class' => 'secret', 'section' => 'inbound-mail'],
+			// Relay registry embeds per-sender shared tokens (encrypted at
+			// rest) — credential material, never a plaintext wire class.
+			'inbound_imap_trusted_relays_json' => ['class' => 'secret', 'section' => 'inbound-mail'],
 			'expo_push_access_token' => ['class' => 'secret', 'section' => 'about'],
 			// Legacy guest PIN store — credential material, never leaves.
 			'portal_pins' => ['class' => 'secret', 'section' => 'access'],
@@ -137,6 +140,9 @@ final class TransferManifest extends AbstractTransferManifest
 			// Routing map embeds helpdesk_projects ids — unresolvable
 			// across instances even though projects transfer.
 			'inbound_imap_routing_json' => ['class' => 'env', 'section' => 'inbound-mail'],
+			// Receiving MX authserv-id is deployment-specific (like the
+			// mailbox host), not behavioural policy.
+			'inbound_imap_relay_authserv' => ['class' => 'env', 'section' => 'inbound-mail'],
 			// SSRF dev escape hatch (local test stacks only) — opening
 			// http:// webhook targets on a real instance via a transferred
 			// config would be a security regression → never transferable.

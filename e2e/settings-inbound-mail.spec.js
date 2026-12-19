@@ -245,6 +245,109 @@ test.describe('TicketCheck inbound-mail settings', () => {
     await expect(result).not.toBeEmpty();
   });
 
+  test('relay registry add / keep-token / remove roundtrip', async ({ page }) => {
+    await openSection(page);
+
+    // Form preconditions: valid mailbox address + DSGVO ack; plain save.
+    await page.locator('#tc-imap-address').fill('e2e@example.com');
+    const dsgvo = page.locator('#tc-imap-dsgvo');
+    if (!(await dsgvo.isChecked())) {
+      await dsgvo.check();
+    }
+    await page.locator('#tc-imap-enable-after-test').uncheck();
+
+    const save = async () => {
+      const responsePromise = page.waitForResponse(
+        (r) => r.url().includes('/api/settings/inbound-imap') && r.request().method() === 'POST',
+      );
+      await page.locator('#tc-imap-save-btn').click();
+      return responsePromise;
+    };
+    const removeAllRows = async () => {
+      const rows = page.locator('#tc-imap-relay-body tr');
+      while ((await rows.count()) > 0) {
+        await rows.first().locator('.tc-imap-relay-remove').click();
+      }
+    };
+
+    // Start clean (interrupted runs may leave a registry behind).
+    await removeAllRows();
+    await page.locator('#tc-imap-relay-authserv').fill('');
+    expect((await save()).status()).toBe(200);
+    await openSection(page);
+
+    // OFF state: no phantom rows, table hidden, add button present.
+    await expect(page.locator('#tc-imap-relay-body tr')).toHaveCount(0);
+    await expect(page.locator('#tc-imap-relay-table-wrap')).toBeHidden();
+    await expect(page.locator('#tc-imap-relay-add')).toBeVisible();
+
+    // Add one relay with a token.
+    await page.locator('#tc-imap-relay-add').click();
+    const row = page.locator('#tc-imap-relay-body tr').last();
+    await row.locator('input[name="relay_address"]').fill('relay-e2e@example.org');
+    await row.locator('input[name="relay_token"]').fill('e2e_relay_token_123456');
+    await page.locator('#tc-imap-relay-authserv').fill('mx.example.org');
+    expect((await save()).status()).toBe(200);
+
+    // Reload: the token is never echoed back; the row renders masked.
+    await openSection(page);
+    await expect(page.locator('#tc-imap-relay-body tr')).toHaveCount(1);
+    const reloaded = page.locator('#tc-imap-relay-body tr').first();
+    await expect(reloaded.locator('input[name="relay_address"]')).toHaveValue('relay-e2e@example.org');
+    await expect(reloaded.locator('input[name="relay_token"]')).toHaveValue('');
+    await expect(reloaded.locator('input[name="relay_token"]')).toHaveAttribute('placeholder', /keep current token/);
+    await expect(page.locator('#tc-imap-relay-authserv')).toHaveValue('mx.example.org');
+    // No scroll trap: the card-transform recipe keeps the table inside its
+    // wrap at every project viewport, and cells carry data-cell labels.
+    const overflow = await page.locator('#tc-imap-relay-table-wrap')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    expect(await reloaded.locator('td[data-cell]').count()).toBeGreaterThan(0);
+
+    // Absent-preserve: save the untouched row again → token survives.
+    expect((await save()).status()).toBe(200);
+    await openSection(page);
+    await expect(page.locator('#tc-imap-relay-body tr').first().locator('input[name="relay_token"]'))
+      .toHaveAttribute('placeholder', /keep current token/);
+
+    // Remove the only row (and the authserv value) → feature off again.
+    await page.locator('#tc-imap-relay-body .tc-imap-relay-remove').first().click();
+    await page.locator('#tc-imap-relay-authserv').fill('');
+    expect((await save()).status()).toBe(200);
+    await openSection(page);
+    await expect(page.locator('#tc-imap-relay-body tr')).toHaveCount(0);
+    await expect(page.locator('#tc-imap-relay-table-wrap')).toBeHidden();
+  });
+
+  test('relay invalid token renders inline field error on the table', async ({ page }) => {
+    await openSection(page);
+    await page.locator('#tc-imap-address').fill('e2e@example.com');
+    const dsgvo = page.locator('#tc-imap-dsgvo');
+    if (!(await dsgvo.isChecked())) {
+      await dsgvo.check();
+    }
+    await page.locator('#tc-imap-enable-after-test').uncheck();
+
+    await page.locator('#tc-imap-relay-add').click();
+    const row = page.locator('#tc-imap-relay-body tr').last();
+    // Browser-valid email, server-invalid token (too short) → the field map
+    // must pin to the table, not a bare toast (api-security §5).
+    await row.locator('input[name="relay_address"]').fill('relay-e2e2@example.org');
+    await row.locator('input[name="relay_token"]').fill('short');
+
+    const responsePromise = page.waitForResponse(
+      (r) => r.url().includes('/api/settings/inbound-imap') && r.request().method() === 'POST',
+    );
+    await page.locator('#tc-imap-save-btn').click();
+    expect((await responsePromise).status()).toBe(422);
+
+    await expect(page.locator('#tc-imap-relay-table')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#tc-field-error-trusted_relays')).toBeVisible();
+    // The invalid registry was rejected: nothing persisted.
+    await openSection(page);
+    await expect(page.locator('#tc-imap-relay-body tr')).toHaveCount(0);
+  });
+
   test('status endpoint never returns secrets', async ({ page }) => {
     await openSection(page);
 

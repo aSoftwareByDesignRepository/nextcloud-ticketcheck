@@ -9,7 +9,9 @@ use OCA\Ticketcheck\Support\ImapConnection;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IL10N;
+use OCP\IUserSession;
 use OCP\Security\ICrypto;
+use Psr\Log\LoggerInterface;
 
 /**
  * Single source of truth for the inbound IMAP mailbox config.
@@ -70,6 +72,8 @@ final class InboundMailConfigService
 		'inbound_imap_static_reply_to',
 		'inbound_imap_unknown_sender_policy',
 		'inbound_imap_routing_json',
+		'inbound_imap_trusted_relays_json',
+		'inbound_imap_relay_authserv',
 		'inbound_imap_send_via_smtp',
 		'inbound_imap_smtp_host',
 		'inbound_imap_smtp_port',
@@ -87,12 +91,20 @@ final class InboundMailConfigService
 		'host', 'port', 'enc', 'username', 'auth_mode', 'oauth_provider', 'folder',
 	];
 
+	/** Registry entries are bounded (config-blob + absurd-claims guard). */
+	public const MAX_TRUSTED_RELAYS = 32;
+
+	/** Relay token charset/length (copyable from a generator or hand-rolled). */
+	private const RELAY_TOKEN_PATTERN = '/^[A-Za-z0-9_-]{16,128}$/';
+
 	public function __construct(
 		private readonly IAppConfig $appConfig,
 		private readonly IConfig $config,
 		private readonly ICrypto $crypto,
 		private readonly IL10N $l,
 		private readonly ?\OCA\Ticketcheck\Db\InboundMessageMapper $inboundMessageMapper = null,
+		private readonly ?LoggerInterface $logger = null,
+		private readonly ?IUserSession $userSession = null,
 	) {
 	}
 
@@ -331,6 +343,16 @@ final class InboundMailConfigService
 				'has_password' => $this->getKey('smtp_secret_enc', '') !== '',
 			],
 			'routing' => $this->routingMap(),
+			// Never token bytes: the UI only needs to know a token exists.
+			'trusted_relays' => array_map(
+				static fn (array $r): array => [
+					'address' => $r['address'],
+					'has_token' => $r['token'] !== '',
+					'dmarc' => $r['dmarc'],
+				],
+				$this->trustedRelays(),
+			),
+			'relay_authserv' => $this->relayAuthservId(),
 			'dsgvo_ack' => $this->boolKey('dsgvo_ack'),
 		];
 	}
@@ -423,6 +445,8 @@ final class InboundMailConfigService
 		$out['unknown_sender_policy'] = $policy === 'ignore' ? 'ignore' : 'create';
 
 		$out['routing'] = $this->validateRoutingMap($raw['routing'] ?? [], $errors);
+		$out['relay_authserv'] = $this->validateRelayAuthserv($raw['relay_authserv'] ?? '', $errors);
+		$out['trusted_relays'] = $this->validateRelayRegistry($raw['trusted_relays'] ?? [], $out['relay_authserv'], $errors);
 
 		// SMTP override block (optional).
 		$smtpHost = ImapConnection::normalizeHost((string)($raw['smtp_host'] ?? ''));
@@ -562,6 +586,258 @@ final class InboundMailConfigService
 		$this->setKey('routing_json', $map === [] ? '' : (string)json_encode($map));
 	}
 
+	// ── trusted relay senders (issue #36) ────────────────────────────────
+
+	/**
+	 * Receiving MX authserv-id used to scope DMARC proof.
+	 *
+	 * Read-side sanitizing mirrors routingMap(): a hand-edited invalid value
+	 * degrades to '' (DMARC entries then fail closed) instead of crashing.
+	 */
+	public function relayAuthservId(): string
+	{
+		$v = strtolower(trim($this->getKey('relay_authserv', '')));
+		if ($v === '' || strlen($v) > 128 || $this->hasCtrlChars($v)) {
+			return '';
+		}
+		return $v;
+	}
+
+	/**
+	 * Decrypted registry for the pipeline: exact-match sender addresses with
+	 * their proof material. Invalid/hand-corrupted stored config yields []
+	 * (feature off, pipeline unaffected) exactly like routingMap().
+	 *
+	 * @return list<array{address: string, token: string, dmarc: bool}>
+	 */
+	public function trustedRelays(): array
+	{
+		$raw = $this->getKey('trusted_relays_json', '');
+		if ($raw === '') {
+			return [];
+		}
+		$decoded = json_decode($raw, true);
+		if (!is_array($decoded)) {
+			$this->logger?->warning('Inbound relay registry is not valid JSON — feature disabled', ['app' => 'ticketcheck']);
+			return [];
+		}
+		$authserv = $this->relayAuthservId();
+		$out = [];
+		$seen = [];
+		foreach ($decoded as $entry) {
+			$entry = $this->readRelayEntry($entry);
+			if ($entry === null) {
+				$this->logger?->warning('Inbound relay registry entry invalid — feature disabled', ['app' => 'ticketcheck']);
+				return [];
+			}
+			if (isset($seen[$entry['address']])) {
+				$this->logger?->warning('Inbound relay registry has duplicate addresses — feature disabled', ['app' => 'ticketcheck']);
+				return [];
+			}
+			$seen[$entry['address']] = true;
+			if ($entry['token'] === '' && !$entry['dmarc']) {
+				$this->logger?->warning('Inbound relay registry entry has no proof mechanism — feature disabled', ['app' => 'ticketcheck']);
+				return [];
+			}
+			if ($entry['dmarc'] && $authserv === '') {
+				$this->logger?->warning('Inbound relay registry requires DMARC but authserv-id is unset — feature disabled', ['app' => 'ticketcheck']);
+				return [];
+			}
+			$out[] = $entry;
+		}
+		if (count($out) > self::MAX_TRUSTED_RELAYS) {
+			$this->logger?->warning('Inbound relay registry exceeds the entry limit — feature disabled', ['app' => 'ticketcheck']);
+			return [];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * One stored entry → runtime shape, or null when invalid.
+	 *
+	 * @return array{address: string, token: string, dmarc: bool}|null
+	 */
+	private function readRelayEntry(mixed $entry): ?array
+	{
+		if (!is_array($entry)) {
+			return null;
+		}
+		$address = strtolower(trim((string)($entry['address'] ?? '')));
+		if ($address === '' || strlen($address) > 254
+			|| filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+			return null;
+		}
+		$tokenEnc = trim((string)($entry['token_enc'] ?? ''));
+		$token = $tokenEnc !== '' ? $this->decryptField($tokenEnc) : '';
+		if ($tokenEnc !== '' && $token === '') {
+			return null; // undecryptable = tampered/foreign instance
+		}
+
+		return [
+			'address' => $address,
+			'token' => $token,
+			'dmarc' => $this->truthy($entry['dmarc'] ?? false),
+		];
+	}
+
+	/**
+	 * Stored entries by address (encrypted token + dmarc flag), read without
+	 * full validation so an admin can still repair a partially broken registry.
+	 *
+	 * @return array<string, array{token_enc: string, dmarc: bool}>
+	 */
+	private function storedRelayEntries(): array
+	{
+		$raw = $this->getKey('trusted_relays_json', '');
+		$decoded = $raw === '' ? [] : json_decode($raw, true);
+		if (!is_array($decoded)) {
+			return [];
+		}
+		$out = [];
+		foreach ($decoded as $entry) {
+			if (!is_array($entry)) {
+				continue;
+			}
+			$address = strtolower(trim((string)($entry['address'] ?? '')));
+			if ($address === '') {
+				continue;
+			}
+			$out[$address] = [
+				'token_enc' => trim((string)($entry['token_enc'] ?? '')),
+				'dmarc' => $this->truthy($entry['dmarc'] ?? false),
+			];
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array<string, string> $errors
+	 */
+	private function validateRelayAuthserv(mixed $raw, array &$errors): string
+	{
+		$authserv = strtolower(trim((string)($raw ?? '')));
+		if (strlen($authserv) > 128 || $this->hasCtrlChars($authserv)) {
+			$errors['relay_authserv'] = $this->l->t('inbound_err_relay_authserv');
+			return '';
+		}
+		return $authserv;
+	}
+
+	/**
+	 * Registry validation. A missing/empty token on an address already stored
+	 * keeps the stored token (absent-preserve, like the mailbox password);
+	 * a token is only required for a new address without DMARC proof.
+	 *
+	 * @param array<string, string> $errors
+	 * @return list<array{address: string, token: string, dmarc: bool}>
+	 */
+	private function validateRelayRegistry(mixed $raw, string $authserv, array &$errors): array
+	{
+		if (is_string($raw)) {
+			$trimmed = trim($raw);
+			$raw = $trimmed === '' ? [] : json_decode($trimmed, true);
+			if ($raw === null && $trimmed !== '') {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_json');
+				return [];
+			}
+		}
+		if ($raw === null || $raw === '') {
+			$raw = [];
+		}
+		if (!is_array($raw)) {
+			$errors['trusted_relays'] = $this->l->t('inbound_err_relay_json');
+			return [];
+		}
+		if (count($raw) > self::MAX_TRUSTED_RELAYS) {
+			$errors['trusted_relays'] = $this->l->t('inbound_err_relay_limit');
+			return [];
+		}
+		$existing = $this->storedRelayEntries();
+		$out = [];
+		$seen = [];
+		foreach ($raw as $entry) {
+			if (!is_array($entry)) {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_json');
+				return [];
+			}
+			$address = strtolower(trim((string)($entry['address'] ?? '')));
+			// Exact mailbox only: wildcards/domain matching would widen the
+			// forgery surface to a whole domain (NN-02).
+			if ($address === '' || strlen($address) > 254 || str_contains($address, '*')
+				|| filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_address');
+				return [];
+			}
+			if (isset($seen[$address])) {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_dup');
+				return [];
+			}
+			$seen[$address] = true;
+			$token = trim((string)($entry['token'] ?? ''));
+			if ($token !== '' && preg_match(self::RELAY_TOKEN_PATTERN, $token) !== 1) {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_token');
+				return [];
+			}
+			$dmarc = $this->truthy($entry['dmarc'] ?? false);
+			$hasToken = $token !== '' || (($existing[$address]['token_enc'] ?? '') !== '');
+			if (!$hasToken && !$dmarc) {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_proof');
+				return [];
+			}
+			if ($dmarc && $authserv === '') {
+				$errors['trusted_relays'] = $this->l->t('inbound_err_relay_authserv');
+				return [];
+			}
+			$out[] = ['address' => $address, 'token' => $token, 'dmarc' => $dmarc];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Persist the registry: new tokens are encrypted, an empty token keeps the
+	 * stored ciphertext for that address. The mutation grants a sender the
+	 * power to assert customer identity, so it carries an audit record
+	 * (actor + address delta; token bytes are never logged).
+	 *
+	 * @param list<array{address: string, token: string, dmarc: bool}> $relays
+	 */
+	private function saveRelayRegistry(array $relays, string $authserv): void
+	{
+		$existing = $this->storedRelayEntries();
+		$entries = [];
+		$addresses = [];
+		foreach ($relays as $relay) {
+			$address = $relay['address'];
+			$addresses[] = $address;
+			$tokenEnc = $relay['token'] !== ''
+				? $this->encryptField($relay['token'])
+				: (string)($existing[$address]['token_enc'] ?? '');
+			$row = ['address' => $address];
+			if ($tokenEnc !== '') {
+				$row['token_enc'] = $tokenEnc;
+			}
+			$row['dmarc'] = $relay['dmarc'];
+			$entries[] = $row;
+		}
+		$newJson = $entries === [] ? '' : (string)json_encode($entries);
+		$oldJson = $this->getKey('trusted_relays_json', '');
+		$oldAuthserv = $this->getKey('relay_authserv', '');
+		$this->setKey('trusted_relays_json', $newJson);
+		$this->setKey('relay_authserv', $authserv);
+		if ($newJson === $oldJson && $authserv === $oldAuthserv) {
+			return;
+		}
+		$before = array_keys($existing);
+		$this->logger?->info('Inbound relay registry changed', [
+			'actor_uid' => $this->userSession?->getUser()?->getUID() ?? '',
+			'added' => array_values(array_diff($addresses, $before)),
+			'removed' => array_values(array_diff($before, $addresses)),
+			'count' => count($addresses),
+		]);
+	}
+
 	/**
 	 * Persist a validateInput() result. Secrets are encrypted here and only
 	 * overwritten when a new value was actually submitted.
@@ -590,6 +866,7 @@ final class InboundMailConfigService
 		$this->setBoolKey('dsgvo_ack', $v['dsgvo_ack']);
 		$this->setKey('unknown_sender_policy', $v['unknown_sender_policy']);
 		$this->setKey('routing_json', $v['routing'] === [] ? '' : (string)json_encode($v['routing']));
+		$this->saveRelayRegistry($v['trusted_relays'] ?? [], (string)($v['relay_authserv'] ?? ''));
 		$this->setKey('smtp_host', $v['smtp_host']);
 		$this->setKey('smtp_port', (string)$v['smtp_port']);
 		$this->setKey('smtp_enc', $v['smtp_enc']);
@@ -746,6 +1023,7 @@ final class InboundMailConfigService
 			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_BAD_TOKEN,
 			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_POLICY,
 			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_EMPTY,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_RELAY_AUTH,
 		];
 	}
 

@@ -191,6 +191,11 @@ class InboundMessageMapper extends QBMapper
 
 	/**
 	 * Per-sender ticket-creation count in a rolling window (spec §9.6 cap).
+	 *
+	 * "Sender" is the effective sender: a verified relay claim stores the
+	 * claimed customer in customer_addr, ordinary mail keeps it NULL with
+	 * the sender in from_addr. Both forms count toward the same address so
+	 * one visitor cannot rotate Reply-To to multiply their cap.
 	 */
 	public function countTicketCreationsBySender(string $fromAddr, \DateTime $since): int
 	{
@@ -200,7 +205,34 @@ class InboundMessageMapper extends QBMapper
 		$qb = $this->db->getQueryBuilder();
 		$qb->select($qb->createFunction('COUNT(*)'))
 			->from($this->getTableName())
+			->where($qb->expr()->orX(
+				$qb->expr()->eq('customer_addr', $qb->createNamedParameter($storedForm)),
+				$qb->expr()->andX(
+					$qb->expr()->isNull('customer_addr'),
+					$qb->expr()->eq('from_addr', $qb->createNamedParameter($storedForm))
+				)
+			))
+			->andWhere($qb->expr()->eq('action', $qb->createNamedParameter(InboundMessage::ACTION_TICKET_CREATED)))
+			->andWhere($qb->expr()->gte('finished_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_DATE)));
+		$result = $qb->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $count;
+	}
+
+	/**
+	 * Per-relay ticket-creation count in a rolling window (companion cap on
+	 * the attacker-uncontrolled dimension: a compromised relay must not mint
+	 * unbounded victims by rotating Reply-To).
+	 */
+	public function countTicketCreationsByRelay(string $fromAddr, \DateTime $since): int
+	{
+		$storedForm = mb_substr(strtolower($fromAddr), 0, 255);
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->createFunction('COUNT(*)'))
+			->from($this->getTableName())
 			->where($qb->expr()->eq('from_addr', $qb->createNamedParameter($storedForm)))
+			->andWhere($qb->expr()->isNotNull('customer_addr'))
 			->andWhere($qb->expr()->eq('action', $qb->createNamedParameter(InboundMessage::ACTION_TICKET_CREATED)))
 			->andWhere($qb->expr()->gte('finished_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_DATE)));
 		$result = $qb->executeQuery();
@@ -290,6 +322,7 @@ class InboundMessageMapper extends QBMapper
 			InboundMessage::ACTION_IGNORED_BAD_TOKEN,
 			InboundMessage::ACTION_IGNORED_POLICY,
 			InboundMessage::ACTION_IGNORED_EMPTY,
+			InboundMessage::ACTION_IGNORED_RELAY_AUTH,
 		];
 		$out = [];
 		foreach ($actions as $action) {

@@ -5,10 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## 2.10.0 - 2026-12-19
 
 ### Added
 
+- **Trusted relay senders (issue #36):** inbound contact-form mail can now be attributed to the visitor in `Reply-To` when the sending relay is admin-listed and proves itself with a shared `X-Ticketcheck-Relay-Token` header or a DMARC pass scoped to the configured receiving-MX authserv-id. The verified claim drives the ticket's customer, confirmation/agent-reply recipients, dedupe and the per-sender cap; a failed proof lands in the existing review queue as "Relay authentication failed" and stays unread. A per-relay companion cap (50/day) bounds a compromised relay. Configure under Settings → Inbound mail → Advanced.
 - **Static Reply-To option for inbound mail:** new "Send the plain mailbox address as Reply-To" checkbox under Settings → Inbound mail sends customer-bound ticket mails with the bare mailbox address instead of `local+{id}-{token}@` plus-addresses — for providers that reject plus-addressing (e.g. STRATO "550 5.1.2"). Replies stay attributable via the signed thread reference already carried in the mail headers.
 
 ### Changed

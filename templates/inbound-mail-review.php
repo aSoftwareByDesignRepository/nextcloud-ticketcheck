@@ -21,6 +21,13 @@ $backUrl = (string)($_['reviewBackUrl'] ?? '#');
 $reviewError = trim((string)($_['reviewError'] ?? ''));
 $shownFrom = $total > 0 ? ($offset + 1) : 0;
 $shownTo = $offset + count($items);
+$hasClaimedCustomer = false;
+foreach ($items as $tcReviewItem) {
+	if (trim((string)($tcReviewItem['customer_addr'] ?? '')) !== '') {
+		$hasClaimedCustomer = true;
+		break;
+	}
+}
 ?>
 			<div id="tc-inbound-mail-review-page" class="tc-inbound-mail-review tc-inbound-review">
 				<div class="helpdesk-mb-md">
@@ -66,6 +73,9 @@ $shownTo = $offset + count($items);
 											<tr>
 												<th scope="col"><?php p($l->t('inbound_review_col_received')); ?></th>
 												<th scope="col"><?php p($l->t('inbound_review_col_from')); ?></th>
+												<?php if ($hasClaimedCustomer): ?>
+													<th scope="col"><?php p($l->t('inbound_review_claimed_customer')); ?></th>
+												<?php endif; ?>
 												<th scope="col"><?php p($l->t('inbound_review_col_subject')); ?></th>
 												<th scope="col"><?php p($l->t('inbound_review_col_reason')); ?></th>
 												<th scope="col"><?php p($l->t('inbound_review_col_status')); ?></th>
@@ -76,16 +86,28 @@ $shownTo = $offset + count($items);
 												<?php
 													$subject = trim((string)($item['subject'] ?? ''));
 													$from = trim((string)($item['from_addr'] ?? ''));
+													$claimed = trim((string)($item['customer_addr'] ?? ''));
+													$reason = trim((string)($item['error'] ?? ''));
 												?>
 												<tr>
 													<td data-cell="<?php p($l->t('inbound_review_col_received')); ?>"><?php p((string)($item['received_at'] ?? '')); ?></td>
 													<td data-cell="<?php p($l->t('inbound_review_col_from')); ?>">
 														<span class="tc-inbound-review-text" title="<?php p($from !== '' ? $from : $l->t('inbound_review_unknown_sender')); ?>"><?php p($from !== '' ? $from : $l->t('inbound_review_unknown_sender')); ?></span>
 													</td>
+													<?php if ($hasClaimedCustomer): ?>
+														<td data-cell="<?php p($l->t('inbound_review_claimed_customer')); ?>">
+															<span class="tc-inbound-review-text" title="<?php p($claimed); ?>"><?php p($claimed !== '' ? $claimed : '—'); ?></span>
+														</td>
+													<?php endif; ?>
 													<td data-cell="<?php p($l->t('inbound_review_col_subject')); ?>">
 														<span class="tc-inbound-review-text" title="<?php p($subject !== '' ? $subject : $l->t('inbound_review_no_subject')); ?>"><?php p($subject !== '' ? $subject : $l->t('inbound_review_no_subject')); ?></span>
 													</td>
-													<td data-cell="<?php p($l->t('inbound_review_col_reason')); ?>"><?php p((string)($item['action_label'] ?? '')); ?></td>
+													<td data-cell="<?php p($l->t('inbound_review_col_reason')); ?>">
+														<?php p((string)($item['action_label'] ?? '')); ?>
+														<?php if ($reason !== ''): ?>
+															<span class="helpdesk-text-muted">(<?php p($reason); ?>)</span>
+														<?php endif; ?>
+													</td>
 													<td data-cell="<?php p($l->t('inbound_review_col_status')); ?>"><?php p($l->t('inbound_review_status_unread')); ?></td>
 												</tr>
 											<?php endforeach; ?>

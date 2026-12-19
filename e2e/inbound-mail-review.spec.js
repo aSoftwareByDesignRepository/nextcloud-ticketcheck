@@ -292,6 +292,14 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     await expect(page.locator('text=Sender not authorized')).toBeVisible();
     await expect(page.locator('text=Unknown sender')).toBeVisible();
     await expect(page.locator('text=Unread in mailbox — review in your mail client').first()).toBeVisible();
+    // Relay-auth row: new terminal action is labeled, the claimed customer
+    // (hostile on purpose) renders as literal text and the machine reason is
+    // readable in the reason cell.
+    await expect(page.locator('text=E2E Relay Auth Seed')).toBeVisible();
+    await expect(page.locator('text=Relay authentication failed').first()).toBeVisible();
+    await expect(page.locator('text=(token_mismatch)').first()).toBeVisible();
+    await expect(page.locator('th', { hasText: 'Claimed customer' })).toBeVisible();
+    await expect(page.locator('text=<img src=x onerror=alert(2)>claimed@example.com').first()).toBeVisible();
     // FM-05 compact summary head: mailbox address label + last-check label.
     await expect(page.locator('#tc-inbound-mail-review-page .tc-inbound-review-mailbox-address-label')).toBeVisible();
     await expect(page.locator('#tc-inbound-mail-review-page .tc-inbound-review-last-sync-label')).toBeVisible();
@@ -313,8 +321,8 @@ test.describe('TicketCheck inbound-mail review queue', () => {
   // production status payload always reported ignored_review_count=0 and
   // the review link never rendered on a real instance — while every
   // mocked-API test above stayed green. This leg uses NO route mocks: with
-  // the base seed (2 review rows, no dismiss timestamp) the server-rendered
-  // status card must show count 2 and the review link.
+  // the base seed (3 review rows, no dismiss timestamp) the server-rendered
+  // status card must show count 3 and the review link.
   test('status card shows real seeded review count without mocks', async ({ page }) => {
     await page.goto(BASE_URL + REVIEW_PAGE, { waitUntil: 'domcontentloaded' });
     await ensureAuthenticated(page);
@@ -325,7 +333,7 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     }
     await page.goto(BASE_URL + SETTINGS_PAGE, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#settings-inbound-mail-heading', { timeout: 30_000 });
-    await expect.poll(() => page.locator('#tc-imap-ignored-count').textContent(), { timeout: 15_000 }).toBe('2');
+    await expect.poll(() => page.locator('#tc-imap-ignored-count').textContent(), { timeout: 15_000 }).toBe('3');
     await expect(page.locator('.tc-imap-review-link')).toBeVisible();
   });
 
@@ -409,7 +417,7 @@ test.describe('TicketCheck inbound-mail review queue', () => {
   // server-side to the last page (truthful head count, rows rendered,
   // Previous available) instead of an inverted "Showing 10000–9999 of N"
   // over a misleading empty state. Runs in the --seed-clamp phase
-  // (105 clamp rows + 2 base rows = 107).
+  // (105 clamp rows + 3 base rows = 108).
   test('review page clamps offset beyond last page', async ({ page }) => {
     await page.goto(BASE_URL + REVIEW_PAGE + '?limit=50&offset=9999', { waitUntil: 'domcontentloaded' });
     await ensureAuthenticated(page);
@@ -421,7 +429,7 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     const rowCount = await page.locator('#tc-inbound-mail-review-page tbody tr').count();
     expect(rowCount).toBeGreaterThan(0);
     expect(rowCount).toBeLessThan(50);
-    await expect(page.locator('#tc-inbound-mail-review-page')).toContainText('of 107');
+    await expect(page.locator('#tc-inbound-mail-review-page')).toContainText('of 108');
     await expect(page.locator('#tc-inbound-mail-review-page')).not.toContainText('10000');
     await expect(page.locator('a', { hasText: 'Previous page' })).toBeVisible();
   });

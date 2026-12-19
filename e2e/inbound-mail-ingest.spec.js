@@ -101,6 +101,8 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		// leftover enabled+dead-fake config would feed the cron backoff.
 		try {
 			occ('config:app:set', 'ticketcheck', 'inbound_imap_enabled', '--value=no');
+			occ('config:app:delete', 'ticketcheck', 'inbound_imap_trusted_relays_json');
+			occ('config:app:delete', 'ticketcheck', 'inbound_imap_relay_authserv');
 			occ('config:app:delete', 'ticketcheck', 'inbound_email_enabled');
 			occ('config:app:delete', 'ticketcheck', 'inbound_email_address');
 			occ('config:app:delete', 'ticketcheck', 'inbound_email_webhook_token');
@@ -197,6 +199,39 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 					bodystructure: 'NIL',
 					sections: { TEXT: b64(soup2) },
 				},
+				// Trusted relay with a passing DMARC proof (first AR header,
+				// our authserv-id, header.from = relay domain) → the Reply-To
+				// visitor becomes the customer.
+				{
+					uid: 3,
+					internalDate: '26-Nov-2026 10:02:00 +0000',
+					header:
+						'From: Contact Form <relay-e2e@example.org>\r\n' +
+						`To: ${INBOUND_ADDR}\r\n` +
+						`Subject: ATLAS-RELAY-OK-${RUN_TAG}\r\n` +
+						`Reply-To: Visitor E2E <visitor-e2e@example.com>\r\n` +
+						`Message-ID: <atlas-relay-ok-${RUN_TAG}@atlas.invalid>\r\n` +
+						'Authentication-Results: mx.atlas.invalid; dmarc=pass header.from=example.org\r\n' +
+						'Date: Thu, 26 Nov 2026 10:02:00 +0000\r\n',
+					bodystructure: 'NIL',
+					sections: { TEXT: b64('Content-Type: text/plain; charset=UTF-8\r\n\r\nRelayed visitor body\r\n') },
+				},
+				// Same relay, DMARC failing → terminal review item, never a
+				// ticket, and the claimed customer is not stored.
+				{
+					uid: 4,
+					internalDate: '26-Nov-2026 10:03:00 +0000',
+					header:
+						'From: Contact Form <relay-e2e@example.org>\r\n' +
+						`To: ${INBOUND_ADDR}\r\n` +
+						`Subject: ATLAS-RELAY-FAIL-${RUN_TAG}\r\n` +
+						`Reply-To: Victim E2E <victim-e2e@example.com>\r\n` +
+						`Message-ID: <atlas-relay-fail-${RUN_TAG}@atlas.invalid>\r\n` +
+						'Authentication-Results: mx.atlas.invalid; dmarc=fail header.from=example.org\r\n' +
+						'Date: Thu, 26 Nov 2026 10:03:00 +0000\r\n',
+					bodystructure: 'NIL',
+					sections: { TEXT: b64('Content-Type: text/plain; charset=UTF-8\r\n\r\nForged relay body\r\n') },
+				},
 			],
 		};
 
@@ -243,6 +278,15 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		// backoff would silently skip the job. Reset it deterministically.
 		occ('config:app:set', 'ticketcheck', 'inbound_imap_error_count', '--value=0');
 		occ('config:app:delete', 'ticketcheck', 'inbound_imap_last_sync_at');
+
+		// --- Trusted relay registry (DMARC proof; no token to encrypt) ------
+		// Set AFTER the settings save (which rewrites the registry from the
+		// submitted form) and restart because occ writes leave web workers'
+		// APCu appconfig snapshot stale.
+		occ('config:app:set', 'ticketcheck', 'inbound_imap_relay_authserv', '--value=mx.atlas.invalid');
+		occ('config:app:set', 'ticketcheck', 'inbound_imap_trusted_relays_json',
+			`--value=${JSON.stringify([{ address: 'relay-e2e@example.org', dmarc: true }])}`);
+		dcExec(['nextcloud', 'apache2ctl', '-k', 'graceful']);
 
 		// --- Run the real background job -------------------------------------
 		const jobs = occJson('background-job:list', '--output=json_pretty') ?? occJson('background-job:list', '--output=json');
@@ -296,7 +340,33 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		expect(d2).toContain('1.200 €');              // ISO-8859-15 honored
 		expect(d2).not.toMatch(/Content-Type:|boundary=|bnd-atlas-xyz|PGh0bWw|base64/i);
 
-		// Cleanup: disable + delete the created tickets.
+		// Msg 3 — relay with a verified DMARC proof: the Reply-To visitor is
+		// the customer while the transport sender stays on the audit row.
+		const t3 = await findTicket(`atlas-relay-ok-${RUN_TAG}`);
+		expect(t3, 'no ticket for verified relay message').toBeTruthy();
+		state.ticketIds.push(t3.body.id);
+		expect(t3.body.customer_email).toBe('visitor-e2e@example.com');
+		expect(t3.body.customer_name).toBe('Visitor E2E');
+		const okRow = dcExec(['mariadb', 'sh', '-c',
+			`mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e ` +
+			`"SELECT customer_addr, from_addr FROM oc_helpdesk_inbound_msgs WHERE message_id LIKE '%atlas-relay-ok-${RUN_TAG}%' LIMIT 1;"`,
+		]).trim().split('\t');
+		expect(okRow[0]).toBe('visitor-e2e@example.com');
+		expect(okRow[1]).toBe('relay-e2e@example.org');
+
+		// Msg 4 — same relay, DMARC failing: exactly one terminal review row,
+		// the claimed customer is never stored, transport From is.
+		const failRow = dcExec(['mariadb', 'sh', '-c',
+			`mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e ` +
+			`"SELECT action, error, customer_addr, from_addr FROM oc_helpdesk_inbound_msgs WHERE message_id LIKE '%atlas-relay-fail-${RUN_TAG}%' LIMIT 1;"`,
+		]).trim().split('\t');
+		expect(failRow[0]).toBe('ignored_relay_auth');
+		expect(failRow[1]).toBe('dmarc_fail');
+		expect(failRow[2]).toBe('NULL');
+		expect(failRow[3]).toBe('relay-e2e@example.org');
+
+		// Cleanup: disable + delete the created tickets (relay config is
+		// restored by afterAll even when an assertion throws).
 		await api(page, 'post', '/index.php/apps/ticketcheck/api/settings/inbound-imap/disable', requesttoken);
 		for (const id of state.ticketIds) {
 			await api(page, 'del', `/index.php/apps/ticketcheck/api/tickets/${id}`, requesttoken).catch((e) => {

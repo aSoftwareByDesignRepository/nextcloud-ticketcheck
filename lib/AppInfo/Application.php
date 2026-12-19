@@ -662,7 +662,9 @@ class Application extends App implements IBootstrap
                 // review count, FM-02) returns 0 when the mapper is absent.
                 // Omitting it here shipped a permanently-zero counter on real
                 // instances while unit tests (mapper injected) stayed green.
-                $c->get(\OCA\Ticketcheck\Db\InboundMessageMapper::class)
+                $c->get(\OCA\Ticketcheck\Db\InboundMessageMapper::class),
+                $c->get(\Psr\Log\LoggerInterface::class),
+                $c->get(\OCP\IUserSession::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\InboundMailAuthService::class, function ($c) {

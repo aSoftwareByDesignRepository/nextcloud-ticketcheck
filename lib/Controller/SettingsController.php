@@ -1965,6 +1965,9 @@ class SettingsController extends Controller
      */
     private function inboundMailSettingsExtras(): array
     {
+        // The trusted-relay table reuses the review queue's card-transform
+        // recipe (tc-agent-table + tc-table--cards live in agent-access.css).
+        \OCP\Util::addStyle(\OCA\Ticketcheck\AppInfo\Application::APP_ID, 'agent-access');
         $projects = [];
         if ($this->projectService !== null) {
             foreach ($this->projectService->getAllProjects(200) as $project) {
@@ -2059,6 +2062,8 @@ class SettingsController extends Controller
             'dsgvo_ack' => $this->request->getParam('dsgvo_ack'),
             'unknown_sender_policy' => $this->request->getParam('unknown_sender_policy'),
             'routing' => $this->request->getParam('routing'),
+            'trusted_relays' => $this->request->getParam('trusted_relays'),
+            'relay_authserv' => $this->request->getParam('relay_authserv'),
             'smtp_host' => $this->request->getParam('smtp_host'),
             'smtp_port' => $this->request->getParam('smtp_port'),
             'smtp_enc' => $this->request->getParam('smtp_enc'),
@@ -2547,9 +2552,13 @@ class SettingsController extends Controller
                     'id' => (int)$row->getId(),
                     'received_at' => $row->getReceivedAt() ? $row->getReceivedAt()->format('Y-m-d H:i:s') : '',
                     'from_addr' => (string)($row->getFromAddr() ?? ''),
+                    // Claimed identity (verified relay Reply-To) vs transport
+                    // sender: the admin must see who the mail claimed to be.
+                    'customer_addr' => (string)($row->getCustomerAddr() ?? ''),
                     'subject' => (string)($row->getSubject() ?? ''),
                     'action' => (string)$row->getAction(),
                     'action_label' => $this->inboundReviewActionLabel($l, (string)$row->getAction()),
+                    'error' => (string)($row->getError() ?? ''),
                 ];
             }, $rows);
         } catch (\Throwable $e) {
@@ -2616,6 +2625,7 @@ class SettingsController extends Controller
             \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_BAD_TOKEN => $l->t('inbound_review_reason_bad_token'),
             \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_POLICY => $l->t('inbound_review_reason_policy'),
             \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_EMPTY => $l->t('inbound_review_reason_empty'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_RELAY_AUTH => $l->t('inbound_review_reason_relay_auth'),
             default => $l->t('inbound_review_reason_unknown'),
         };
     }

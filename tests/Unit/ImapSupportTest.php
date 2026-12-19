@@ -241,6 +241,58 @@ class ImapSupportTest extends TestCase
 		self::assertSame('a b', $enc);
 	}
 
+	// ---------- parseRfc822Headers: Reply-To name (FM-01) ----------
+
+	public function testReplyToDisplayNameParsed(): void
+	{
+		$h = ImapLiveProbe::parseRfc822Headers("Reply-To: Jürgen <j@x.de>\r\n");
+		self::assertSame('j@x.de', $h['replyTo']);
+		self::assertSame('Jürgen', $h['replyToName']);
+	}
+
+	public function testReplyToDisplayNameMimeDecoded(): void
+	{
+		$h = ImapLiveProbe::parseRfc822Headers("Reply-To: =?UTF-8?Q?J=C3=BCrgen?= <j@x.de>\r\n");
+		self::assertSame('j@x.de', $h['replyTo']);
+		self::assertSame('Jürgen', $h['replyToName']);
+	}
+
+	public function testReplyToMultiMailboxHasNoNameAttribution(): void
+	{
+		$h = ImapLiveProbe::parseRfc822Headers("Reply-To: a@x.de, \"Office\" <b@x.de>\r\n");
+		self::assertSame('a@x.de', $h['replyTo']);
+		self::assertSame('', $h['replyToName']);
+	}
+
+	public function testReplyToQuotedNameBeforeFirstMailboxKept(): void
+	{
+		$h = ImapLiveProbe::parseRfc822Headers("Reply-To: \"Jürgen\" <j@x.de>\r\n");
+		self::assertSame('Jürgen', $h['replyToName']);
+	}
+
+	public function testReplyToAbsentOrUnparsableKeepsTodaysShape(): void
+	{
+		$h = ImapLiveProbe::parseRfc822Headers("From: Alice <a@example.com>\r\nSubject: Hi\r\n");
+		self::assertNull($h['replyTo']);
+		self::assertSame('', $h['replyToName']);
+		self::assertSame('a@example.com', $h['from']);
+		self::assertSame('Alice', $h['fromName']);
+		self::assertSame('Hi', $h['subject']);
+
+		$bad = ImapLiveProbe::parseRfc822Headers("Reply-To: not-a-mailbox\r\n");
+		self::assertNull($bad['replyTo']);
+		self::assertSame('', $bad['replyToName']);
+	}
+
+	public function testReplyToNameSurvivesFetchHeaderResponseMapping(): void
+	{
+		$lines = ["* 1 FETCH (UID 7 BODY[HEADER] {44}", "Reply-To: Jürgen <j@x.de>\r\nFrom: r@relay.tld\r\n", ')'];
+		$parsed = ImapLiveProbe::parseFetchHeaderResponses($lines);
+		self::assertCount(1, $parsed);
+		self::assertSame('j@x.de', $parsed[0]['replyTo']);
+		self::assertSame('Jürgen', $parsed[0]['replyToName']);
+	}
+
 	// ---------- readLine wire bound ----------
 
 	public function testImapReadLineIsBounded(): void

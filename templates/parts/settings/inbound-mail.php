@@ -15,6 +15,8 @@ $tcImapStatus = is_array($_['inboundMailStatus'] ?? null) ? $_['inboundMailStatu
 $tcImapProjects = is_array($_['inboundMailProjects'] ?? null) ? $_['inboundMailProjects'] : [];
 $tcImapCategories = is_array($_['inboundMailCategories'] ?? null) ? $_['inboundMailCategories'] : [];
 $tcImapRouting = is_array($tcImapStatus['routing'] ?? null) ? $tcImapStatus['routing'] : [];
+$tcImapRelays = is_array($tcImapStatus['trusted_relays'] ?? null) ? $tcImapStatus['trusted_relays'] : [];
+$tcImapRelayAuthserv = (string)($tcImapStatus['relay_authserv'] ?? '');
 $tcImapAuthMode = (string)($tcImapStatus['auth_mode'] ?? 'password');
 $tcImapSmtp = is_array($tcImapStatus['smtp'] ?? null) ? $tcImapStatus['smtp'] : [];
 ?>
@@ -360,6 +362,77 @@ $tcImapSmtp = is_array($tcImapStatus['smtp'] ?? null) ? $tcImapStatus['smtp'] : 
 						</button></td>
 					</tr>
 				</template>
+			</div>
+		</div>
+
+		<div class="helpdesk-card" id="tc-imap-relay-card">
+			<div class="helpdesk-card__body">
+				<h3 class="helpdesk-card__title"><?php p($l->t('inbound_relay_heading')); ?></h3>
+				<p class="helpdesk-form-help" id="tc-imap-relay-help"><?php p($l->t('inbound_relay_help')); ?></p>
+				<div class="tc-table-wrap tc-agent-tablewrap" role="region" tabindex="0"
+					aria-label="<?php p($l->t('inbound_relay_heading')); ?>"
+					id="tc-imap-relay-table-wrap"<?php echo $tcImapRelays === [] ? ' hidden' : ''; ?>>
+				<table class="helpdesk-table tc-agent-table tc-table--cards tc-imap-relay-table" id="tc-imap-relay-table" data-field="trusted_relays"
+					aria-describedby="tc-imap-relay-help" tabindex="-1">
+					<thead>
+						<tr>
+							<th scope="col"><?php p($l->t('inbound_relay_addr_label')); ?></th>
+							<th scope="col"><?php p($l->t('inbound_relay_token_label')); ?></th>
+							<th scope="col"><?php p($l->t('inbound_relay_dmarc_label')); ?></th>
+							<th scope="col"><span class="hidden-visually"><?php p($l->t('actions')); ?></span></th>
+						</tr>
+					</thead>
+					<tbody id="tc-imap-relay-body">
+						<?php foreach ($tcImapRelays as $tcRelay) {
+							$tcRelayAddress = (string)($tcRelay['address'] ?? '');
+							$tcRelayHasToken = !empty($tcRelay['has_token']);
+						?>
+							<tr>
+								<td data-cell="<?php p($l->t('inbound_relay_addr_label')); ?>"><input type="email" name="relay_address" value="<?php p($tcRelayAddress); ?>"
+									class="helpdesk-form-control" autocomplete="off" inputmode="email"
+									aria-label="<?php p($l->t('inbound_relay_addr_label') . ' ' . $tcRelayAddress); ?>"></td>
+								<td data-cell="<?php p($l->t('inbound_relay_token_label')); ?>"><input type="password" name="relay_token" autocomplete="off"
+									class="helpdesk-form-control"
+									placeholder="<?php p($tcRelayHasToken ? $l->t('inbound_relay_token_keep') : ''); ?>"
+									aria-label="<?php p($l->t('inbound_relay_token_label') . ' ' . $tcRelayAddress); ?>"></td>
+								<td class="tc-imap-relay-dmarc-cell" data-cell="<?php p($l->t('inbound_relay_dmarc_label')); ?>">
+									<input type="checkbox" name="relay_dmarc" value="1"
+										aria-label="<?php p($l->t('inbound_relay_dmarc_label') . ' ' . $tcRelayAddress); ?>"
+										<?php if (!empty($tcRelay['dmarc'])) { p('checked'); } ?>>
+								</td>
+								<td data-cell="<?php p($l->t('actions')); ?>"><button type="button" class="helpdesk-btn helpdesk-btn--danger tc-imap-relay-remove">
+									<?php p($l->t('inbound_routing_remove')); ?>
+								</button></td>
+							</tr>
+						<?php } ?>
+					</tbody>
+				</table>
+				</div>
+				<button type="button" class="helpdesk-btn helpdesk-btn--secondary" id="tc-imap-relay-add">
+					<?php p($l->t('inbound_relay_add')); ?>
+				</button>
+				<template id="tc-imap-relay-row-template">
+					<tr>
+						<td data-cell="<?php p($l->t('inbound_relay_addr_label')); ?>"><input type="email" name="relay_address" value=""
+							class="helpdesk-form-control" autocomplete="off" inputmode="email"></td>
+						<td data-cell="<?php p($l->t('inbound_relay_token_label')); ?>"><input type="password" name="relay_token" autocomplete="off"
+							class="helpdesk-form-control"></td>
+						<td class="tc-imap-relay-dmarc-cell" data-cell="<?php p($l->t('inbound_relay_dmarc_label')); ?>">
+							<input type="checkbox" name="relay_dmarc" value="1">
+						</td>
+						<td data-cell="<?php p($l->t('actions')); ?>"><button type="button" class="helpdesk-btn helpdesk-btn--danger tc-imap-relay-remove">
+							<?php p($l->t('inbound_routing_remove')); ?>
+						</button></td>
+					</tr>
+				</template>
+				<div class="helpdesk-form-group tc-field tc-field--full-width">
+					<label for="tc-imap-relay-authserv" class="helpdesk-form-label">
+						<?php p($l->t('inbound_relay_authserv_label')); ?>
+					</label>
+					<input type="text" id="tc-imap-relay-authserv" name="relay_authserv"
+						value="<?php p($tcImapRelayAuthserv); ?>" autocomplete="off" class="helpdesk-form-control">
+					<span class="helpdesk-form-help"><?php p($l->t('inbound_relay_authserv_help')); ?></span>
+				</div>
 			</div>
 		</div>
 

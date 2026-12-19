@@ -364,7 +364,279 @@ class InboundMailClassifierTest extends TestCase
 		self::assertLessThanOrEqual(1000, strlen($out));
 	}
 
-	// ---------- sanitizeFilename ----------
+	// ---------- resolveRelayClaim (trusted relay Reply-To, issue #36) ----------
+
+	/**
+	 * @param array<int, array{address: string, token: string, dmarc: bool}> $overrides
+	 */
+	private function relaySet(array $overrides = []): array
+	{
+		return array_merge([
+			['address' => 'form@relay.tld', 'token' => 'tok_aaaaaaaaaaaaaaaa', 'dmarc' => false],
+			['address' => 'second@relay.tld', 'token' => '', 'dmarc' => true],
+		], $overrides);
+	}
+
+	private function relayMsg(array $overrides = []): array
+	{
+		return array_merge([
+			'from' => 'form@relay.tld',
+			'replyTo' => 'visitor@example.com',
+			'replyToName' => 'Visitor',
+			'rawHeader' => "From: form@relay.tld\r\nReply-To: visitor@example.com\r\n",
+		], $overrides);
+	}
+
+	public function testRelayClaimAppliedWithMatchingToken(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['rawHeader' => "X-Ticketcheck-Relay-Token: tok_aaaaaaaaaaaaaaaa\r\n"]),
+			$this->relaySet(),
+			''
+		);
+		self::assertTrue($r['applied']);
+		self::assertFalse($r['trustFailed']);
+		self::assertSame('visitor@example.com', $r['email']);
+		self::assertSame('Visitor', $r['name']);
+		self::assertNull($r['reason']);
+	}
+
+	public function testRelayClaimFailsClosedOnWrongOrMissingToken(): void
+	{
+		foreach ([
+			"X-Ticketcheck-Relay-Token: tok_bbbbbbbbbbbbbbbb\r\n",
+			"From: form@relay.tld\r\n",
+			"",
+		] as $header) {
+			$r = InboundMailClassifier::resolveRelayClaim(
+				$this->relayMsg(['rawHeader' => $header]),
+				$this->relaySet(),
+				''
+			);
+			self::assertFalse($r['applied'], $header);
+			self::assertTrue($r['trustFailed'], $header);
+			self::assertSame('token_mismatch', $r['reason'], $header);
+		}
+	}
+
+	public function testRelayClaimFailsClosedOnMissingProof(): void
+	{
+		// Registry entry with neither mechanism (defense in depth: config
+		// validation rejects it, the evaluator must too).
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(),
+			[['address' => 'form@relay.tld', 'token' => '', 'dmarc' => false]],
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertTrue($r['trustFailed']);
+		self::assertSame('no_proof', $r['reason']);
+	}
+
+	public function testRelayClaimNoOpWhenFromNotListed(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'stranger@example.com']),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertSame(['applied' => false, 'trustFailed' => false, 'email' => null, 'name' => '', 'reason' => null], $r);
+	}
+
+	public function testRelayClaimNoOpWithoutReplyTo(): void
+	{
+		foreach ([null, '', 'not-an-address'] as $replyTo) {
+			$r = InboundMailClassifier::resolveRelayClaim(
+				$this->relayMsg(['replyTo' => $replyTo]),
+				$this->relaySet(),
+				'mx.ours.tld'
+			);
+			self::assertFalse($r['applied']);
+			self::assertFalse($r['trustFailed'], 'absence of a claim is not a trust failure');
+		}
+	}
+
+	public function testRelayClaimNoOpWhenReplyToEqualsFrom(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['replyTo' => 'FORM@relay.tld']),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertFalse($r['trustFailed']);
+	}
+
+	public function testRelayClaimRefusesRelayChain(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['replyTo' => 'second@relay.tld']),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertTrue($r['trustFailed']);
+		self::assertSame('relay_chain', $r['reason']);
+	}
+
+	public function testRelayClaimTokenHeaderAnyOccurrenceMatches(): void
+	{
+		$raw = "X-Ticketcheck-Relay-Token: tok_bbbbbbbbbbbbbbbb\r\n"
+			. "x-ticketcheck-relay-token:   tok_aaaaaaaaaaaaaaaa  \r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['rawHeader' => $raw]),
+			$this->relaySet(),
+			''
+		);
+		self::assertTrue($r['applied']);
+	}
+
+	public function testRelayClaimTokenComparisonIsVerbatim(): void
+	{
+		// Verbatim after trimming: case and any extra content never match.
+		foreach (['xtok_aaaaaaaaaaaaaaaa', 'TOK_AAAAAAAAAAAAAAAA', 'tok_aaaaaaaaaaaaaaaa extra'] as $value) {
+			$r = InboundMailClassifier::resolveRelayClaim(
+				$this->relayMsg(['rawHeader' => "X-Ticketcheck-Relay-Token: {$value}\r\n"]),
+				$this->relaySet(),
+				''
+			);
+			self::assertFalse($r['applied'], $value);
+			self::assertSame('token_mismatch', $r['reason'], $value);
+		}
+	}
+
+	public function testRelayClaimDmarcForeignAuthservRejected(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg([
+				'from' => 'second@relay.tld',
+				'rawHeader' => "Authentication-Results: attacker.tld; dmarc=pass header.from=relay.tld\r\n",
+			]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertTrue($r['trustFailed']);
+		self::assertSame('dmarc_fail', $r['reason']);
+	}
+
+	public function testRelayClaimDmarcFirstHeaderUnderOurAuthservPasses(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg([
+				'from' => 'second@relay.tld',
+				'rawHeader' => "Authentication-Results: mx.ours.tld;\r\n\tdmarc=pass header.from=relay.tld\r\n",
+			]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertTrue($r['applied'], 'folded first AR header must parse');
+		self::assertSame('visitor@example.com', $r['email']);
+	}
+
+	public function testRelayClaimDmarcOnlyFirstOccurrenceCounts(): void
+	{
+		// First (MX-stamped) AR says fail; the attacker-injected second one
+		// carries our authserv-id and a passing dmarc result. Must not count.
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=fail header.from=relay.tld\r\n"
+			. "Authentication-Results: mx.ours.tld; dmarc=pass header.from=relay.tld\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertSame('dmarc_fail', $r['reason']);
+	}
+
+	public function testRelayClaimDmarcBindsHeaderFromNotHeaderD(): void
+	{
+		// DKIM signed relay.tld but the From domain evaluated by DMARC is
+		// evil.tld → not a pass for the relay.
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass header.d=relay.tld header.from=evil.tld\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertSame('dmarc_fail', $r['reason']);
+	}
+
+	public function testRelayClaimDmarcPassAndHeaderFromMustShareTheClause(): void
+	{
+		// The pass belongs to attacker.tld; header.from=relay.tld comes from a
+		// DIFFERENT mechanism clause. Independent substring matching would
+		// wrongly authenticate.
+		$raw = 'Authentication-Results: mx.ours.tld; dmarc=pass header.from=attacker.tld; spf=pass header.from=relay.tld' . "\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertSame('dmarc_fail', $r['reason']);
+	}
+
+	public function testRelayClaimDmarcPropertiesAfterResultStillBind(): void
+	{
+		// Real-world AR shape: dmarc=pass (p=NONE) header.from=… up to ';'.
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass (p=NONE) header.from=relay.tld; spf=pass smtp.mailfrom=x\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertTrue($r['applied']);
+	}
+
+	public function testRelayClaimDmarcPassWithoutHeaderFromFails(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass (p=NONE)\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertFalse($r['applied']);
+		self::assertSame('dmarc_fail', $r['reason']);
+	}
+
+	public function testRelayClaimDmarcRequiresConfiguredAuthserv(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass header.from=relay.tld\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			''
+		);
+		self::assertFalse($r['applied']);
+		self::assertTrue($r['trustFailed']);
+	}
+
+	public function testRelayClaimOrSemanticsWhenBothConfigured(): void
+	{
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg([
+				'rawHeader' => "X-Ticketcheck-Relay-Token: wrong_token_value_1\r\n"
+					. "Authentication-Results: mx.ours.tld; dmarc=pass header.from=relay.tld\r\n",
+			]),
+			[['address' => 'form@relay.tld', 'token' => 'tok_aaaaaaaaaaaaaaaa', 'dmarc' => true]],
+			'mx.ours.tld'
+		);
+		self::assertTrue($r['applied'], 'token failed but DMARC passed → applied');
+	}
+
+	public function testRelayClaimDmarcAuthservVersionSuffixTolerated(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld 1; dmarc=pass header.from=relay.tld\r\n";
+		$r = InboundMailClassifier::resolveRelayClaim(
+			$this->relayMsg(['from' => 'second@relay.tld', 'rawHeader' => $raw]),
+			$this->relaySet(),
+			'mx.ours.tld'
+		);
+		self::assertTrue($r['applied']);
+	}
 
 	public function testSanitizeFilename(): void
 	{

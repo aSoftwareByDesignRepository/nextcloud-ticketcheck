@@ -28,6 +28,7 @@ class InboundMessageMapperReviewTest extends TestCase
 			InboundMessage::ACTION_IGNORED_BAD_TOKEN,
 			InboundMessage::ACTION_IGNORED_POLICY,
 			InboundMessage::ACTION_IGNORED_EMPTY,
+			InboundMessage::ACTION_IGNORED_RELAY_AUTH,
 			InboundMessage::ACTION_TICKET_CREATED,
 			InboundMessage::ACTION_COMMENT,
 			InboundMessage::ACTION_PROCESSING,
@@ -45,6 +46,7 @@ class InboundMessageMapperReviewTest extends TestCase
 			InboundMessage::ACTION_IGNORED_BAD_TOKEN,
 			InboundMessage::ACTION_IGNORED_POLICY,
 			InboundMessage::ACTION_IGNORED_EMPTY,
+			InboundMessage::ACTION_IGNORED_RELAY_AUTH,
 		], $allowed);
 	}
 
@@ -70,6 +72,7 @@ class InboundMessageMapperReviewTest extends TestCase
 			InboundMessage::ACTION_IGNORED_BAD_TOKEN,
 			InboundMessage::ACTION_IGNORED_POLICY,
 			InboundMessage::ACTION_IGNORED_EMPTY,
+			InboundMessage::ACTION_IGNORED_RELAY_AUTH,
 		], \OCA\Ticketcheck\Service\InboundMailConfigService::reviewActions());
 	}
 }

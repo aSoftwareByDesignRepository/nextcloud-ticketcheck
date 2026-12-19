@@ -51,26 +51,42 @@ if ($cleanup) {
 $now = date('Y-m-d H:i:s');
 $ins = $pdo->prepare(
 	"INSERT INTO {$table}
-		(mailbox_id, uid, uidvalidity, msg_hash, message_id, from_addr, subject,
-		 channel, action, attempts, received_at, created_at, updated_at)
+		(mailbox_id, uid, uidvalidity, msg_hash, message_id, from_addr, customer_addr, subject,
+		 channel, action, attempts, error, received_at, created_at, updated_at)
 	 VALUES
-		('default', 0, 0, :hash, :msgid, :from, :subject,
-		 'imap', :action, 0, :received, :created, :updated)"
+		('default', 0, 0, :hash, :msgid, :from, :customer, :subject,
+		 'imap', :action, 0, :error, :received, :created, :updated)"
 );
 $rows = [
 	[
 		'hash' => 'e2e-review-seed-cap',
 		'msgid' => 'e2e-seed-cap@example.invalid',
 		'from' => 'e2e-sender@example.com',
+		'customer' => null,
 		'subject' => '<img src=x onerror=alert(1)>E2E Review Seed One',
 		'action' => 'ignored_cap',
+		'error' => null,
 	],
 	[
 		'hash' => 'e2e-review-seed-unauth',
 		'msgid' => 'e2e-seed-unauth@example.invalid',
 		'from' => '',
+		'customer' => null,
 		'subject' => 'E2E Review Seed Two',
 		'action' => 'ignored_unauthorized',
+		'error' => null,
+	],
+	// Trusted relay whose proof failed: transport From + the claimed
+	// Reply-To customer (hostile on purpose — must render as literal text)
+	// + the machine reason code.
+	[
+		'hash' => 'e2e-review-seed-relay',
+		'msgid' => 'e2e-seed-relay@example.invalid',
+		'from' => 'form@relay.example.com',
+		'customer' => '<img src=x onerror=alert(2)>claimed@example.com',
+		'subject' => 'E2E Relay Auth Seed',
+		'action' => 'ignored_relay_auth',
+		'error' => 'token_mismatch',
 	],
 ];
 foreach ($rows as $r) {
@@ -78,8 +94,10 @@ foreach ($rows as $r) {
 		':hash' => $r['hash'],
 		':msgid' => $r['msgid'],
 		':from' => $r['from'],
+		':customer' => $r['customer'],
 		':subject' => $r['subject'],
 		':action' => $r['action'],
+		':error' => $r['error'],
 		':received' => $now,
 		':created' => $now,
 		':updated' => $now,
@@ -102,8 +120,10 @@ if (in_array('--seed-ordered', $argv ?? [], true)) {
 			':hash' => $r['hash'],
 			':msgid' => $r['hash'] . '@example.invalid',
 			':from' => 'e2e-order-sender@example.com',
+			':customer' => null,
 			':subject' => $r['subject'],
 			':action' => 'ignored_cap',
+			':error' => null,
 			':received' => $r['received'],
 			':created' => $now,
 			':updated' => $now,
@@ -122,8 +142,10 @@ if (in_array('--seed-clamp', $argv ?? [], true)) {
 			':hash' => "e2e-review-seed-clamp-{$nn}",
 			':msgid' => "e2e-seed-clamp-{$nn}@example.invalid",
 			':from' => 'e2e-sender@example.com',
+			':customer' => null,
 			':subject' => "E2E Clamp Row {$nn}",
 			':action' => 'ignored_cap',
+			':error' => null,
 			':received' => $now,
 			':created' => $now,
 			':updated' => $now,
@@ -142,8 +164,10 @@ if (in_array('--seed-many', $argv ?? [], true)) {
 			':hash' => "e2e-review-seed-many-{$nn}",
 			':msgid' => "e2e-seed-many-{$nn}@example.invalid",
 			':from' => 'e2e-sender@example.com',
+			':customer' => null,
 			':subject' => "E2E Pagination Row {$nn}",
 			':action' => 'ignored_cap',
+			':error' => null,
 			':received' => $now,
 			':created' => $now,
 			':updated' => $now,

@@ -196,6 +196,51 @@ $mutations = [
 		'to' => "\$fromName = '';",
 	],
 
+	// --- Trusted relay Reply-To (issue #36) ------------------------------------
+	'relay_claim_skips_proof' => [
+		// A claimed relay without a passing proof is the spoofing primitive
+		// the feature must never become (NN-01).
+		'file' => 'lib/Service/InboundMailClassifier.php',
+		'from' => '$proof = self::relayProof($relay, $rawHeader, $authservId);',
+		'to' => '$proof = null;',
+	],
+	'relay_token_skips_hash_equals' => [
+		// Any token header value would authenticate.
+		'file' => 'lib/Service/InboundMailClassifier.php',
+		'from' => "&& hash_equals(\$expected, trim(\$m[1]))) {",
+		'to' => '&& true) {',
+	],
+	'relay_dmarc_ignores_authserv' => [
+		// Foreign authserv-id (attacker-injected AR) would authenticate.
+		'file' => 'lib/Service/InboundMailClassifier.php',
+		'from' => "if (strtolower(rtrim(\$am[1], ';')) !== \$authservId) {",
+		'to' => 'if (false) {',
+	],
+	'relay_dmarc_any_occurrence' => [
+		// Later (attacker-injected) AR occurrences would count.
+		'file' => 'lib/Service/InboundMailClassifier.php',
+		'from' => "\$first = trim(\$m[1]);\n\t\t\t\tbreak;",
+		'to' => '$first = trim($m[1]);',
+	],
+	'relay_dmarc_accepts_header_d' => [
+		// DKIM signing domain would satisfy the DMARC check.
+		'file' => 'lib/Service/InboundMailClassifier.php',
+		'from' => "'/\\bheader\\.from\\s*=\\s*([^\\s;]+)/i'",
+		'to' => "'/\\bheader\\.(?:from|d)\\s*=\\s*([^\\s;]+)/i'",
+	],
+	'relay_dedupe_binds_transport' => [
+		// Dedupe would collapse two visitors sharing a Message-ID.
+		'file' => 'lib/Service/InboundEmailService.php',
+		'from' => "\$row->setMsgHash(InboundMailClassifier::msgHash(\n\t\t\t\$msg['messageId'] ?? null,\n\t\t\t\$from,",
+		'to' => "\$row->setMsgHash(InboundMailClassifier::msgHash(\n\t\t\t\$msg['messageId'] ?? null,\n\t\t\t\$transportFrom,",
+	],
+	'relay_customer_id_linked' => [
+		// The claimed Reply-To would bind to a stored customer identity.
+		'file' => 'lib/Service/InboundEmailService.php',
+		'from' => "\$customer = !empty(\$msg['relayApplied']) ? null : \$this->customerMapper->findByEmail(\$from);",
+		'to' => '$customer = $this->customerMapper->findByEmail($from);',
+	],
+
 	// --- ImapConnection ----------------------------------------------------------
 	'imap_host_allows_ctrl_chars' => [
 		// Control chars in the host bypass CRLF-injection / SSRF hardening.

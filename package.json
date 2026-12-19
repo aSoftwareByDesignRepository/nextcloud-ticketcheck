@@ -1,6 +1,6 @@
 {
     "name": "ticketcheck",
-    "version": "2.9.1",
+    "version": "2.10.0",
     "description": "Customer support ticketing system for Nextcloud with guest access and email integration",
     "main": "js/ticketcheck.js",
     "scripts": {

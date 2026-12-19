@@ -21,7 +21,7 @@ final class ImapLiveProbe
 	/**
 	 * Parse RFC822 header block into CRM ingest fields (pure — unit tested).
 	 *
-	 * @return array{from: string, fromName: string, to: list<string>, cc: list<string>, replyTo: ?string, resentFrom: ?string, xOriginalFrom: ?string, subject: string, sentAt: ?string, messageId: ?string}
+	 * @return array{from: string, fromName: string, to: list<string>, cc: list<string>, replyTo: ?string, replyToName: string, resentFrom: ?string, xOriginalFrom: ?string, subject: string, sentAt: ?string, messageId: ?string}
 	 */
 	public static function parseRfc822Headers(string $raw): array
 	{
@@ -30,6 +30,7 @@ final class ImapLiveProbe
 		$to = [];
 		$cc = [];
 		$replyTo = null;
+		$replyToName = '';
 		$resentFrom = null;
 		$xOriginalFrom = null;
 		$subject = '';
@@ -51,6 +52,7 @@ final class ImapLiveProbe
 				$cc = self::extractEmailAddresses($m[1]);
 			} elseif (preg_match('/^Reply-To:\s*(.+)$/i', $line, $m) === 1) {
 				$replyTo = self::extractEmailAddress($m[1]);
+				$replyToName = self::extractReplyToName($m[1]);
 			} elseif (preg_match('/^Resent-From:\s*(.+)$/i', $line, $m) === 1) {
 				$resentFrom = self::extractEmailAddress($m[1]);
 			} elseif (preg_match('/^X-Original-From:\s*(.+)$/i', $line, $m) === 1) {
@@ -77,6 +79,7 @@ final class ImapLiveProbe
 			'to' => $to,
 			'cc' => $cc,
 			'replyTo' => ($replyTo !== null && $replyTo !== '' && str_contains($replyTo, '@')) ? $replyTo : null,
+			'replyToName' => $replyToName,
 			'resentFrom' => ($resentFrom !== null && $resentFrom !== '' && str_contains($resentFrom, '@')) ? $resentFrom : null,
 			'xOriginalFrom' => ($xOriginalFrom !== null && $xOriginalFrom !== '' && str_contains($xOriginalFrom, '@')) ? $xOriginalFrom : null,
 			'subject' => $subject,
@@ -86,16 +89,32 @@ final class ImapLiveProbe
 	}
 
 	/**
-	 * Extract mailbox@host from a From header value.
+	 * Extract the FIRST mailbox@host from a From/Reply-To header value.
+	 *
+	 * "First" is positional (RFC 5322 mailbox-list order): the earliest of a
+	 * bare addr-spec and an angle-addr wins. `Jürgen <j@x.de>` → the
+	 * angle-addr; `a@x.de, "Office" <b@x.de>` → `a@x.de`.
 	 */
 	public static function extractEmailAddress(string $raw): string
 	{
 		$raw = trim($raw);
-		if (preg_match('/<([^>]+)>/', $raw, $m) === 1) {
-			return strtolower(trim($m[1]));
+		$best = null;
+		$bestPos = PHP_INT_MAX;
+		if (preg_match('/<([^>]+)>/', $raw, $m, PREG_OFFSET_CAPTURE) === 1) {
+			$best = strtolower(trim((string)$m[1][0]));
+			$bestPos = (int)$m[0][1];
 		}
-		if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $raw, $m) === 1) {
-			return strtolower(trim($m[0]));
+		if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $raw, $m, PREG_OFFSET_CAPTURE) === 1) {
+			$pos = (int)$m[0][1];
+			// A bare address inside <...> starts after its '<', so the angle
+			// form still wins; one BEFORE it is the first mailbox.
+			if ($pos < $bestPos) {
+				$best = strtolower(trim((string)$m[0][0]));
+				$bestPos = $pos;
+			}
+		}
+		if ($best !== null) {
+			return $best;
 		}
 
 		return strtolower($raw);
@@ -119,6 +138,48 @@ final class ImapLiveProbe
 		}
 
 		return MimeHeader::decode($name);
+	}
+
+	/**
+	 * Display name of the FIRST mailbox in a Reply-To header value.
+	 *
+	 * RFC 5322 allows a Reply-To list; extractEmailAddress() consumes the
+	 * first mailbox (angle-addr wins, else the first bare address). The name
+	 * is only attributed when it belongs to that same first mailbox: the
+	 * segment up to and including the consumed mailbox is taken, and a comma
+	 * inside it means the text may belong to an earlier/other mailbox →
+	 * no attribution (''). MIME-decoded and quote-stripped like fromName.
+	 */
+	public static function extractReplyToName(string $raw): string
+	{
+		$raw = trim($raw);
+		if ($raw === '') {
+			return '';
+		}
+		// End of the mailbox extractEmailAddress() consumes: the earliest of
+		// the angle-addr and the bare addr-spec (same positional rule).
+		$anglePos = PHP_INT_MAX;
+		$angleEnd = null;
+		if (preg_match('/<[^>]*>/', $raw, $m, PREG_OFFSET_CAPTURE) === 1) {
+			$anglePos = (int)$m[0][1];
+			$angleEnd = $anglePos + strlen((string)$m[0][0]);
+		}
+		$barePos = PHP_INT_MAX;
+		$bareEnd = null;
+		if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $raw, $m, PREG_OFFSET_CAPTURE) === 1) {
+			$barePos = (int)$m[0][1];
+			$bareEnd = $barePos + strlen((string)$m[0][0]);
+		}
+		if ($angleEnd === null && $bareEnd === null) {
+			return '';
+		}
+		$end = $anglePos <= $barePos ? (int)$angleEnd : (int)$bareEnd;
+		$segment = substr($raw, 0, $end);
+		if (str_contains($segment, ',')) {
+			return '';
+		}
+
+		return self::extractDisplayName($segment);
 	}
 
 	/**
@@ -167,7 +228,7 @@ final class ImapLiveProbe
 	 * Parse FETCH responses that include UID + header literal/body (pure).
 	 *
 	 * @param list<string> $lines
-	 * @return list<array{uid: string, from: string, to: list<string>, cc: list<string>, replyTo: ?string, resentFrom: ?string, xOriginalFrom: ?string, subject: string, sentAt: ?string, messageId: ?string}>
+	 * @return list<array{uid: string, from: string, to: list<string>, cc: list<string>, replyTo: ?string, replyToName: string, resentFrom: ?string, xOriginalFrom: ?string, subject: string, sentAt: ?string, messageId: ?string}>
 	 */
 	public static function parseFetchHeaderResponses(array $lines): array
 	{
@@ -218,6 +279,7 @@ final class ImapLiveProbe
 				'to' => $parsed['to'],
 				'cc' => $parsed['cc'],
 				'replyTo' => $parsed['replyTo'],
+				'replyToName' => $parsed['replyToName'],
 				'resentFrom' => $parsed['resentFrom'],
 				'xOriginalFrom' => $parsed['xOriginalFrom'],
 				'subject' => $parsed['subject'],

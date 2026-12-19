@@ -31,6 +31,11 @@ final class InboundMessageDedupeIntegrationTest extends TestCase
 		}
 		$this->mapper = new InboundMessageMapper(\OC::$server->get(IDBConnection::class));
 
+		// Pending migrations first: this suite asserts against the live schema,
+		// and a not-yet-upgraded dev instance would otherwise fail on new columns.
+		$ms = new \OC\DB\MigrationService('ticketcheck', \OC::$server->get(\OC\DB\Connection::class));
+		$ms->migrate('latest');
+
 		// Clean slate: purge rows from prior runs.
 		$db = \OC::$server->get(IDBConnection::class);
 		$qb = $db->getQueryBuilder();
@@ -121,5 +126,58 @@ final class InboundMessageDedupeIntegrationTest extends TestCase
 		$purged = $this->mapper->purgeFinishedBefore($cutoff);
 		self::assertSame(1, $purged);
 		self::assertNotNull($this->mapper->findByMsgHash('hash-e2'));
+	}
+
+	// ---------- effective-sender cap accounting (issue #36, FM-05) ----------
+
+	private function finishedCreate(string $hash, string $from, ?string $customer, ?\DateTime $finishedAt = null): void
+	{
+		$row = $this->row($hash, 1);
+		$row->setFromAddr($from);
+		$row->setCustomerAddr($customer);
+		$claim = $this->mapper->claim($row);
+		self::assertSame('claimed', $claim['status']);
+		$this->mapper->finish($claim['row'], InboundMessage::ACTION_TICKET_CREATED, 1);
+		if ($finishedAt !== null) {
+			$db = \OC::$server->get(IDBConnection::class);
+			$qb = $db->getQueryBuilder();
+			$qb->update('helpdesk_inbound_msgs')
+				->set('finished_at', $qb->createNamedParameter($finishedAt->format('Y-m-d H:i:s')))
+				->where($qb->expr()->eq('msg_hash', $qb->createNamedParameter($hash)))
+				->executeStatement();
+		}
+	}
+
+	public function testCustomerAddrRoundtripsThroughEntity(): void
+	{
+		$row = $this->row('hash-cust-1', 1);
+		$row->setFromAddr('form@relay.tld');
+		$row->setCustomerAddr('visitor@example.com');
+		$this->mapper->claim($row);
+
+		$stored = $this->mapper->findByMsgHash('hash-cust-1');
+		self::assertNotNull($stored);
+		self::assertSame('form@relay.tld', $stored->getFromAddr());
+		self::assertSame('visitor@example.com', $stored->getCustomerAddr());
+	}
+
+	public function testSenderCapCountsClaimedCustomerAndTransportSender(): void
+	{
+		$since = (new \DateTime())->modify('-24 hours');
+		for ($i = 0; $i < 5; $i++) {
+			$this->finishedCreate('hash-relay-' . $i, 'form@relay.tld', 'visitor@example.com');
+		}
+		// The same visitor writing directly (customer_addr NULL branch).
+		$this->finishedCreate('hash-direct-visitor', 'visitor@example.com', null);
+		$this->finishedCreate('hash-other', 'other@example.com', null);
+		// Outside the rolling window: never counted.
+		$this->finishedCreate('hash-old', 'form@relay.tld', 'visitor@example.com', (new \DateTime())->modify('-25 hours'));
+
+		self::assertSame(6, $this->mapper->countTicketCreationsBySender('visitor@example.com', $since));
+		self::assertSame(5, $this->mapper->countTicketCreationsByRelay('form@relay.tld', $since));
+		self::assertSame(1, $this->mapper->countTicketCreationsBySender('other@example.com', $since));
+		self::assertSame(0, $this->mapper->countTicketCreationsBySender('new-visitor@example.com', $since));
+		// The relay address itself is not the effective sender of its claims.
+		self::assertSame(0, $this->mapper->countTicketCreationsBySender('form@relay.tld', $since));
 	}
 }

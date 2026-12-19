@@ -232,4 +232,122 @@ class SettingsControllerInboundMailReviewTest extends TestCase
 		self::assertArrayHasKey('reviewMailboxAddress', $params);
 		self::assertArrayHasKey('reviewLastSyncAt', $params);
 	}
+
+	public function testEveryReviewActionHasAnExplicitLabelArm(): void
+	{
+		$c = $this->controller();
+		$method = new \ReflectionMethod(SettingsController::class, 'inboundReviewActionLabel');
+		$l = $this->createMock(IL10N::class);
+		$l->method('t')->willReturnCallback(static fn (string $k) => $k);
+
+		self::assertSame('inbound_review_reason_relay_auth', $method->invoke($c, $l, InboundMessage::ACTION_IGNORED_RELAY_AUTH));
+		// Roster equality (persona-config gate rule 3): every action in the
+		// review set resolves a named label, never the default fallback.
+		foreach (InboundMailConfigService::reviewActions() as $action) {
+			self::assertNotSame('inbound_review_reason_unknown', $method->invoke($c, $l, $action), $action);
+		}
+	}
+
+	public function testReviewPageCarriesClaimedCustomerAndReason(): void
+	{
+		$c = $this->controller();
+		$row = new InboundMessage();
+		$row->setId(1);
+		$row->setReceivedAt(new \DateTime());
+		$row->setFromAddr('form@relay.tld');
+		$row->setCustomerAddr('visitor@example.com');
+		$row->setSubject('relayed');
+		$row->setAction(InboundMessage::ACTION_IGNORED_RELAY_AUTH);
+		$row->setError('token_mismatch');
+		$this->inboundMessageMapper->method('countReviewItems')->willReturn(1);
+		$this->inboundMessageMapper->method('findReviewItems')->willReturn([$row]);
+
+		$r = $c->inboundMailReview();
+		$items = $r->getParams()['reviewItems'] ?? [];
+		self::assertCount(1, $items);
+		self::assertSame('form@relay.tld', $items[0]['from_addr']);
+		self::assertSame('visitor@example.com', $items[0]['customer_addr']);
+		self::assertSame('token_mismatch', $items[0]['error']);
+		self::assertSame('inbound_review_reason_relay_auth', $items[0]['action_label']);
+	}
+
+	/**
+	 * Render the real review template (no Nextcloud kernel) with a hostile
+	 * claimed-customer value: the stored-XSS vector from an attacker-chosen
+	 * Reply-To must come out escaped (NN-14).
+	 *
+	 * @param list<array<string, mixed>> $items
+	 */
+	private function renderReviewTemplate(array $items): string
+	{
+		require_once __DIR__ . '/Support/template_stubs.php';
+		$l = new class {
+			/** @param array<int|string, mixed> $parameters */
+			public function t(string $text, array $parameters = []): string
+			{
+				$out = $text;
+				foreach ($parameters as $i => $value) {
+					$out = str_replace('%' . ($i + 1) . '$s', (string)$value, $out);
+				}
+				return $out;
+			}
+		};
+		$_ = [
+			'pageId' => 'settings',
+			'pageTitle' => 'Inbound mail review',
+			'pageHelp' => '',
+			'navigation' => [],
+			'urls' => [],
+			'reviewItems' => $items,
+			'reviewTotal' => count($items),
+			'reviewLimit' => 50,
+			'reviewOffset' => 0,
+			'reviewHasPrev' => false,
+			'reviewHasNext' => false,
+			'reviewBackUrl' => '/back',
+			'reviewError' => '',
+			'reviewMailboxAddress' => 'support@example.com',
+			'reviewLastSyncAt' => '',
+		];
+		ob_start();
+		try {
+			include dirname(__DIR__, 2) . '/templates/inbound-mail-review.php';
+		} finally {
+			$html = (string)ob_get_clean();
+		}
+		return $html;
+	}
+
+	public function testReviewTemplateEscapesClaimedCustomer(): void
+	{
+		$html = $this->renderReviewTemplate([[
+			'id' => 1,
+			'received_at' => '2026-12-18 10:00:00',
+			'from_addr' => 'form@relay.tld',
+			'customer_addr' => '<img src=x onerror=alert(1)>',
+			'subject' => 'hello',
+			'action' => InboundMessage::ACTION_IGNORED_RELAY_AUTH,
+			'action_label' => 'Relay authentication failed',
+			'error' => 'token_mismatch',
+		]]);
+		self::assertStringNotContainsString('<img src=x onerror=alert(1)>', $html);
+		self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+		// The column only exists when a claimed customer is present.
+		self::assertStringContainsString('<th scope="col">inbound_review_claimed_customer</th>', $html);
+	}
+
+	public function testReviewTemplateOmitsClaimedCustomerColumnWithoutClaims(): void
+	{
+		$html = $this->renderReviewTemplate([[
+			'id' => 2,
+			'received_at' => '2026-12-18 10:00:00',
+			'from_addr' => 'sender@example.com',
+			'customer_addr' => '',
+			'subject' => 'ordinary',
+			'action' => InboundMessage::ACTION_IGNORED_CAP,
+			'action_label' => 'Blocked by safety limit',
+			'error' => '',
+		]]);
+		self::assertStringNotContainsString('inbound_review_claimed_customer', $html);
+	}
 }

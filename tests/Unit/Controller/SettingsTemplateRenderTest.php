@@ -366,4 +366,42 @@ final class SettingsTemplateRenderTest extends TestCase
 		self::assertStringNotContainsString('href="#"', $html, 'Missing knowledge-base URL must never emit href="#"');
 		self::assertStringNotContainsString('Knowledge base settings', $html);
 	}
+
+	/**
+	 * NN-12: a stored relay token must never reach the DOM. Rows render an
+	 * empty password field with the "keep" placeholder; the authserv-id is a
+	 * plain value (it is not a credential).
+	 */
+	public function testInboundMailRelayTokenInputsNeverCarryAValue(): void
+	{
+		$html = $this->renderPartial('inbound-mail', [
+			'inboundMailStatus' => [
+				'trusted_relays' => [
+					['address' => 'form@example.org', 'has_token' => true, 'dmarc' => false],
+					['address' => 'webmaster@example.org', 'has_token' => false, 'dmarc' => true],
+				],
+				'relay_authserv' => 'mx.example.org',
+			],
+		]);
+		self::assertStringContainsString('name="relay_token"', $html);
+		self::assertDoesNotMatchRegularExpression('/name="relay_token"[^>]*\svalue=/', $html);
+		self::assertStringContainsString('inbound_relay_token_keep', $html);
+		self::assertStringContainsString('value="mx.example.org"', $html);
+		self::assertStringContainsString('data-field="trusted_relays"', $html);
+		self::assertStringContainsString('id="tc-imap-relay-row-template"', $html);
+	}
+
+	/**
+	 * Persona-config gate rule 2: the OFF state renders without phantom rows.
+	 */
+	public function testInboundMailRelayOffStateRendersNoRows(): void
+	{
+		$html = $this->renderPartial('inbound-mail', [
+			'inboundMailStatus' => ['trusted_relays' => [], 'relay_authserv' => ''],
+		]);
+		self::assertStringContainsString('id="tc-imap-relay-card"', $html);
+		self::assertStringContainsString('id="tc-imap-relay-add"', $html);
+		self::assertMatchesRegularExpression('/id="tc-imap-relay-table-wrap"\s+hidden/', $html);
+		self::assertDoesNotMatchRegularExpression('/id="tc-imap-relay-body"[^>]*>\s*<tr/', $html);
+	}
 }

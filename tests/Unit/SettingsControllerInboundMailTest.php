@@ -287,6 +287,64 @@ class SettingsControllerInboundMailTest extends TestCase
 		self::assertSame(403, $r->getStatus());
 	}
 
+	public function testSaveAcceptsRelayRegistryAndNeverEchoesToken(): void
+	{
+		$c = $this->controller();
+		$params = [
+			'address' => 'support@example.com',
+			'dsgvo_ack' => 'yes',
+			'trusted_relays' => json_encode([
+				['address' => 'form@example.org', 'token' => 'relaytoken_1234567890', 'dmarc' => false],
+			]),
+			'relay_authserv' => 'mx.example.org',
+		];
+		$this->request->method('getParam')->willReturnCallback(
+			fn (string $k, $d = null) => $params[$k] ?? $d
+		);
+		$r = $c->inboundImapSave();
+		self::assertSame(200, $r->getStatus());
+		self::assertStringContainsString('"token_enc":"ENC(relaytoken_1234567890)"', $this->store['inbound_imap_trusted_relays_json']);
+		self::assertSame('mx.example.org', $this->store['inbound_imap_relay_authserv']);
+		$data = $r->getData();
+		self::assertSame([['address' => 'form@example.org', 'has_token' => true, 'dmarc' => false]], $data['status']['trusted_relays']);
+		self::assertStringNotContainsString('relaytoken_1234567890', (string)json_encode($data));
+		self::assertSame('mx.example.org', $data['status']['relay_authserv']);
+	}
+
+	public function testSavePinsRelayValidationErrorToField(): void
+	{
+		$c = $this->controller();
+		$params = [
+			'address' => 'support@example.com',
+			'dsgvo_ack' => 'yes',
+			'trusted_relays' => json_encode([['address' => 'form@example.org', 'dmarc' => false]]),
+		];
+		$this->request->method('getParam')->willReturnCallback(
+			fn (string $k, $d = null) => $params[$k] ?? $d
+		);
+		$r = $c->inboundImapSave();
+		$this->assertSame(422, $r->getStatus());
+		$this->assertSame('inbound_err_relay_proof', $r->getData()['fields']['trusted_relays'] ?? null);
+	}
+
+	/**
+	 * NN-13: the registry mutation must stay behind the platform CSRF check.
+	 * A #[NoCSRFRequired] on the method (or its class) would make it
+	 * cross-site forgeable.
+	 */
+	public function testInboundSaveRequiresRequestToken(): void
+	{
+		$src = (string)file_get_contents(dirname(__DIR__, 2) . '/lib/Controller/SettingsController.php');
+		self::assertMatchesRegularExpression(
+			'/((?:[ \t]*#\[[^\]]+\]\s*\n)*)[ \t]*public function inboundImapSave\s*\(/',
+			$src,
+		);
+		preg_match('/((?:[ \t]*#\[[^\]]+\]\s*\n)*)[ \t]*public function inboundImapSave\s*\(/', $src, $m);
+		self::assertStringNotContainsString('NoCSRFRequired', $m[1] ?? '', 'method-level NoCSRFRequired');
+		preg_match('/((?:[ \t]*#\[[^\]]+\]\s*\n)*)[ \t]*class SettingsController\b/', $src, $cm);
+		self::assertStringNotContainsString('NoCSRFRequired', $cm[1] ?? '', 'class-level NoCSRFRequired');
+	}
+
 	public function testEnableRequiresTestPass(): void
 	{
 		$this->store['inbound_imap_address'] = 'support@example.com';
