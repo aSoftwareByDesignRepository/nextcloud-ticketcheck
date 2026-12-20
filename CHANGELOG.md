@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Staff density pass (issue #29):** the staff side now matches the compact level the portal already established. The shared page header drops to a 40px icon tile with an `fs-xl` title, the scope strip goes to `space-2/3`, page and section rhythm to `space-4`, and both card systems (`tc-card` and the dominant `helpdesk-card`) to `space-4` padding with `fs-lg` titles. Dashboard KPI tiles, ticket-detail header, kanban columns, export and settings surfaces follow the same scale; form controls use the family `space-2/4` recipe. A new computed-style density contract pins the targets so a future drift fails CI. The 44px (48px primary/danger) touch floor is unchanged.
+
 ## 2.10.0 - 2026-12-19
 
 ### Added

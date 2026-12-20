@@ -338,7 +338,8 @@ button.helpdesk-project-detail-role-badge {
 
 .helpdesk-project-detail-guest-info-content {
     display: flex;
-    gap: var(--helpdesk-spacing-md);
+    /* #29 density pass — layout gap space-5 → space-3. */
+    gap: var(--tc-space-3);
     align-items: flex-start;
 }
 
@@ -494,22 +495,26 @@ body:has(#app-navigation.helpdesk-nav) #app-content {
 }
 
 /* Ticket detail page */
+/* #29 density pass — expressed in tc-space directly (not the legacy alias):
+   padding space-5 → space-4, bottom margin space-6 → space-5. */
 .ticket-detail-header {
     background: var(--color-main-background);
-    padding: var(--helpdesk-spacing-md) 0;
-    margin: 0 calc(var(--helpdesk-spacing-md) * -1) var(--helpdesk-spacing-lg);
-    padding-left: var(--helpdesk-spacing-md);
-    padding-right: var(--helpdesk-spacing-md);
+    padding: var(--tc-space-4) 0;
+    margin: 0 calc(var(--tc-space-4) * -1) var(--tc-space-5);
+    padding-left: var(--tc-space-4);
+    padding-right: var(--tc-space-4);
     border-bottom: 1px solid var(--color-border);
     box-shadow: var(--tc-shadow-sm, 0 1px 2px color-mix(in srgb, var(--color-main-text) 8%, transparent));
 }
 
 .ticket-detail-breadcrumb {
-    margin-bottom: var(--helpdesk-spacing-md);
+    /* #29 density pass — breadcrumb rhythm space-5 → space-4. */
+    margin-bottom: var(--tc-space-4);
 }
 
 .ticket-detail-section {
-    margin-bottom: var(--helpdesk-spacing-md);
+    /* #29 density pass — section margin space-5 → space-4. */
+    margin-bottom: var(--tc-space-4);
 }
 
 /* Flex gap on the main column already separates cards — avoid double spacing. */
@@ -522,7 +527,8 @@ body:has(#app-navigation.helpdesk-nav) #app-content {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: var(--helpdesk-spacing-md);
+    /* #29 density pass — header row gap space-5 → space-4. */
+    gap: var(--tc-space-4);
     flex-wrap: wrap;
 }
 
@@ -545,7 +551,8 @@ body:has(#app-navigation.helpdesk-nav) #app-content {
 
 .ticket-detail-header__title {
     margin-bottom: var(--helpdesk-spacing-xs);
-    font-size: var(--helpdesk-text-2xl);
+    /* #29 density pass — text-2xl → text-xl, consistent with FM-01. */
+    font-size: var(--helpdesk-text-xl);
 }
 
 .ticket-detail-header__meta {
@@ -1000,7 +1007,8 @@ body.tc-attachment-lightbox-open {
 }
 
 .ticket-detail-quick-actions--top .helpdesk-card__body {
-    padding: var(--helpdesk-spacing-md) var(--helpdesk-spacing-lg);
+    /* #29 density pass — detail card body md/lg → sm (space-4). */
+    padding: var(--helpdesk-spacing-sm);
 }
 
 .ticket-detail-quick-actions-title {
@@ -1527,7 +1535,8 @@ dialog.helpdesk-dialog.ticket-detail-dialog[open]::backdrop {
     min-height: var(--helpdesk-touch-target, 44px);
     height: auto;
     margin: 0;
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — inner control space-2/4 (was space-4/5). */
+    padding: var(--tc-space-2) var(--tc-space-4);
     border: 0;
     border-radius: 0;
     background-color: transparent;
@@ -1905,7 +1914,8 @@ body.helpdesk-nav-open {
 /* Grid system */
 .helpdesk-grid {
     display: grid;
-    gap: var(--helpdesk-spacing-md);
+    /* #29 density pass — grid rhythm space-5 → space-4. */
+    gap: var(--tc-space-4);
 }
 
 .helpdesk-grid--2 {
@@ -2319,15 +2329,19 @@ body.helpdesk-nav-open {
        phone widths (learned: clipped_control_text_at_screen_edge — 320px
        /tickets/create clipped 'Create Customer'/'Create Project' mid-word) */
     flex-wrap: wrap;
-    gap: var(--helpdesk-spacing-md);
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — card header md → sm (space-5 → space-4); bottom
+       stays sm. */
+    gap: var(--helpdesk-spacing-sm);
+    padding: var(--helpdesk-spacing-sm);
     padding-bottom: var(--helpdesk-spacing-sm);
     margin-bottom: 0;
     border-bottom: 1px solid var(--color-border);
 }
 
 .helpdesk-card__title {
-    font-size: var(--helpdesk-text-xl);
+    /* #29 density pass — text-xl → fs-lg, the shared pack's __title canon
+       (shell-chrome.css.tpl). */
+    font-size: var(--helpdesk-text-lg);
     font-weight: 600;
     margin: 0;
     color: var(--color-main-text);
@@ -2342,14 +2356,17 @@ body.helpdesk-nav-open {
 }
 
 .helpdesk-card__body {
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — md → sm (space-5 → space-4). */
+    padding: var(--helpdesk-spacing-sm);
 }
 
 .helpdesk-card__footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: var(--helpdesk-spacing-md);
+    /* #29 density pass — the spec's "footer already sm" baseline was wrong:
+       md → sm, the card chrome level. */
+    gap: var(--helpdesk-spacing-sm);
     padding-top: var(--helpdesk-spacing-sm);
     border-top: 1px solid var(--color-border);
 }
@@ -2808,7 +2825,9 @@ a.tc-btn {
     min-width: var(--tc-touch-min, 44px);
     height: auto;
     margin: 0;
-    padding: 0 var(--helpdesk-spacing-md);
+    /* #29 density pass — family control recipe space-2/4 (was 0/space-5);
+       min-height keeps the 44px touch floor untouched. */
+    padding: var(--tc-space-2) var(--tc-space-4);
     font-family: inherit;
     font-size: var(--helpdesk-text-base);
     font-weight: 500;
@@ -3152,7 +3171,9 @@ select.helpdesk-form-control {
     display: block;
     width: 100%;
     min-height: var(--helpdesk-touch-target);
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — family control recipe space-2/4 (was space-4/5);
+       min-height keeps inputs at the 44px floor. */
+    padding: var(--tc-space-2) var(--tc-space-4);
     font-family: inherit;
     font-size: var(--helpdesk-text-base);
     line-height: 1.5;
@@ -3174,7 +3195,8 @@ input[type="file"].helpdesk-form-control {
 /* Improve file selector button alignment */
 input[type="file"].helpdesk-form-control::file-selector-button {
     height: calc(var(--helpdesk-touch-target) - (var(--helpdesk-spacing-sm) * 2));
-    padding: 0 var(--helpdesk-spacing-md);
+    /* #29 density pass — control inline padding space-5 → space-4. */
+    padding: 0 var(--tc-space-4);
     margin-right: var(--helpdesk-spacing-sm);
     border: 1px solid var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
     border-radius: var(--helpdesk-border-radius-md);
@@ -3280,11 +3302,13 @@ select.helpdesk-form-control:focus-visible {
 }
 
 .helpdesk-customer-form .helpdesk-card + .helpdesk-card {
-    margin-top: var(--helpdesk-spacing-md);
+    /* #29 density pass — card rhythm space-5 → space-4. */
+    margin-top: var(--tc-space-4);
 }
 
+/* #29 density pass — scoped variant must not re-declare the roomy axis. */
 .helpdesk-customer-form .helpdesk-card__header {
-    padding: var(--helpdesk-spacing-md) var(--helpdesk-spacing-lg);
+    padding: var(--helpdesk-spacing-sm);
 }
 
 .helpdesk-customer-form .helpdesk-card__title {
@@ -3294,11 +3318,13 @@ select.helpdesk-form-control:focus-visible {
 }
 
 .helpdesk-customer-form .helpdesk-card__body {
-    padding: var(--helpdesk-spacing-lg);
+    /* #29 density pass — lg → sm (space-6 → space-4). */
+    padding: var(--helpdesk-spacing-sm);
 }
 
 .helpdesk-customer-form .helpdesk-form-group + .helpdesk-form-group {
-    margin-top: var(--helpdesk-spacing-md);
+    /* #29 density pass — form rhythm space-5 → space-4. */
+    margin-top: var(--tc-space-4);
 }
 
 .helpdesk-customer-form .helpdesk-form-help {
@@ -3899,7 +3925,8 @@ input[type="file"].tc-file-input {
 .helpdesk-form-actions input[type="file"]::file-selector-button,
 input[type="file"].tc-file-input::file-selector-button {
     min-height: var(--tc-touch-min, var(--helpdesk-touch-target, 44px));
-    padding: 0 var(--helpdesk-spacing-md);
+    /* #29 density pass — control inline padding space-5 → space-4. */
+    padding: 0 var(--tc-space-4);
     margin-inline-end: var(--helpdesk-spacing-sm);
     border: 1px solid var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
     border-radius: var(--border-radius-element, var(--helpdesk-border-radius-sm));
@@ -4185,8 +4212,9 @@ input[type="file"].tc-file-input:focus-visible {
 .helpdesk-alert {
     display: flex;
     align-items: flex-start;
-    gap: var(--helpdesk-spacing-md);
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — notice rhythm space-5 → space-4. */
+    gap: var(--tc-space-4);
+    padding: var(--tc-space-4);
     border-radius: var(--helpdesk-border-radius-md);
     margin-bottom: var(--helpdesk-spacing-md);
     border-left: 4px solid;
@@ -4544,7 +4572,8 @@ input[type="file"].tc-file-input:focus-visible {
 
 .helpdesk-project-card__stats {
     display: flex;
-    gap: var(--helpdesk-spacing-md);
+    /* #29 density pass — compact inline row gap space-3. */
+    gap: var(--tc-space-3);
     padding: var(--helpdesk-spacing-sm) 0;
     border-top: 1px solid var(--color-border);
     border-bottom: 1px solid var(--color-border);
@@ -4899,7 +4928,8 @@ input[type="file"].tc-file-input:focus-visible {
 }
 
 .helpdesk-table th {
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — compact row recipe space-2/3 (was space-4/5). */
+    padding: var(--tc-space-2) var(--tc-space-3);
     text-align: left;
     font-weight: 600;
     color: var(--color-main-text);
@@ -4908,7 +4938,8 @@ input[type="file"].tc-file-input:focus-visible {
 }
 
 .helpdesk-table td {
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — compact row recipe space-2/3 (was space-4/5). */
+    padding: var(--tc-space-2) var(--tc-space-3);
     border-bottom: 1px solid var(--color-border);
     /* Cells must be allowed to wrap: a nowrap cell can push row actions
        behind the .tc-table-wrap horizontal scroll (table_actions_fit). */
@@ -4952,12 +4983,13 @@ input[type="file"].tc-file-input:focus-visible {
         flex: 1;
     }
 
+    /* #29 density pass — responsive variant converges to the sm base. */
     .helpdesk-customer-form .helpdesk-card__header {
-        padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+        padding: var(--helpdesk-spacing-sm);
     }
 
     .helpdesk-customer-form .helpdesk-card__body {
-        padding: var(--helpdesk-spacing-md);
+        padding: var(--helpdesk-spacing-sm);
     }
 
     .helpdesk-customer-form__project-grid {
@@ -5525,7 +5557,8 @@ input[type="file"].tc-file-input:focus-visible {
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: var(--helpdesk-spacing-lg);
+    /* #29 density pass — metric card space-6 → space-4. */
+    padding: var(--tc-space-4);
     background: var(--color-background-hover);
     border: 2px solid var(--color-border);
     border-radius: var(--helpdesk-border-radius-md);
@@ -5611,7 +5644,10 @@ input[type="file"].tc-file-input:focus-visible {
 
 .helpdesk-table th {
     text-align: left;
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — the second declaration of the same selector
+       converges to the compact row recipe too (NN-11: the twins must not
+       diverge; the first twin is space-2/space-3). */
+    padding: var(--tc-space-2) var(--tc-space-3);
     font-weight: 600;
     font-size: var(--helpdesk-text-sm);
     color: var(--color-text-maxcontrast);
@@ -5620,7 +5656,8 @@ input[type="file"].tc-file-input:focus-visible {
 }
 
 .helpdesk-table td {
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — same convergence as the th twin. */
+    padding: var(--tc-space-2) var(--tc-space-3);
     border-bottom: 1px solid var(--color-border);
     white-space: normal;
 }
@@ -5787,7 +5824,8 @@ input[type="file"].tc-file-input:focus-visible {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — category group md → sm (space-5 → space-4). */
+    padding: var(--helpdesk-spacing-sm);
 }
 
 .kb-category-section .helpdesk-card__title {
@@ -6811,22 +6849,26 @@ input[type="file"].tc-file-input:focus-visible {
     /* Grid adjustments */
     .helpdesk-grid--3 {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--helpdesk-spacing-md);
+        /* #29 density pass — responsive variant converges to the space-4 base. */
+        gap: var(--tc-space-4);
     }
 
     .helpdesk-grid--4 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--helpdesk-spacing-md);
+        /* #29 density pass — responsive variant converges to the space-4 base. */
+        gap: var(--tc-space-4);
     }
 
     .helpdesk-grid--2 {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--helpdesk-spacing-md);
+        /* #29 density pass — responsive variant converges to the space-4 base. */
+        gap: var(--tc-space-4);
     }
 
     /* Card adjustments */
     .helpdesk-card {
-        margin-bottom: var(--helpdesk-spacing-md);
+        /* #29 density pass — mobile card rhythm space-5 → space-4. */
+        margin-bottom: var(--tc-space-4);
     }
 
     /* Page header adjustments */
@@ -7741,13 +7783,15 @@ body.guest-user .helpdesk-card--success , body#body-login:has([data-tc-nav-mode=
 }
 
 body.guest-user .helpdesk-card__header , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-card__header {
-    margin-bottom: var(--helpdesk-spacing-md);
+    /* #29 density pass — margin md → sm (space-5 → space-4). */
+    margin-bottom: var(--helpdesk-spacing-sm);
     padding-bottom: var(--helpdesk-spacing-sm);
     border-bottom: 1px solid var(--color-border);
 }
 
 body.guest-user .helpdesk-card__title , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-card__title {
-    font-size: var(--helpdesk-text-xl);
+    /* #29 density pass — converge the guest override to fs-lg. */
+    font-size: var(--helpdesk-text-lg);
     font-weight: 700;
     margin: 0;
     color: var(--color-main-text, #222);
@@ -7776,7 +7820,8 @@ body.guest-user .helpdesk-btn , body#body-login:has([data-tc-nav-mode="guest"]) 
     align-items: center;
     justify-content: center;
     gap: var(--helpdesk-spacing-xs);
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — guest button converges to the space-2/4 recipe. */
+    padding: var(--tc-space-2) var(--tc-space-4);
     font-size: var(--helpdesk-text-base);
     font-weight: 600;
     border: 2px solid transparent;
@@ -7890,13 +7935,17 @@ body.guest-user .helpdesk-btn--sm , body#body-login:has([data-tc-nav-mode="guest
 }
 
 body.guest-user .helpdesk-btn--lg , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-btn--lg {
-    padding: var(--helpdesk-spacing-md) var(--helpdesk-spacing-lg);
+    /* #29 density pass — FM-08 block-axis ceiling: the family recipe caps
+       block padding at space-4; the size variant keeps its inline identity
+       via min-height + inline padding. */
+    padding: var(--tc-space-2) var(--helpdesk-spacing-lg);
     font-size: var(--helpdesk-text-lg);
     min-height: var(--helpdesk-touch-target-lg);
 }
 
 body.guest-user .helpdesk-btn--xl , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-btn--xl {
-    padding: var(--helpdesk-spacing-lg) var(--helpdesk-spacing-xl);
+    /* #29 density pass — same block-axis cap as --lg (FM-08 AC). */
+    padding: var(--tc-space-2) var(--helpdesk-spacing-xl);
     font-size: var(--helpdesk-text-xl);
     min-height: var(--helpdesk-touch-target-xl);
 }
@@ -7927,7 +7976,8 @@ body.guest-user .helpdesk-form-label--required::after , body#body-login:has([dat
 /* Form controls */
 body.guest-user .helpdesk-form-control , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-form-control {
     width: 100%;
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — guest control converges to the space-2/4 recipe. */
+    padding: var(--tc-space-2) var(--tc-space-4);
     font-size: var(--helpdesk-text-base);
     line-height: 1.5;
     color: var(--color-main-text, #222);
@@ -7966,7 +8016,8 @@ body.guest-user .helpdesk-form-control--error:focus , body#body-login:has([data-
    the tuned select geometry (value text can no longer centre vertically and
    the chevron loses its gutter). Re-assert it at guest specificity. */
 body.guest-user select.helpdesk-form-control , body#body-login:has([data-tc-nav-mode="guest"]) select.helpdesk-form-control {
-    padding: calc((var(--helpdesk-touch-target) - 1em) / 2) var(--helpdesk-spacing-xl) calc((var(--helpdesk-touch-target) - 1em) / 2) var(--helpdesk-spacing-md);
+    /* #29 density pass — text inset md → space-4 (chevron gutter stays xl). */
+    padding: calc((var(--helpdesk-touch-target) - 1em) / 2) var(--helpdesk-spacing-xl) calc((var(--helpdesk-touch-target) - 1em) / 2) var(--tc-space-4);
     line-height: 1em;
 }
 
@@ -8034,7 +8085,8 @@ body.guest-user .helpdesk-personal-form , body#body-login:has([data-tc-nav-mode=
     max-width: 42rem;
 }
 body.guest-user .helpdesk-personal-form .helpdesk-card__body , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-personal-form .helpdesk-card__body {
-    padding: var(--helpdesk-spacing-lg);
+    /* #29 density pass — card body lg → sm (space-4). */
+    padding: var(--helpdesk-spacing-sm);
 }
 body.guest-user .helpdesk-pref-group , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-pref-group {
     margin-bottom: 0;
@@ -8172,7 +8224,8 @@ body.guest-user .helpdesk-badge--priority-low , body#body-login:has([data-tc-nav
 /* Grid system */
 body.guest-user .helpdesk-grid , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-grid {
     display: grid;
-    gap: var(--helpdesk-spacing-md);
+    /* #29 density pass — grid rhythm space-5 → space-4. */
+    gap: var(--tc-space-4);
 }
 
 body.guest-user .helpdesk-grid--2 , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-grid--2 {
@@ -8417,7 +8470,9 @@ body.guest-user .helpdesk-empty__text , body#body-login:has([data-tc-nav-mode="g
    ===================================================== */
 
 body.guest-user .helpdesk-alert , body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-alert {
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — converge the guest copy to the compact base
+       (space-4); the base margin-bottom stays space-5 for both. */
+    padding: var(--tc-space-4);
     border-radius: var(--helpdesk-border-radius-md);
     margin-bottom: var(--helpdesk-spacing-md);
     display: flex;
@@ -9121,7 +9176,8 @@ body.guest-user .portal-kb-hero__search-input , body#body-login:has([data-tc-nav
     border: 1px solid var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
     font-size: var(--helpdesk-text-lg);
     min-height: var(--helpdesk-touch-target-lg);
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — kb search input space-2/4 (was space-4/5). */
+    padding: var(--tc-space-2) var(--tc-space-4);
     border-radius: var(--helpdesk-border-radius-md);
 }
 
@@ -9984,8 +10040,10 @@ body#body-login:has([data-tc-nav-mode="guest"]) #app-content.tc-app--portal-pass
 #app-content.tc-app--portal-password .portal-password__card-body {
 	display: flex;
 	flex-direction: column;
-	gap: var(--tc-space-5, 1.5rem);
-	padding: var(--tc-space-5, 1.5rem);
+	/* #29 density pass — the portal-password card was missed by d66ea30:
+	   gap + padding space-5 → space-4 like the rest of the portal. */
+	gap: var(--tc-space-4, 1rem);
+	padding: var(--tc-space-4, 1rem);
 }
 #app-content.tc-app--portal-password .portal-password__notice {
 	margin: 0;
@@ -9996,7 +10054,8 @@ body#body-login:has([data-tc-nav-mode="guest"]) #app-content.tc-app--portal-pass
 	padding: 0;
 	display: flex;
 	flex-direction: column;
-	gap: var(--tc-space-5, 1.5rem);
+	/* #29 density pass — portal-password rhythm space-5 → space-4. */
+	gap: var(--tc-space-4, 1rem);
 }
 #app-content.tc-app--portal-password .portal-password__step {
 	margin: 0;
@@ -10006,7 +10065,8 @@ body#body-login:has([data-tc-nav-mode="guest"]) #app-content.tc-app--portal-pass
 	gap: var(--tc-space-4, 1rem);
 }
 #app-content.tc-app--portal-password .portal-password__step + .portal-password__step {
-	padding-top: var(--tc-space-5, 1.5rem);
+	/* #29 density pass — step separator space-5 → space-4. */
+	padding-top: var(--tc-space-4, 1rem);
 	border-top: 1px solid var(--color-border);
 }
 #app-content.tc-app--portal-password .portal-password__step-title {
@@ -10285,22 +10345,26 @@ body.guest-user #app-content #app-navigation-toggle , body#body-login:has([data-
     /* Grid adjustments */
     body.guest-user .helpdesk-grid--3 ,     body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-grid--3 {
         grid-template-columns: 1fr;
-        gap: var(--helpdesk-spacing-md);
+        /* #29 density pass — guest responsive variant converges to space-4. */
+        gap: var(--tc-space-4);
     }
 
     body.guest-user .helpdesk-grid--4 ,     body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-grid--4 {
         grid-template-columns: repeat(2, 1fr);
-        gap: var(--helpdesk-spacing-md);
+        /* #29 density pass — guest responsive variant converges to space-4. */
+        gap: var(--tc-space-4);
     }
 
     body.guest-user .helpdesk-grid--2 ,     body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-grid--2 {
         grid-template-columns: 1fr;
-        gap: var(--helpdesk-spacing-md);
+        /* #29 density pass — guest responsive variant converges to space-4. */
+        gap: var(--tc-space-4);
     }
 
     /* Card adjustments */
     body.guest-user .helpdesk-card ,     body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-card {
-        margin-bottom: var(--helpdesk-spacing-md);
+        /* #29 density pass — guest mobile card rhythm space-5 → space-4. */
+        margin-bottom: var(--tc-space-4);
     }
 
     /* Page header adjustments */
@@ -10407,8 +10471,9 @@ body.guest-user #app-content #app-navigation-toggle , body#body-login:has([data-
     }
 
     /* Compact cards */
+    /* #29 density pass — guest mobile body converges to sm (space-4). */
     body.guest-user .helpdesk-card__body ,     body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-card__body {
-        padding: var(--helpdesk-spacing-md);
+        padding: var(--helpdesk-spacing-sm);
     }
 
     body.guest-user .helpdesk-card__actions ,     body#body-login:has([data-tc-nav-mode="guest"]) .helpdesk-card__actions {
@@ -10724,7 +10789,8 @@ body.guest-user .portal-ticket-survey-card .helpdesk-card__title , body#body-log
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: var(--tc-space-5);
+	/* #29 density pass — page rhythm space-5 → space-4. */
+	gap: var(--tc-space-4);
 	outline: none;
 }
 #app-content.tc-app .tc-main > .helpdesk-card,
@@ -10743,12 +10809,15 @@ body.guest-user .portal-ticket-survey-card .helpdesk-card__title , body#body-log
 }
 
 /* Section rhythm + toolbars (portal + staff) */
+/* #29 density pass — section rhythm space-6/space-5 → space-4/space-4.
+   NOTE: .tc-section is declared twice on purpose (see the twin below with
+   the "Keep section divider" comment) — both declarations must move. */
 .tc-section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--tc-space-4);
-	margin-bottom: var(--tc-space-6);
-	padding-bottom: var(--tc-space-5);
+	margin-bottom: var(--tc-space-4);
+	padding-bottom: var(--tc-space-4);
 	border-bottom: 1px solid var(--tc-border, var(--color-border));
 }
 .tc-section:last-of-type,
@@ -10811,7 +10880,8 @@ aside.portal-help-tip {
 	scroll-margin-top: var(--tc-space-6);
 }
 .tc-toolbar {
-	margin-bottom: var(--tc-space-5);
+	/* #29 density pass — toolbar rhythm space-5 → space-4. */
+	margin-bottom: var(--tc-space-4);
 }
 .tc-toolbar__inner {
 	display: flex;
@@ -10875,12 +10945,15 @@ aside.portal-help-tip {
 }
 
 /* Header + breadcrumb */
+/* #29 density pass — header chrome at the portal density level: tighter gap,
+   smaller bottom margin, 40px icon tile, fs-xl title (was space-3/space-5,
+   56px tile, fs-2xl). */
 #app-content.tc-app .tc-page-header,
 .tc-page-header {
 	display: flex;
 	flex-direction: column;
-	gap: var(--tc-space-3);
-	margin-bottom: var(--tc-space-5);
+	gap: var(--tc-space-2);
+	margin-bottom: var(--tc-space-4);
 }
 .tc-breadcrumb {
 	font-size: var(--tc-fs-sm);
@@ -10909,7 +10982,8 @@ aside.portal-help-tip {
 .tc-breadcrumb__sep { color: var(--tc-muted); }
 .tc-page-header__main {
 	display: grid;
-	grid-template-columns: 56px minmax(0, 1fr) auto;
+	/* #29 density pass — first track matches the 40px icon tile. */
+	grid-template-columns: 40px minmax(0, 1fr) auto;
 	gap: var(--tc-space-4);
 	align-items: start;
 }
@@ -10919,22 +10993,33 @@ aside.portal-help-tip {
 .tc-page-header__icon {
 	display: grid;
 	place-items: center;
-	width: 56px;
-	height: 56px;
+	/* #29 density pass — 56px → 40px tile (decorative, not a control). */
+	width: 40px;
+	height: 40px;
 	border-radius: var(--tc-radius-md);
 	background: var(--tc-tint-info);
 	color: var(--tc-accent-ink, var(--color-primary-element, #0082c9));
 }
-.tc-page-header__icon-svg { width: 28px; height: 28px; }
+.tc-page-header__icon-svg { width: 20px; height: 20px; }
 .tc-page-header__text h1 {
 	margin: 0;
-	font-size: var(--tc-fs-2xl);
+	/* #29 density pass — fs-2xl → fs-xl, matching the portal/compact level. */
+	font-size: var(--tc-fs-xl);
 	line-height: var(--tc-line-tight);
 	font-weight: 600;
 	/* Long unbreakable words (e.g. German compounds) must hyphenate/wrap
 	   at narrow widths instead of bleeding past the header. */
 	overflow-wrap: break-word;
 	hyphens: auto;
+}
+/* #29 density pass — the pack steps its h1 down one size at ≤480px
+   (2xl→xl). Ticketcheck's base is already compacted to fs-xl, so the
+   faithful convergence is one step below: fs-lg (the FM-01 AC floor).
+   Keeps long German compounds inside the 40px-track layout. */
+@media (max-width: 480px) {
+	.tc-page-header__text h1 {
+		font-size: var(--tc-fs-lg);
+	}
 }
 .tc-page-header__lead,
 .tc-page-lead {
@@ -11177,12 +11262,15 @@ aside.portal-help-tip {
 }
 
 /* Scope strip */
+/* #29 density pass — converge to the shared pack's values verbatim
+   (shell-chrome.css.tpl: `.{p}-scope-strip` = space-2 padding / space-3
+   inline, space-2 gap); fs-sm kept. */
 .tc-scope-strip {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--tc-space-3);
-	padding: var(--tc-space-3) var(--tc-space-4);
+	gap: var(--tc-space-2);
+	padding: var(--tc-space-2) var(--tc-space-3);
 	background: var(--tc-bg-card);
 	border: 1px solid var(--tc-border);
 	border-radius: var(--tc-radius-sm);
@@ -11322,7 +11410,8 @@ aside.portal-help-tip {
 	margin: 0;
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--tc-space-3) var(--tc-space-5);
+	/* #29 density pass — compact row rhythm space-3/space-5 → space-2/space-3. */
+	gap: var(--tc-space-2) var(--tc-space-3);
 }
 .tc-stage__list li {
 	display: flex;
@@ -11432,10 +11521,27 @@ aside.portal-help-tip {
 	border: 1px solid var(--tc-border);
 	border-radius: var(--tc-radius-md);
 	box-shadow: var(--tc-shadow-sm);
-	padding: var(--tc-space-5);
+	/* #29 density pass — card base space-5 → space-4 (__body already 4). */
+	padding: var(--tc-space-4);
 }
 .tc-card__body {
 	padding: var(--tc-space-4);
+}
+/* #29 density pass — empty/denied states are excluded from the sweep
+   (NN-09). They share .tc-card for chrome, so pin their pre-pass effective
+   airiness explicitly; the base card compaction must not leak into them.
+   access-denied.php and needs-role.php render .tc-card.tc-denied__card, and
+   .tc-denied .tc-card declares no padding of its own.
+   NOTE: canon assigns space-7 to empty-state padding, but the effective
+   cascade value before this pass was space-5 (helpdesk-empty is declared
+   earlier). Preserving the observed value keeps this pass behavior-neutral
+   on excluded surfaces; moving them to canon space-7 is a separate,
+   intentional visual decision. */
+.tc-card.tc-empty-state,
+.tc-card.helpdesk-empty,
+.tc-denied .tc-card,
+.tc-denied__card {
+	padding: var(--tc-space-5);
 }
 .tc-card--interactive {
 	display: block;
@@ -11473,8 +11579,10 @@ aside.portal-help-tip {
 .tc-app .tc-fieldset.tc-app-policy-admins {
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-element);
-	padding: 1rem 1.25rem 1.25rem;
-	margin: 0 0 1.25rem;
+	/* #29 density pass — literal rem values → design tokens (NN-03).
+	   1rem → space-4, 1.25rem → space-5 (nearest step on the 4px grid). */
+	padding: var(--tc-space-4) var(--tc-space-5) var(--tc-space-5);
+	margin: 0 0 var(--tc-space-5);
 	background: color-mix(in srgb, var(--color-main-background) 96%, var(--color-primary-element) 4%);
 }
 
@@ -11493,9 +11601,11 @@ aside.portal-help-tip {
 	display: flex;
 	flex-direction: column;
 	gap: var(--tc-space-4);
-	/* Keep section divider/spacing from the shared rhythm block above. */
-	margin-bottom: var(--tc-space-6);
-	padding-bottom: var(--tc-space-5);
+	/* Keep section divider/spacing from the shared rhythm block above.
+	   #29 density pass — twin declaration follows the same space-4 rhythm
+	   (NN-11: the twins must never diverge). */
+	margin-bottom: var(--tc-space-4);
+	padding-bottom: var(--tc-space-4);
 	border-bottom: 1px solid var(--tc-border, var(--color-border));
 }
 .tc-section--close {
@@ -12863,7 +12973,8 @@ button.tc-nav-toggle {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
-		gap: var(--tc-space-3);
+		/* #29 density pass — phone override converges to the new base gap. */
+		gap: var(--tc-space-2);
 	}
 	/* Lift main out of the row wrapper into the header column. The nav toggle
 	   is a direct header child BEFORE the breadcrumb in DOM order, so visual
@@ -12878,13 +12989,15 @@ button.tc-nav-toggle {
 	.tc-page-header__main {
 		grid-template-columns: auto minmax(0, 1fr);
 	}
+	/* #29 density pass — phone icon converges to the 40px tile; it is
+	   decorative, the 44px floor applies to the action row below. */
 	.tc-page-header__icon {
-		width: 44px;
-		height: 44px;
+		width: 40px;
+		height: 40px;
 	}
 	.tc-page-header__icon-svg {
-		width: 24px;
-		height: 24px;
+		width: 20px;
+		height: 20px;
 	}
 	.tc-page-header__actions {
 		grid-column: 1 / -1;
@@ -13151,14 +13264,15 @@ button.tc-nav-toggle {
 	max-width: 16px;
 	max-height: 16px;
 }
+/* #29 density pass — icon clamp follows the 40px tile (was 32px). */
 #app-content.tc-app svg.tc-page-header__icon-svg,
 .tc-page-header__icon-svg {
-	width: 32px;
-	height: 32px;
-	min-width: 32px;
-	min-height: 32px;
-	max-width: 32px;
-	max-height: 32px;
+	width: 20px;
+	height: 20px;
+	min-width: 20px;
+	min-height: 20px;
+	max-width: 20px;
+	max-height: 20px;
 }
 
 /* Quickstart */
@@ -13195,7 +13309,9 @@ body.tc-modal-open {
 	width: 100%;
 	max-height: 90vh;
 	overflow: auto;
-	padding: var(--tc-space-5);
+	/* #29 density pass — dialog padding space-5 → space-4. Dialogs mount in
+	   the top layer, so this rule must stay #app-content-independent. */
+	padding: var(--tc-space-4);
 }
 .tc-modal__dialog--wide {
 	max-width: min(1080px, 96vw);
@@ -13824,8 +13940,10 @@ body:has(#app-content.tc-app) {
 	border-color: var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
 }
 
-/* #29 density pass — portal-home KPIs run one step tighter than the shared
-   dashboard chrome (staff dashboard keeps its roomier floor). */
+/* #29 density pass — dashboard + portal-home KPIs share the compact level
+   (8rem floor, space-4 bottom). The staff dashboard was the last roomy one;
+   the portal-home target is copied verbatim. */
+#app-content.tc-app--dashboard .tc-dashboard-kpi,
 #app-content.tc-app--portal-home .tc-dashboard-kpi {
 	padding-bottom: var(--tc-space-4, 1rem);
 	min-height: 8rem;
@@ -14250,12 +14368,16 @@ body.guest-user .portal-shortcut__chevron svg , body#body-login:has([data-tc-nav
 	font-weight: 600;
 }
 /* Portal pages: consistent vertical rhythm between landmark sections */
+/* #29 density pass — this ID-scoped rhythm is a THIRD .tc-section
+   declaration; it must follow the same space-4 target as the two twins
+   (NN-11), otherwise portal sections keep the roomy 32px margin on top of
+   the .tc-main gap. */
 #app-content.tc-app--portal-home .tc-main > .helpdesk-card,
 #app-content.tc-app--portal-home .tc-main > .tc-section,
 #app-content.tc-app--portal-create .tc-main > .tc-section,
 #body-guest .tc-main > .tc-section,
 #body-guest .tc-main > .helpdesk-card {
-	margin-bottom: var(--tc-space-6);
+	margin-bottom: var(--tc-space-4);
 }
 #app-content.tc-app--portal-ticket-detail .portal-ticket-reply-closed .helpdesk-card__body > p:last-child,
 #body-guest .portal-ticket-reply-closed .helpdesk-card__body > p:last-child {
@@ -14611,7 +14733,10 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 }
 #app-content.tc-app table.tc-table th,
 #app-content.tc-app table.tc-table td {
-	padding: var(--tc-space-3);
+	/* #29 density pass — this ID-scoped rule is the EFFECTIVE owner of the
+	   list row height (it beats .helpdesk-table), so the compact row recipe
+	   must land here too: space-2 block / space-3 inline (FM-06 target). */
+	padding: var(--tc-space-2) var(--tc-space-3);
 	border-bottom: 1px solid var(--tc-border);
 	text-align: start;
 	vertical-align: middle;
@@ -14648,6 +14773,15 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 	border: 1px solid var(--tc-border);
 	border-radius: var(--tc-radius-md);
 	background: var(--tc-bg-card);
+}
+/* #29 density pass — the ≤800px `.helpdesk-card { margin-bottom: space-5 }`
+   and the stacked-card `+` margin must not double this list's own row gap
+   (principle 21; rendered-surface `card-sibling-margin` contract). The gap
+   owns the rhythm inside the list. */
+#app-content.tc-app .tc-list-cards > li.tc-card,
+#app-content.tc-app .tc-list-cards > li.helpdesk-card {
+	margin-top: 0;
+	margin-bottom: 0;
 }
 #app-content.tc-app .tc-card-data {
 	margin: 0;
@@ -15767,7 +15901,9 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 	background: var(--tc-tint-info);
 	border: 1px solid var(--tc-border);
 	color: var(--tc-text);
-	padding: var(--tc-space-6) var(--tc-space-5);
+	/* #29 density pass — kb hero space-6/5 → space-4/4, mirroring the
+	   portal hero already shipped by d66ea30. */
+	padding: var(--tc-space-4);
 	border-radius: var(--tc-radius-md);
 	text-align: center;
 	box-shadow: var(--tc-shadow-sm);
@@ -16263,7 +16399,8 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 #app-content.tc-app .tc-kanban {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: var(--tc-space-4);
+	/* #29 density pass — column gap space-4 → space-3. */
+	gap: var(--tc-space-3);
 	align-items: start;
 }
 #app-content.tc-app .tc-kanban__column {
@@ -16319,7 +16456,8 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 	}
 }
 #app-content.tc-app .tc-kanban__column-header {
-	padding: var(--tc-space-3) var(--tc-space-4);
+	/* #29 density pass — column header density space-3 uniform. */
+	padding: var(--tc-space-3);
 	border-bottom: 1px solid var(--tc-kanban-border);
 	background: var(--tc-kanban-header-bg);
 }
@@ -16785,7 +16923,8 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 }
 #app-content.tc-app--tickets .tc-tickets-filters__saved,
 #app-content.tc-app--tickets-kanban .tc-tickets-filters__saved {
-	margin-top: var(--tc-space-5);
+	/* #29 density pass — saved-views block space-5 → space-4. */
+	margin-top: var(--tc-space-4);
 	padding-top: var(--tc-space-4);
 	border-top: 1px solid var(--color-border, var(--tc-border));
 }
@@ -16900,7 +17039,8 @@ button[aria-busy="true"],
 }
 #content[class*="app-ticketcheck"] .helpdesk-card + .helpdesk-card,
 #content[class*="app-ticketcheck"] .helpdesk-mb-md + .helpdesk-card {
-	margin-top: var(--tc-space-5);
+	/* #29 density pass — stacked-card rhythm space-5 → space-4. */
+	margin-top: var(--tc-space-4);
 }
 /* Gap-managed containers (grid/flex): the stacked-card margin above must not
    leak in, otherwise every card except the first is pushed down and the first
@@ -17341,7 +17481,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 #app-content.tc-app--settings .tc-settings {
 	display: flex;
 	flex-direction: column;
-	gap: var(--tc-space-6, 1.5rem);
+	/* #29 density pass — settings rhythm space-6 → space-4. */
+	gap: var(--tc-space-4, 1rem);
 }
 #app-content.tc-app--settings .tc-settings .tc-section + .tc-section {
 	margin-top: 0;
@@ -17728,7 +17869,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--tc-space-4, 1rem);
-	margin-bottom: var(--tc-space-5, 1.25rem);
+	/* #29 density pass — settings rhythm space-5 → space-4 (FM-09). */
+	margin-bottom: var(--tc-space-4, 1rem);
 }
 #app-content.tc-app--settings .settings-app-access-preview__stat {
 	flex: 1 1 140px;
@@ -17767,7 +17909,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 #app-content.tc-app--settings .settings-app-access-preview__columns {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-	gap: var(--tc-space-5, 1.25rem);
+	/* #29 density pass — settings rhythm space-5 → space-4 (FM-09). */
+	gap: var(--tc-space-4);
 	align-items: start;
 }
 #app-content.tc-app--settings .settings-app-access-preview__column {
@@ -18641,7 +18784,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 #app-content.tc-app--export .tc-export {
     display: flex;
     flex-direction: column;
-    gap: var(--helpdesk-spacing-lg);
+    /* #29 density pass — export rhythm space-6 → space-4. */
+    gap: var(--tc-space-4);
     max-width: 52rem;
 }
 
@@ -18653,7 +18797,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 
 #app-content.tc-app--export .tc-export__prefill-notice {
     margin: 0;
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — control inline padding space-5 → space-4. */
+    padding: var(--helpdesk-spacing-sm) var(--tc-space-4);
     border: 1px solid var(--color-border);
     border-inline-start: 4px solid var(--color-primary-element);
     border-radius: var(--helpdesk-border-radius-md);
@@ -18669,7 +18814,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 #app-content.tc-app--export .tc-export__steps {
     display: flex;
     flex-direction: column;
-    gap: var(--helpdesk-spacing-lg);
+    /* #29 density pass — step rhythm space-6 → space-4. */
+    gap: var(--tc-space-4);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -18681,7 +18827,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 }
 
 #app-content.tc-app--export .tc-export__step-card {
-    padding: var(--helpdesk-spacing-md);
+    /* #29 density pass — filter card space-5 → space-4. */
+    padding: var(--tc-space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--helpdesk-border-radius-md);
     background: var(--color-main-background);
@@ -18692,7 +18839,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
     display: flex;
     align-items: flex-start;
     gap: var(--helpdesk-spacing-sm);
-    margin-bottom: var(--helpdesk-spacing-md);
+    /* #29 density pass — export rhythm space-5 → space-4 (FM-09). */
+    margin-bottom: var(--tc-space-4);
 }
 
 #app-content.tc-app--export .tc-export__step-badge {
@@ -18725,8 +18873,9 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 }
 
 #app-content.tc-app--export .tc-export__scope-panel {
-    margin-top: var(--helpdesk-spacing-md);
-    padding: var(--helpdesk-spacing-md);
+    margin-top: var(--tc-space-4);
+    /* #29 density pass — panel space-5 → space-4. */
+    padding: var(--tc-space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--helpdesk-border-radius-md);
     background: var(--color-background-hover);
@@ -18756,7 +18905,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
     flex-wrap: wrap;
     align-items: center;
     gap: var(--helpdesk-spacing-sm);
-    margin-bottom: var(--helpdesk-spacing-md);
+    /* #29 density pass — export rhythm space-5 → space-4 (FM-09). */
+    margin-bottom: var(--tc-space-4);
 }
 
 #app-content.tc-app--export .tc-export__preset-select {
@@ -18809,7 +18959,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
     align-items: center;
     gap: var(--helpdesk-spacing-sm);
     min-height: var(--helpdesk-touch-target);
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — choice card inline space-5 → space-4. */
+    padding: var(--helpdesk-spacing-sm) var(--tc-space-4);
     border: 1px solid var(--tc-form-border, var(--color-border-maxcontrast, var(--color-border)));
     border-radius: var(--helpdesk-border-radius-md);
     background: var(--color-main-background);
@@ -18852,7 +19003,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
     align-items: flex-start;
     gap: var(--helpdesk-spacing-sm);
     min-height: var(--helpdesk-touch-target);
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — choice row inline space-5 → space-4. */
+    padding: var(--helpdesk-spacing-sm) var(--tc-space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--helpdesk-border-radius-md);
     background: var(--color-main-background);
@@ -18985,7 +19137,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 #app-content.tc-app--export .tc-export-field__input {
     min-height: var(--helpdesk-touch-target, 44px);
     line-height: 1.5;
-    padding: var(--helpdesk-spacing-sm) var(--helpdesk-spacing-md);
+    /* #29 density pass — family control recipe space-2/4 (was space-4/5). */
+    padding: var(--tc-space-2) var(--tc-space-4);
 }
 
 #app-content.tc-app--export .tc-export-field__shell--with-icon .tc-export-field__input {
@@ -19001,7 +19154,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
     cursor: pointer;
     caret-color: transparent;
     width: 100%;
-    padding-inline: var(--helpdesk-spacing-md);
+    /* #29 density pass — control inset space-5 → space-4 (FM-08/09). */
+    padding-inline: var(--tc-space-4);
     padding-inline-end: 2.75rem;
 }
 
@@ -19029,7 +19183,8 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
     line-height: 1em;
     padding-top: calc((var(--helpdesk-touch-target, 44px) - 1em) / 2);
     padding-bottom: calc((var(--helpdesk-touch-target, 44px) - 1em) / 2);
-    padding-left: var(--helpdesk-spacing-md);
+    /* #29 density pass — text inset space-5 → space-4 (chevron gutter stays xl). */
+    padding-left: var(--tc-space-4);
     padding-right: var(--helpdesk-spacing-xl);
     background-image: var(--icon-triangle-s-dark, url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b6b6b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e"));
     background-repeat: no-repeat;

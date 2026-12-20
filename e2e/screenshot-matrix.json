@@ -240,7 +240,6 @@
       "id": "settings-inbound-review",
       "path": "/settings/inbound-mail/review",
       "states": [
-        "populated",
         "empty"
       ],
       "dark": true
