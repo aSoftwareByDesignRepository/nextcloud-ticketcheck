@@ -133,7 +133,7 @@ final class InboundMailOAuthService
 
 	private function callbackUrl(): string
 	{
-		return $this->url->linkToRouteAbsolute('ticketcheck.settings.inboundImapOAuthCallback');
+		return $this->url->linkToRouteAbsolute('ticketcheck.settings.inboundImapOauthCallback');
 	}
 
 	/**
