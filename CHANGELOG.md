@@ -5,13 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Changed
-
-- **Staff density pass (issue #29):** the staff side now matches the compact level the portal already established. The shared page header drops to a 40px icon tile with an `fs-xl` title, the scope strip goes to `space-2/3`, page and section rhythm to `space-4`, and both card systems (`tc-card` and the dominant `helpdesk-card`) to `space-4` padding with `fs-lg` titles. Dashboard KPI tiles, ticket-detail header, kanban columns, export and settings surfaces follow the same scale; form controls use the family `space-2/4` recipe. A new computed-style density contract pins the targets so a future drift fails CI. The 44px (48px primary/danger) touch floor is unchanged.
-
-## 2.10.0 - 2026-12-19
+## 2.10.0 - 2026-12-20
 
 ### Added
 
@@ -21,12 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Inbound retry safety:** a crash between creating a ticket or comment from incoming mail and recording the result could duplicate it on the automatic retry. The inbound dedupe hash is now stored on the created object under a unique index, so a retry recovers the existing ticket/comment instead of creating a second one.
+- **Shell bottom padding on short views:** the app content wrapper could shrink inside the scrollport and clamp the bottom padding on views shorter than one viewport; it now keeps its content height (pinned by a new e2e contract).
 
 ### Changed
 
 - **Project name in ticket notification emails (issue #34):** ticket-scoped mails — new ticket, assignment, customer reply, comment, status change, update and SLA alerts — now name the ticket's project in the subject (`[TicketCheck] [Project] …`) and carry a "Project" row in the body, so members of several projects can tell which project a mail belongs to at a glance. The subject segment is header-sanitized before it reaches the wire.
 - **Portal create-ticket density (issue #29):** the guest create form's project/template picker cards and card chrome are compacted to the design-system density level (space-2/3 padding, one-baseline name+meta, md radius); card header/body padding and form rhythm move from space-5 to space-4. The 44px touch floor is unchanged.
 - **Portal density beyond create (issue #29):** the same compact-unit treatment now covers the remaining guest portal surfaces — the Knowledge Base hero band and article cards, the "Your Tickets" rows on the portal home, the KB section rhythm, and the portal-home KPI cards (portal-scoped override, staff dashboard unchanged). All spacing stays on design-system tokens; the 44px touch floor is unchanged.
+- **Staff density pass (issue #29):** the staff side now matches the compact level the portal already established. The shared page header drops to a 40px icon tile with an `fs-xl` title, the scope strip goes to `space-2/3`, page and section rhythm to `space-4`, and both card systems (`tc-card` and the dominant `helpdesk-card`) to `space-4` padding with `fs-lg` titles. Dashboard KPI tiles, ticket-detail header, kanban columns, export and settings surfaces follow the same scale; form controls use the family `space-2/4` recipe. A new computed-style density contract pins the targets so a future drift fails CI. The 44px (48px primary/danger) touch floor is unchanged.
 
 ## 2.9.1 - 2026-12-17
 
