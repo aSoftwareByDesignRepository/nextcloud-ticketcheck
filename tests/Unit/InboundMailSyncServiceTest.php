@@ -217,6 +217,84 @@ class InboundMailSyncServiceTest extends TestCase
 	}
 
 	/**
+	 * FM-02 fetch spy: a CID-embedded signature image (part 2 — INLINE,
+	 * Content-ID, no filename) must never be fetched. The wire script has
+	 * no BODY[2] reply at all; if the client issued that fetch the tagged
+	 * replies would desynchronize and the test would fail. The processor
+	 * sees exactly the named attachment — no `.bin` placeholder.
+	 */
+	public function testEmbeddedPartsAreNeverFetched(): void
+	{
+		$header = "From: customer@example.com\r\nTo: support@example.com\r\nSubject: Beleg\r\nMessage-ID: <m8@x>\r\n\r\n";
+		$body = 'See attached.';
+		$bodyStruct = '(("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" ' . strlen($body) . ' 1)'
+			. '("IMAGE" "PNG" NIL "<siglogo@x>" NIL "BASE64" 64 NIL ("INLINE" NIL) NIL)'
+			. '("APPLICATION" "PDF" ("NAME" "a.pdf") NIL NIL "BASE64" 8 NIL ("ATTACHMENT" ("FILENAME" "a.pdf")) NIL)'
+			. ' "MIXED")';
+		$pdfB64 = base64_encode('pdfdata');
+
+		$pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		self::assertIsArray($pair);
+		[$clientEnd, $serverEnd] = $pair;
+		stream_set_blocking($clientEnd, true);
+		stream_set_timeout($clientEnd, 5);
+		fwrite($serverEnd,
+			"* 6 EXISTS\r\n* OK [UIDVALIDITY 42] ok\r\n* OK [UIDNEXT 52] ok\r\nT0001 OK SELECT\r\n"
+			. "* SEARCH 51\r\nT0002 OK SEARCH\r\n"
+			. '* 1 FETCH (UID 51 INTERNALDATE "10-Oct-2026 12:00:00 +0000" FLAGS () BODY[HEADER] {' . strlen($header) . "}\r\n"
+			. $header . ")\r\nT0003 OK FETCH\r\n"
+			. '* 1 FETCH (BODYSTRUCTURE ' . $bodyStruct . ")\r\nT0004 OK FETCH\r\n"
+			// Body leaf: part 1.
+			. '* 1 FETCH (BODY[1] {' . strlen($body) . "}\r\n" . $body . ")\r\nT0005 OK FETCH\r\n"
+			// Part 2 is CID-embedded — the wire carries NO BODY[2] reply.
+			// Named attachment leaf: part 3.
+			. '* 1 FETCH (BODY[3] {' . strlen($pdfB64) . "}\r\n" . $pdfB64 . ")\r\nT0006 OK FETCH\r\n"
+			. "T0007 OK STORE\r\n"
+		);
+		$client = ImapSyncClient::fromStream($clientEnd);
+
+		$seen = [];
+		$this->processor->expects(self::once())
+			->method('processInboundMessage')
+			->with(
+				self::anything(),
+				InboundMessage::CHANNEL_IMAP,
+				51,
+				42,
+				self::anything()
+			)
+			->willReturnCallback(function (array $msg, string $channel, int $uid, int $uidv, array $options) use (&$seen) {
+				$seen = [$msg, $options];
+				return ['action' => InboundMessage::ACTION_TICKET_CREATED, 'ticket_id' => 7];
+			});
+
+		$uploads = $this->createMock(AttachmentUploadService::class);
+		$uploads->method('validateUploadedFile')->willReturn([
+			'success' => true,
+			'mimeType' => 'application/pdf',
+			'originalName' => 'a.pdf',
+		]);
+		$service = new InboundMailSyncService(
+			$this->mailboxConfig,
+			new InboundMailAuthService($this->mailboxConfig, $this->createMock(ITimeFactory::class), $this->createMock(LoggerInterface::class)),
+			$this->processor,
+			new InboundAttachmentIngestService($uploads, $this->createMock(TicketService::class), $this->createMock(LoggerInterface::class)),
+			$this->locking,
+			$this->createMock(LoggerInterface::class),
+		);
+
+		$r = $service->sync(static fn (array $connect) => ['ok' => true, 'client' => $client]);
+		self::assertSame('ok', $r['status']);
+		self::assertSame(1, $r['created']);
+		[$msg, $options] = $seen;
+		self::assertSame('customer@example.com', $msg['from']);
+		self::assertStringContainsString('See attached', $msg['text']);
+		self::assertSame(['a.pdf'], $options['attachments']['names'] ?? null);
+		self::assertSame([], $options['attachments']['rejected'] ?? null);
+		fclose($serverEnd);
+	}
+
+	/**
 	 * Issue #11 regression: declared part charset + RFC 2047 display name.
 	 * A text/plain part declared ISO-8859-15 must be converted by its OWN
 	 * charset (0xA4 = €), and the encoded-word From name must arrive

@@ -134,18 +134,78 @@ class ImapSyncClientTest extends TestCase
 		self::assertSame('2', $img['partId']);
 		self::assertTrue($img['inline']);
 		self::assertSame('cid1@x', $img['cid']);
-		self::assertTrue($img['attachment']);
+		// FM-01: a CID-referenced inline image is body content (signature
+		// logo), not a fetchable attachment — even with a filename param.
+		self::assertFalse($img['attachment']);
 	}
 
-	public function testFlattenNonTextPartWithoutFilenameIsAttachment(): void
+	public function testFlattenSignatureCidImageIsNotAttachment(): void
+	{
+		// Signature/tracking-pixel shape: CID + inline disposition, no name.
+		$sexp = '(("text" "html" NIL NIL NIL "7BIT" 100 5)'
+			. '("image" "gif" NIL "<sig@x>" NIL "base64" 800 NIL ("inline" NIL) NIL) "related")';
+		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
+		self::assertCount(2, $parts);
+		self::assertFalse($parts[1]['attachment']);
+		self::assertSame('sig@x', $parts[1]['cid']);
+	}
+
+	public function testFlattenQuotedMessagePartIsNotAttachment(): void
+	{
+		// message/rfc822 (quoted/forwarded mail) can never pass upload
+		// validation — must not reach planFetch at all.
+		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
+			. '("message" "rfc822" NIL NIL NIL "7BIT" 4200 NIL NIL NIL) "mixed")';
+		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
+		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
+		self::assertCount(0, $attachments);
+	}
+
+	public function testFlattenMobileInlinePhotoIsAttachment(): void
+	{
+		// Phone clients inline real photos: filename, inline disposition,
+		// no CID — still a user-meaningful file.
+		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
+			. '("image" "jpeg" ("name" "photo.jpg") NIL NIL "base64" 90000 NIL ("inline" ("filename" "photo.jpg")) NIL) "related")';
+		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
+		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
+		self::assertCount(1, $attachments);
+		self::assertSame('photo.jpg', $attachments[0]['filename']);
+		self::assertTrue($attachments[0]['inline']);
+	}
+
+	public function testFlattenTextAttachmentIsAttachment(): void
+	{
+		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
+			. '("text" "plain" ("name" "notes.txt") NIL NIL "7BIT" 300 8 ("attachment" ("filename" "notes.txt")) NIL) "mixed")';
+		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
+		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
+		self::assertCount(1, $attachments);
+		self::assertSame('notes.txt', $attachments[0]['filename']);
+	}
+
+	public function testFlattenCidWithAttachmentDispositionIsAttachment(): void
+	{
+		// Some clients stamp a CID even on real attachments — an explicit
+		// attachment disposition wins over the CID heuristic.
+		$sexp = '(("text" "html" NIL NIL NIL "7BIT" 100 5)'
+			. '("application" "pdf" ("name" "doc.pdf") "<att@x>" NIL "base64" 5000 NIL ("attachment" ("filename" "doc.pdf")) NIL) "mixed")';
+		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
+		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
+		self::assertCount(1, $attachments);
+		self::assertSame('doc.pdf', $attachments[0]['filename']);
+	}
+
+	public function testFlattenUnnamedPartWithoutDispositionIsNotAttachment(): void
 	{
 		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
 			. '("application" "octet-stream" NIL NIL NIL "base64" 42 NIL NIL NIL) "mixed")';
 		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
 		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		self::assertCount(1, $attachments);
-		self::assertSame('', $attachments[0]['filename']);
-		self::assertSame('application', $attachments[0]['type']);
+		// FM-01: unnamed part without attachment disposition — a placeholder,
+		// not a file. planFetch would only ignore it anyway.
+		self::assertCount(0, $attachments);
+		self::assertFalse($parts[1]['attachment']);
 	}
 
 	public function testParseBodyStructureGarbage(): void

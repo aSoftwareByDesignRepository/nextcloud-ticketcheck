@@ -741,9 +741,15 @@ final class ImapSyncClient
 				$type = strtolower((string)($part['type'] ?? ''));
 				$subtype = strtolower((string)($part['subtype'] ?? ''));
 				$disposition = strtolower((string)($part['disposition'] ?? ''));
-				$isAttachment = $filename !== ''
-					|| $disposition === 'attachment'
-					|| ($type !== '' && $type !== 'text' && $type !== 'message');
+				// A CID-referenced inline resource is body content, not a
+				// file. message/* leaves (quoted or forwarded mail) can never
+				// pass upload validation — fetching them only produced
+				// rejection noise. Unnamed parts without an attachment
+				// disposition are placeholders, not user-meaningful files.
+				$embedded = $cid !== '' && $disposition !== 'attachment';
+				$isAttachment = !$embedded
+					&& !in_array($type, ['multipart', 'message'], true)
+					&& ($filename !== '' || $disposition === 'attachment');
 				// All leaf parts are emitted — text leaves carry the body and
 				// attachment-flagged leaves feed planFetch. Filtering text
 				// leaves here would force a BODY.PEEK[TEXT] fallback that

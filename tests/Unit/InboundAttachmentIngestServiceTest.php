@@ -73,10 +73,34 @@ class InboundAttachmentIngestServiceTest extends TestCase
 		self::assertSame('message_too_large', $plan['rejected'][0]['reason']);
 	}
 
-	public function testPlanFetchDefaultsMissingFilename(): void
+	public function testPlanFetchIgnoresMissingFilename(): void
 	{
+		// FM-02 AC-2: unnamed parts are ignored — never fetched under a
+		// synthetic `attachment-N.bin` name and never counted as rejections.
 		$plan = InboundAttachmentIngestService::planFetch([$this->part(['filename' => ''])]);
-		self::assertSame('attachment-2.bin', $plan['fetch'][0]['name']);
+		self::assertSame([], $plan['fetch']);
+		self::assertSame([], $plan['rejected']);
+		self::assertSame([['partId' => '2', 'reason' => 'unnamed']], $plan['ignored']);
+	}
+
+	public function testPlanFetchIgnoresEmptyParts(): void
+	{
+		$plan = InboundAttachmentIngestService::planFetch([$this->part(['size' => 0])]);
+		self::assertSame([], $plan['fetch']);
+		self::assertSame([], $plan['rejected']);
+		self::assertSame([['partId' => '2', 'reason' => 'empty']], $plan['ignored']);
+	}
+
+	public function testPlanFetchIgnoredPartsDoNotConsumeCaps(): void
+	{
+		// Ignored leaves must not eat the part/message budgets for real files.
+		$parts = [$this->part(['partId' => '2', 'filename' => ''])];
+		for ($i = 0; $i < InboundAttachmentIngestService::MAX_PARTS; $i++) {
+			$parts[] = $this->part(['partId' => (string)($i + 3), 'filename' => "f{$i}.pdf"]);
+		}
+		$plan = InboundAttachmentIngestService::planFetch($parts);
+		self::assertCount(InboundAttachmentIngestService::MAX_PARTS, $plan['fetch']);
+		self::assertSame([], $plan['rejected']);
 	}
 
 	public function testPlanFetchSanitizesFilename(): void

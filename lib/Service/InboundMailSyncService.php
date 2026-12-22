@@ -274,6 +274,20 @@ final class InboundMailSyncService
 			$attachmentPlan = InboundAttachmentIngestService::planFetch(
 				array_values(array_filter($parts, static fn (array $p): bool => !empty($p['attachment'])))
 			);
+			if ($attachmentPlan['ignored'] !== []) {
+				$ignoredByReason = [];
+				foreach ($attachmentPlan['ignored'] as $ig) {
+					$reason = (string)$ig['reason'];
+					$ignoredByReason[$reason] = ($ignoredByReason[$reason] ?? 0) + 1;
+				}
+				// Part ids only — never filenames (customer data).
+				$this->logger->debug('Inbound message: non-file MIME parts ignored', [
+					'app' => 'ticketcheck',
+					'uid' => $uid,
+					'ignored' => $ignoredByReason,
+					'partIds' => array_map(static fn (array $i): string => (string)$i['partId'], $attachmentPlan['ignored']),
+				]);
+			}
 
 			// Body text: fetch the best text leaf, falling back to TEXT.
 			// Decode by the part's declared Content-Transfer-Encoding AND

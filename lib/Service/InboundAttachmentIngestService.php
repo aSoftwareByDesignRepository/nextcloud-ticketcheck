@@ -39,19 +39,28 @@ final class InboundAttachmentIngestService
 	 * (unit tested without a socket).
 	 *
 	 * @param list<array{partId: string, size: int, filename: string, encoding?: string, inline?: bool}> $parts
-	 * @return array{fetch: list<array{partId: string, encoding: string, size: int, name: string, inline: bool}>, rejected: list<array{name: string, reason: string}>}
+	 * @return array{fetch: list<array{partId: string, encoding: string, size: int, name: string, inline: bool}>, rejected: list<array{name: string, reason: string}>, ignored: list<array{partId: string, reason: 'unnamed'|'empty'}>}
 	 */
 	public static function planFetch(array $parts): array
 	{
 		$fetch = [];
 		$rejected = [];
+		$ignored = [];
 		$wireTotal = 0;
 		foreach ($parts as $part) {
 			$name = InboundMailClassifier::sanitizeFilename((string)($part['filename'] ?? ''));
+			$partId = (string)($part['partId'] ?? '');
+			// Unnamed parts can never pass extension validation — fetching
+			// them only produced `attachment-N.bin (fetch_failed)` noise.
 			if ($name === '') {
-				$name = 'attachment-' . (string)($part['partId'] ?? 'x') . '.bin';
+				$ignored[] = ['partId' => $partId, 'reason' => 'unnamed'];
+				continue;
 			}
 			$size = (int)($part['size'] ?? 0);
+			if ($size <= 0) {
+				$ignored[] = ['partId' => $partId, 'reason' => 'empty'];
+				continue;
+			}
 			// BODYSTRUCTURE size is decoded octets; base64 parts travel ~4/3
 			// larger on the wire — the cap applies to what we'd fetch.
 			$wire = strtolower((string)($part['encoding'] ?? '')) === 'base64'
@@ -79,7 +88,7 @@ final class InboundAttachmentIngestService
 			];
 		}
 
-		return ['fetch' => $fetch, 'rejected' => $rejected];
+		return ['fetch' => $fetch, 'rejected' => $rejected, 'ignored' => $ignored];
 	}
 
 	/**
@@ -147,6 +156,13 @@ final class InboundAttachmentIngestService
 			$raw = $fetchPart($uid, (string)$part['partId'], self::MAX_PART_WIRE_BYTES);
 			if ($raw === null) {
 				$rejected[] = ['name' => $name, 'reason' => 'fetch_failed'];
+				$this->logger->warning('Inbound attachment fetch failed', [
+					'app' => 'ticketcheck',
+					'uid' => $uid,
+					'partId' => (string)$part['partId'],
+					'name' => $name,
+					'declared_size' => (int)($part['size'] ?? 0),
+				]);
 				continue;
 			}
 			$tmp = self::decodeToTempFile($raw, (string)$part['encoding']);
