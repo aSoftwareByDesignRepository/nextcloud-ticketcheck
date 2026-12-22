@@ -43,6 +43,7 @@ class GuestIdentityService
         private readonly GuestAuditMapper $audit,
         private readonly \OCA\Ticketcheck\Db\CommentMapper $comments,
         private readonly IDBConnection $db,
+        private readonly ?AttachmentCleanupService $attachmentCleanup = null,
     ) {
     }
 
@@ -140,6 +141,19 @@ class GuestIdentityService
     {
         $i = $this->requireIdentity($id);
         $email = (string)$i->getEmail();
+        // PM-09-AC3 (BQ-W5-2): erase exactly the files this identity uploaded,
+        // wherever they live - never another uploader's files on its tickets.
+        // Files first: a failure must never block the identity erase itself.
+        $attachmentCleanup = ['files_deleted' => 0, 'rows_deleted' => 0];
+        if ($this->attachmentCleanup !== null) {
+            try {
+                $attachmentCleanup = $this->attachmentCleanup->cleanupUploadedBy(
+                    PortalActorResolver::actorForIdentity($id)
+                );
+            } catch (\Throwable) {
+                // Retried by the admin sweep; the identity erase proceeds.
+            }
+        }
         $this->db->beginTransaction();
         try {
             $this->sessions->deleteByIdentityId($id);
@@ -161,7 +175,11 @@ class GuestIdentityService
             $i->setStatus(self::STATUS_ERASED);
             $i->setUpdatedAt(new \DateTime());
             $this->identities->update($i);
-            $this->audit->log($actor, 'identity_erased', 'portal:' . $id, ['email_hash' => hash('sha256', $email)]);
+            $this->audit->log($actor, 'identity_erased', 'portal:' . $id, [
+                'email_hash' => hash('sha256', $email),
+                'attachment_files_deleted' => (int) ($attachmentCleanup['files_deleted'] ?? 0),
+                'attachment_rows_deleted' => (int) ($attachmentCleanup['rows_deleted'] ?? 0),
+            ]);
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();

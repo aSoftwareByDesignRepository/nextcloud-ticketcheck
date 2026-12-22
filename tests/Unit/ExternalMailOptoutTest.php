@@ -50,6 +50,17 @@ final class ExternalMailOptoutTest extends TestCase
                 return true;
             }
         );
+        $appConfig->method('searchKeys')->willReturnCallback(
+            fn (string $app, string $prefix = '', bool $lazy = false): array => array_values(array_filter(
+                array_keys($this->store),
+                static fn (string $key): bool => str_starts_with($key, $prefix)
+            ))
+        );
+        $appConfig->method('deleteKey')->willReturnCallback(
+            function (string $app, string $key): void {
+                unset($this->store[$key]);
+            }
+        );
         return $appConfig;
     }
 
@@ -136,6 +147,56 @@ final class ExternalMailOptoutTest extends TestCase
         $ticket->setCustomerName('Ext');
         self::assertTrue($service->sendTicketCreatedNotification($ticket));
         self::assertSame(['ext@customer.de'], $this->sentTo);
+    }
+
+    // ---------- PM-06 global tier ----------
+
+    public function testThirdPerTicketOptoutEscalatesToGlobal(): void
+    {
+        $s = $this->service();
+        $hash = substr(hash('sha256', 'ext@customer.de'), 0, 32);
+        $s->optOut(1, $hash);
+        $s->optOut(2, $hash);
+        self::assertFalse($s->isGloballyOptedOut('ext@customer.de'), 'two opt-outs stay per-ticket');
+        $s->optOut(3, $hash);
+        self::assertTrue($s->isGloballyOptedOut('EXT@CUSTOMER.DE'), 'third opt-out suppresses globally');
+    }
+
+    public function testGlobalOptoutSuppressesEveryTicketEvenWithoutLocalOptout(): void
+    {
+        $optout = $this->service();
+        $optout->optOutGlobal('ext@customer.de');
+
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->expects(self::never())->method('recordExternalLegSend');
+        $service = $this->buildEmailService($optout, $outbox);
+
+        self::assertFalse($service->sendTicketCreatedNotification($this->extTicket()));
+        self::assertSame([], $this->sentTo);
+    }
+
+    public function testGlobalOptoutSuppressesDigest(): void
+    {
+        $optout = $this->service();
+        $optout->optOutGlobal('ext@customer.de');
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->expects(self::never())->method('recordExternalLegDigest');
+        $service = $this->buildEmailService($optout, $outbox);
+        self::assertFalse($service->sendExternalLegDigest($this->extTicket(), 'ext@customer.de', 2));
+    }
+
+    public function testGlobalOptoutListIsHashedAndClearable(): void
+    {
+        $s = $this->service();
+        $hash = substr(hash('sha256', 'ext@customer.de'), 0, 32);
+        $s->optOutGlobal('ext@customer.de');
+        self::assertSame([$hash], $s->globalOptoutHashes());
+        self::assertStringNotContainsString('customer.de', implode(',', $s->globalOptoutHashes()));
+        $s->clearGlobalOptout('../../etc');
+        self::assertSame([$hash], $s->globalOptoutHashes(), 'malformed hash is ignored');
+        $s->clearGlobalOptout($hash);
+        self::assertSame([], $s->globalOptoutHashes());
+        self::assertFalse($s->isGloballyOptedOut('ext@customer.de'));
     }
 
     // ---------- controller states ----------

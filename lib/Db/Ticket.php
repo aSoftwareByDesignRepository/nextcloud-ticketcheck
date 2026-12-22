@@ -68,6 +68,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setSourceRef(string|null $sourceRef)
  * @method string|null getInboundMsgHash()
  * @method void setInboundMsgHash(string|null $inboundMsgHash)
+ * @method bool getSenderUnverified()
+ * @method void setSenderUnverified(bool $senderUnverified)
  */
 class Ticket extends Entity
 {
@@ -146,6 +148,9 @@ class Ticket extends Entity
     /** @var string|null Inbound dedupe hash of the mail that created this ticket (effects ledger) */
     protected $inboundMsgHash;
 
+    /** @var bool Inbound From was not authenticated; customer_id stays unbound (W1 PM-01) */
+    protected $senderUnverified;
+
     // Available statuses (simplified)
     public const STATUS_NEW = 'new';
     public const STATUS_IN_PROGRESS = 'in_progress';
@@ -195,6 +200,7 @@ class Ticket extends Entity
         $this->addType('geoLng', 'float');
         $this->addType('sourceRef', 'string');
         $this->addType('inboundMsgHash', 'string');
+        $this->addType('senderUnverified', 'boolean');
     }
 
     /**

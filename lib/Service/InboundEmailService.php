@@ -22,6 +22,7 @@ use OCA\Ticketcheck\Db\InboundMessage;
 use OCA\Ticketcheck\Db\InboundMessageMapper;
 use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Service\TicketCategoryService;
+use OCA\Ticketcheck\Support\Mail\ReplyRouting;
 use OCP\L10N\IFactory as L10NFactory;
 use Psr\Log\LoggerInterface;
 
@@ -58,6 +59,7 @@ class InboundEmailService
 		private HelpdeskProjectMapper $projectMapper,
 		private L10NFactory $l10nFactory,
 		private ?TicketCategoryService $ticketCategories = null,
+		private ?BounceHandlingService $bounces = null,
 	) {
 	}
 
@@ -282,7 +284,7 @@ class InboundEmailService
 		}
 
 		try {
-			$result = $this->process($msg, $row, $opts);
+			$result = $this->process($msg, $row, $opts, $channel);
 		} catch (\Throwable $e) {
 			$this->logger->error('Inbound message processing failed', ['exception' => $e]);
 			$action = (int)$row->getAttempts() >= self::MAX_ATTEMPTS
@@ -313,13 +315,31 @@ class InboundEmailService
 	 * @param InboundOpts $opts
 	 * @return array{action: string, ticket_id?: int, comment_id?: int}
 	 */
-	private function process(array $msg, InboundMessage $row, array $opts): array
+	private function process(array $msg, InboundMessage $row, array $opts, string $channel): array
 	{
 		$l = $this->l10nFactory->get('ticketcheck');
 		$from = strtolower(trim((string)($msg['from'] ?? '')));
 		$subject = trim((string)($msg['subject'] ?? ''));
 		$inboundAddress = $this->mailboxConfig->inboundAddress();
 		$cfg = $this->mailboxConfig->mailboxConfig();
+
+		// 0. Delivery-status notifications (W4 follow-up, PM-07-AC3): machine
+		// mail that must never become a ticket. Handled before the automated
+		// check, which would otherwise just discard the bounce signal.
+		$dsn = InboundMailClassifier::extractDeliveryStatus(
+			$from,
+			(string)($msg['rawHeader'] ?? ''),
+			(string)($msg['text'] ?? ''),
+		);
+		if ($dsn !== null) {
+			$bounce = $this->bounces?->handle($dsn) ?? ['hard' => $dsn['hard'], 'outbox_id' => null, 'suppressed' => false];
+			$this->finish(
+				$row,
+				InboundMessage::ACTION_IGNORED_BOUNCE,
+				error: $dsn['hard'] ? 'hard_bounce' : 'soft_bounce',
+			);
+			return ['action' => InboundMessage::ACTION_IGNORED_BOUNCE];
+		}
 
 		// 1. Automated mail — never auto-replied to, marked \Seen (terminal).
 		if (InboundMailClassifier::isAutomated($msg, $inboundAddress)) {
@@ -346,24 +366,21 @@ class InboundEmailService
 		$body .= $this->attachmentSummary($opts['attachments'] ?? null, $l);
 		$recipients = array_merge($msg['to'] ?? [], $msg['cc'] ?? []);
 
-		// 3. Address target: tokenized/legacy plus-address in To OR Cc.
-		$target = InboundMailClassifier::extractReplyTarget($recipients, $inboundAddress);
-		if ($target === null) {
-			// 3b. Thread anchor (NH-04): token-bound Message-IDs in
-			// In-Reply-To / References survive gateways that strip +tags
-			// or mangle subjects. The token is verified in processReply
-			// exactly like an address token — a fabricated reference
-			// classifies ignored_bad_token, never a comment.
-			$target = InboundMailClassifier::extractThreadTarget((string)($msg['rawHeader'] ?? ''));
-		}
-		$ticketId = null;
-		if ($target !== null) {
-			$ticketId = $target['id'];
-		} elseif (!$cfg['require_reply_token']) {
-			// From-only subject fallback — disabled in token-required mode
-			// because a bare #id + forged From is the spoofing primitive.
-			$ticketId = InboundMailClassifier::extractSubjectTicketId($subject);
-		}
+		// 3. Ticket reference, one precedence implementation (PM-05):
+		// address target (tokenized/legacy plus-address in To OR Cc), then
+		// thread anchor (NH-04: token-bound Message-IDs survive gateways that
+		// strip +tags or mangle subjects), then the from-only subject number
+		// when the token-required policy is off (a bare #id + forged From is
+		// the spoofing primitive). The token is verified in processReply.
+		$route = ReplyRouting::inboundTarget(
+			$recipients,
+			$inboundAddress,
+			(string)($msg['rawHeader'] ?? ''),
+			$subject,
+			$cfg['require_reply_token'],
+		);
+		$target = $route['target'];
+		$ticketId = $route['ticketId'];
 
 		if ($ticketId !== null) {
 			return $this->processReply($msg, $row, $ticketId, $target, $body, $opts);
@@ -375,7 +392,7 @@ class InboundEmailService
 			return ['action' => InboundMessage::ACTION_IGNORED_POLICY];
 		}
 
-		return $this->processCreate($msg, $row, $from, $subject, $body, $recipients, $opts, $l);
+		return $this->processCreate($msg, $row, $from, $subject, $body, $recipients, $opts, $l, $channel);
 	}
 
 	/**
@@ -399,29 +416,32 @@ class InboundEmailService
 		$activeId = (int)$ticket->getId();
 		$customerEmail = strtolower(trim((string)$ticket->getCustomerEmail()));
 
-		// HMAC token verification — bound to the ACTIVE ticket's customer so
-		// a leaked address can't be paired with a forged From (ARGUS-04).
-		if ($target !== null && !empty($target['token'])) {
-			if (!$this->replyTokens->verify($ticketId, (string)$target['token'], $customerEmail)) {
-				$this->finish($row, InboundMessage::ACTION_IGNORED_BAD_TOKEN, error: 'token_mismatch');
-				return ['action' => InboundMessage::ACTION_IGNORED_BAD_TOKEN];
-			}
-		} elseif ($target !== null && $target['legacy']) {
-			$cfg = $this->mailboxConfig->mailboxConfig();
-			if ($cfg['require_reply_token']) {
-				$this->finish($row, InboundMessage::ACTION_IGNORED_BAD_TOKEN, error: 'token_required');
-				return ['action' => InboundMessage::ACTION_IGNORED_BAD_TOKEN];
-			}
+		// HMAC token verification is bound to the ACTIVE ticket's customer so
+		// a leaked address can't be paired with a forged From (ARGUS-04). The
+		// pure decision lives in ReplyRouting (PM-05), shared with the matrix.
+		$tokenValid = $target !== null && !empty($target['token'])
+			? $this->replyTokens->verify($ticketId, (string)$target['token'], $customerEmail)
+			: true;
+		$cfg = $this->mailboxConfig->mailboxConfig();
+		$decision = ReplyRouting::replyDecision(
+			$target,
+			$customerEmail,
+			$from,
+			$cfg['require_reply_token'],
+			$tokenValid,
+		);
+		if ($decision['outcome'] === ReplyRouting::OUTCOME_BAD_TOKEN) {
+			$this->finish($row, InboundMessage::ACTION_IGNORED_BAD_TOKEN, error: $decision['reason']);
+			return ['action' => InboundMessage::ACTION_IGNORED_BAD_TOKEN];
+		}
+		if ($decision['legacyAccepted']) {
 			$this->logger->info('Inbound legacy +{id} reply accepted (no token)', [
 				'app' => 'ticketcheck',
 				'ticket_id' => $ticketId,
 			]);
 		}
-
-		// Sender authz: only the ticket's customer may comment — agent mail
-		// must never fabricate customer comments (From is spoofable).
-		if ($customerEmail === '' || $customerEmail !== $from) {
-			$this->finish($row, InboundMessage::ACTION_IGNORED_UNAUTHORIZED, error: 'sender_mismatch');
+		if ($decision['outcome'] === ReplyRouting::OUTCOME_UNAUTHORIZED) {
+			$this->finish($row, InboundMessage::ACTION_IGNORED_UNAUTHORIZED, error: $decision['reason']);
 			return ['action' => InboundMessage::ACTION_IGNORED_UNAUTHORIZED];
 		}
 
@@ -467,7 +487,7 @@ class InboundEmailService
 	 * @param InboundOpts $opts
 	 * @return array{action: string, ticket_id?: int, comment_id?: int}
 	 */
-	private function processCreate(array $msg, InboundMessage $row, string $from, string $subject, string $body, array $recipients, array $opts, \OCP\IL10N $l): array
+	private function processCreate(array $msg, InboundMessage $row, string $from, string $subject, string $body, array $recipients, array $opts, \OCP\IL10N $l, string $channel): array
 	{
 		// Runaway-create breakers (spec §9.6). Terminal on purpose: a cap that
 		// only delays isn't a breaker; mail stays UNSEEN for humans.
@@ -518,11 +538,38 @@ class InboundEmailService
 			$category = Ticket::CATEGORY_GENERAL;
 		}
 
-		// A verified relay claim is still an unauthenticated identity claim
-		// (forgeable From + relay-asserted Reply-To): it drives the customer
-		// fields but never binds to a stored identity (api-security §10,
-		// NN-06/BQ-02). The pending finding-1 fix owns the From-side rule.
-		$customer = !empty($msg['relayApplied']) ? null : $this->customerMapper->findByEmail($from);
+		// Sender trust (W1 PM-01, MOMOS finding 1): From is a claim, never an
+		// identity. It is verified only by a relay proof (applied above) or a
+		// DMARC pass scoped to the receiving MX. The signed webhook proves the
+		// channel, not the mail author, so it is not verification by itself.
+		// Unverified senders keep the claimed address but never bind
+		// customer_id, and the ticket carries the marker.
+		$relayApplied = !empty($msg['relayApplied']);
+		$rawHeader = (string)($msg['rawHeader'] ?? '');
+		// A repeated or ambiguous From header verifies nothing: the MTA
+		// evaluates one From, a loose parser could pick another. This holds
+		// on every channel: the webhook headers blob is relayed from the
+		// original mail, so its From is the same kind of claim.
+		$claimedFrom = InboundMailClassifier::singleFromAddress($rawHeader);
+		$senderVerified = $relayApplied
+			|| ($claimedFrom !== null
+				&& $claimedFrom === $from
+				&& InboundMailClassifier::senderDmarcPasses(
+					$rawHeader,
+					$this->mailboxConfig->relayAuthservId(),
+					$from,
+				));
+		if (!$senderVerified
+			&& $channel === InboundMessage::CHANNEL_IMAP
+			&& ($this->mailboxConfig->mailboxConfig()['verify_policy'] ?? 'mark') === 'review') {
+			// PM-02: quarantine instead of creating. Terminal review item;
+			// the mail stays UNSEEN for a human.
+			$this->finish($row, InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED, error: 'sender_unverified');
+			return ['action' => InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED];
+		}
+		// A relay claim drives the customer fields but never binds a stored
+		// identity (api-security §10, NN-06/BQ-02).
+		$customer = (!$relayApplied && $senderVerified) ? $this->customerMapper->findByEmail($from) : null;
 		$fromName = trim((string)($msg['fromName'] ?? ''));
 		$title = $subject !== '' ? mb_strcut($subject, 0, 200, 'UTF-8') : $l->t('inbound_no_subject');
 
@@ -532,6 +579,7 @@ class InboundEmailService
 			'customer_email' => $from,
 			'customer_name' => $fromName !== '' ? $fromName : $from,
 			'customer_id' => $customer !== null ? (int)$customer->getId() : null,
+			'sender_unverified' => !$senderVerified,
 			'project_id' => $projectId,
 			'category' => $category,
 			// Effects ledger: at-most-once side effect across stale reclaims.
@@ -552,6 +600,14 @@ class InboundEmailService
 		// closes the email-first loop (MH-19). Fan-out happens inside
 		// TicketService::createTicketFromEmail (soft-fail dispatcher).
 		$this->finish($row, InboundMessage::ACTION_TICKET_CREATED, ticketId: $ticketId);
+		if (!$senderVerified) {
+			// Structured marker only: never the address or message content.
+			$this->logger->info('Inbound sender unverified', [
+				'app' => 'ticketcheck',
+				'action' => 'sender_unverified',
+				'ticket_id' => $ticketId,
+			]);
+		}
 		$this->logger->info('Inbound email: ticket created', ['app' => 'ticketcheck', 'ticket_id' => $ticketId]);
 
 		return ['action' => InboundMessage::ACTION_TICKET_CREATED, 'ticket_id' => $ticketId];

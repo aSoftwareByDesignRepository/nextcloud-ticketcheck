@@ -12,9 +12,11 @@ use OCA\Ticketcheck\Service\SettingsSectionCatalog;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
+use OCA\Ticketcheck\Service\ExternalMailOptoutService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IGroup;
 use OCP\IGroupManager;
@@ -162,6 +164,17 @@ class SettingsControllerEmailSettingsTest extends TestCase
         self::assertSame('no', $captured['weekly_digest_enabled'] ?? null);
         self::assertSame('no', $captured['inbound_email_enabled'] ?? null);
         self::assertSame('support@example.com', $captured['inbound_email_address'] ?? null);
+    }
+
+    public function testMailStatusSectionRendersEmptyStateWithoutService(): void
+    {
+        $response = $this->controller->section('mail-status');
+        self::assertSame(200, $response->getStatus());
+        $params = $response->getParams();
+        self::assertSame([], $params['mailStatus']['events']);
+        self::assertSame([], $params['mailStatusBundle']);
+        self::assertSame(0, $params['mailStatus']['review_count']);
+        self::assertSame(0, $params['mailStatus']['outbox_pending']);
     }
 
     public function testUpdateAppAccessRejectsUnknownGroups(): void
@@ -371,7 +384,7 @@ class SettingsControllerEmailSettingsTest extends TestCase
      * callback on the same mock — a saved 'no' can never be read back.
      * All other dependencies still come from setUp.
      */
-    private function makeEmailControllerWithConfigStore(array &$store): SettingsController
+    private function makeEmailControllerWithConfigStore(array &$store, ?ExternalMailOptoutService $optout = null): SettingsController
     {
         $config = $this->createMock(IConfig::class);
         $config->method('setAppValue')->willReturnCallback(
@@ -405,6 +418,8 @@ class SettingsControllerEmailSettingsTest extends TestCase
             $this->createMock(\OCA\Ticketcheck\Service\LicenseService::class),
             new SettingsSectionCatalog(),
             $this->createMock(IUserSession::class),
+            null, null, null, null, null, null, null, null, null, null, null, null,
+            $optout,
         );
     }
 
@@ -562,6 +577,76 @@ class SettingsControllerEmailSettingsTest extends TestCase
         self::assertSame('no', $data['saved_values']['ticket_assignment_email_enabled'] ?? null);
     }
 
+    // --- PM-06 (W4): global address cap + suppression admin list ---------
+
+    public function testUpdateEmailPersistsAddressCapAndClearsSelectedSuppression(): void
+    {
+        $store = [];
+        $hash = str_repeat('a', 32);
+        // Real service over an in-memory appconfig store: it is final, and the
+        // clear must be proven on real state, not a doubled class.
+        $appStore = ['extmail_optout_global:' . $hash => '1700000000'];
+        $appConfig = $this->createMock(IAppConfig::class);
+        $appConfig->method('searchKeys')->willReturnCallback(
+            static function (string $app, string $prefix = '', bool $lazy = false) use (&$appStore): array {
+                return array_values(array_filter(
+                    array_keys($appStore),
+                    static fn (string $key): bool => str_starts_with($key, $prefix)
+                ));
+            }
+        );
+        $appConfig->method('getValueString')->willReturnCallback(
+            static function (string $app, string $key, string $default = '', bool $lazy = false) use (&$appStore): string {
+                return $appStore[$key] ?? $default;
+            }
+        );
+        $appConfig->method('deleteKey')->willReturnCallback(
+            static function (string $app, string $key) use (&$appStore): void {
+                unset($appStore[$key]);
+            }
+        );
+        $optout = new ExternalMailOptoutService($this->createMock(IConfig::class), $appConfig, $this->createMock(IURLGenerator::class));
+        $controller = $this->makeEmailControllerWithConfigStore($store, $optout);
+
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'external_leg_global_hourly_cap' => '5',
+            'clear_suppressed' => [$hash],
+        ];
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('5', $store['external_leg_global_hourly_cap'] ?? null);
+        self::assertSame([], $optout->globalOptoutHashes(), 'selected suppression cleared');
+        self::assertSame([], $response->getData()['saved_values']['suppressed_addresses'] ?? null);
+    }
+
+    public function testUpdateEmailRejectsInvalidAddressCapBeforeWrite(): void
+    {
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'external_leg_global_hourly_cap' => '1001',
+        ];
+        $this->stubEmailRequestParams($params);
+        $this->config->expects(self::never())->method('setAppValue');
+
+        $response = $this->controller->updateEmail();
+
+        self::assertSame(422, $response->getStatus());
+        self::assertSame('external_leg_global_hourly_cap_invalid', $response->getData()['error'] ?? null);
+    }
+
     // --- FM-07 (email-attachment-fidelity): attachment egress controls ----
 
     /** Reject before ANY write — a bad cap must not half-persist. */
@@ -696,6 +781,48 @@ class SettingsControllerEmailSettingsTest extends TestCase
         $settings = $params['emailSettings'] ?? [];
         self::assertSame('no', $settings['email_attachments_enabled'] ?? null);
         self::assertSame('1048576', $settings['email_attachments_max_total_bytes'] ?? null);
+    }
+
+    public function testEmailSettingsPayloadExposesAddressCapAndHashedSuppressions(): void
+    {
+        // PM-06: the GET surface must hand the cap field and the hashed list to
+        // the template (POST-only would strand them after a reload).
+        $store = ['external_leg_global_hourly_cap' => '7'];
+        $hash = str_repeat('b', 32);
+        $controller = $this->makeEmailControllerWithConfigStore($store, $this->realOptoutWithHash($hash));
+
+        $response = $controller->section('email');
+        $params = method_exists($response, 'getParams') ? $response->getParams() : [];
+        $settings = $params['emailSettings'] ?? [];
+        self::assertSame('7', $settings['external_leg_global_hourly_cap'] ?? null);
+        self::assertSame([$hash], $settings['suppressed_addresses'] ?? null);
+    }
+
+    /** Real (final) opt-out service over an in-memory appconfig store holding one global hash. */
+    private function realOptoutWithHash(string $hash): ExternalMailOptoutService
+    {
+        $appStore = ['extmail_optout_global:' . $hash => '1700000000'];
+        $appConfig = $this->createMock(IAppConfig::class);
+        $appConfig->method('searchKeys')->willReturnCallback(
+            static function (string $app, string $prefix = '', bool $lazy = false) use (&$appStore): array {
+                return array_values(array_filter(
+                    array_keys($appStore),
+                    static fn (string $key): bool => str_starts_with($key, $prefix)
+                ));
+            }
+        );
+        $appConfig->method('getValueString')->willReturnCallback(
+            static function (string $app, string $key, string $default = '', bool $lazy = false) use (&$appStore): string {
+                return $appStore[$key] ?? $default;
+            }
+        );
+        $appConfig->method('deleteKey')->willReturnCallback(
+            static function (string $app, string $key) use (&$appStore): void {
+                unset($appStore[$key]);
+            }
+        );
+
+        return new ExternalMailOptoutService($this->createMock(IConfig::class), $appConfig, $this->createMock(IURLGenerator::class));
     }
 }
 

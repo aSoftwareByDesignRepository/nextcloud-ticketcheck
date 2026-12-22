@@ -78,6 +78,7 @@ class EntitySchemaDriftIntegrationTest extends TestCase
 			'inbound messages: customer_addr' => ['helpdesk_inbound_msgs', 'customer_addr'],
 			'inbound effects: tickets.inbound_msg_hash' => ['helpdesk_tickets', 'inbound_msg_hash'],
 			'inbound effects: comments.inbound_msg_hash' => ['helpdesk_comments', 'inbound_msg_hash'],
+			'sender trust: tickets.sender_unverified' => ['helpdesk_tickets', 'sender_unverified'],
 		];
 	}
 

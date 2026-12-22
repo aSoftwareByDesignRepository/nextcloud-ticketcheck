@@ -625,6 +625,7 @@ TicketCheck (финансируемый проект NEXTICK) финансиру
 		<job>OCA\Ticketcheck\BackgroundJob\InboundMailSyncJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\InboundMailRetentionJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\PortalMailOutboxJob</job>
+		<job>OCA\Ticketcheck\BackgroundJob\CustomerMailOutboxJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\PortalRetentionJob</job>
 		<job>OCA\Ticketcheck\BackgroundJob\ExternalMailDigestJob</job>
 	</background-jobs>
@@ -671,6 +672,8 @@ TicketCheck (финансируемый проект NEXTICK) финансиру
 		<command>OCA\Ticketcheck\Command\ConfigExportCommand</command>
 		<command>OCA\Ticketcheck\Command\ConfigImportCommand</command>
 		<command>OCA\Ticketcheck\Command\ConfigReconcileCommand</command>
+		<command>OCA\Ticketcheck\Command\AttachmentsReportCommand</command>
+		<command>OCA\Ticketcheck\Command\AttachmentsSweepCommand</command>
 	</commands>
 
 	<repair-steps>

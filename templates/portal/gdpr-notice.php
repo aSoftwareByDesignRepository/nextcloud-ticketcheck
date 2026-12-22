@@ -26,6 +26,7 @@ $dismissed = !empty($_['gdpr_notice_dismissed']);
 	<div class="tc-banner__content">
 		<p id="gdpr-notice-title" class="tc-banner__title"><?php p($l->t('privacy_data_protection')); ?></p>
 		<p class="tc-banner__text"><?php p($l->t('privacy_notice_text')); ?></p>
+		<p class="tc-banner__text"><?php p($l->t('privacy_notice_mail_copies')); ?></p>
 	</div>
 	<button type="button" class="helpdesk-btn helpdesk-btn--primary tc-banner__action"
 		id="gdpr-notice-accept"

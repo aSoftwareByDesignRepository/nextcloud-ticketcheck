@@ -173,6 +173,24 @@ class AttachmentMapper extends QBMapper
     /**
      * Count attachments uploaded by a user since a given time (portal rate limiting).
      */
+    /** Every attachment row (storage report, PM-09). @return list<Attachment> */
+    public function findAllAttachments(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')->from($this->getTableName())->orderBy('id', 'ASC');
+        return $this->findEntities($qb);
+    }
+
+    /** Every attachment uploaded by one actor (identity erase, PM-09). @return list<Attachment> */
+    public function findByUploadedBy(string $uploadedBy): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')->from($this->getTableName())
+            ->where($qb->expr()->eq('uploaded_by', $qb->createNamedParameter($uploadedBy)))
+            ->orderBy('id', 'ASC');
+        return $this->findEntities($qb);
+    }
+
     public function countRecentByUserId(string $userId, \DateTime $since): int
     {
         $qb = $this->db->getQueryBuilder();

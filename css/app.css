@@ -3718,6 +3718,12 @@ textarea.helpdesk-form-control {
     line-height: 1;
 }
 
+/* Sender trust marker (W1 PM-01): inbound From was not authenticated */
+.helpdesk-badge--unverified {
+    background: var(--tc-tint-warning);
+    color: var(--tc-warning-text);
+}
+
 /* Select — NC triangle icon when available (theme-aware); fallback SVG uses muted ink */
 select.helpdesk-form-control {
     appearance: none;
@@ -20859,3 +20865,15 @@ textarea {
    height so the space-7 bottom padding is never clamped inside one viewport
    (shell_wrapper_shrink_bottom_gap). */
 #app-content-wrapper { flex-shrink: 0; }
+
+/* Mail diagnostics bundle (PM-08): long redacted JSON must scroll, not widen the page. */
+.tc-mail-status-bundle {
+	max-height: 24rem;
+	overflow: auto;
+	padding: 0.75rem;
+	border-radius: var(--border-radius);
+	background: var(--color-background-dark);
+	font-size: 0.8125rem;
+	white-space: pre-wrap;
+	word-break: break-word;
+}

@@ -134,6 +134,7 @@ class InboundEmailServicePipelineTest extends TestCase
 			->with(self::callback(fn (array $d) =>
 				$d['customer_email'] === 'customer@example.com'
 				&& $d['project_id'] === null
+				&& $d['sender_unverified'] === true
 				&& str_contains($d['description'], 'Please help me')
 			))
 			->willReturn($ticket);
@@ -142,6 +143,190 @@ class InboundEmailServicePipelineTest extends TestCase
 		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $r['action']);
 		self::assertSame(55, $r['ticket_id']);
 		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $this->finishedAction);
+	}
+
+	public function testUnverifiedSenderNeverBindsStoredCustomer(): void
+	{
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === null && $d['sender_unverified'] === true))
+			->willReturn($ticket);
+
+		$r = $this->service->processInboundMessage($this->msg(), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $r['action']);
+
+		$unverifiedLogs = array_values(array_filter(
+			$this->logRecords,
+			static fn (array $rec): bool => ($rec[1]['action'] ?? '') === 'sender_unverified'
+		));
+		self::assertCount(1, $unverifiedLogs, 'one structured marker line for an unverified create');
+		self::assertSame(55, $unverifiedLogs[0][1]['ticket_id']);
+		self::assertStringNotContainsString('customer@example.com', (string)json_encode($unverifiedLogs[0][1]));
+	}
+
+	public function testScopedDmarcPassBindsStoredCustomer(): void
+	{
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === 77 && $d['sender_unverified'] === false))
+			->willReturn($ticket);
+
+		$this->service->processInboundMessage($this->msg([
+			'rawHeader' => "From: customer@example.com\r\n"
+				. "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'imap', 10, 1);
+	}
+
+	public function testWebhookChannelWithoutProofIsUnverified(): void
+	{
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === null && $d['sender_unverified'] === true))
+			->willReturn($ticket);
+
+		$this->service->processInboundMessage($this->msg(), 'webhook', 0, 0);
+	}
+
+	public function testWebhookChannelWithScopedDmarcBinds(): void
+	{
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === 77 && $d['sender_unverified'] === false))
+			->willReturn($ticket);
+
+		$this->service->processInboundMessage($this->msg([
+			'rawHeader' => "From: customer@example.com\r\n"
+				. "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'webhook', 0, 0);
+	}
+
+	public function testWebhookWithoutRawFromHeaderNeverBindsEvenWithDmarc(): void
+	{
+		// The headers blob carries a pass but no From line: "single From
+		// addr-spec equals the effective sender" cannot be proven → no bind.
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === null && $d['sender_unverified'] === true))
+			->willReturn($ticket);
+
+		$this->service->processInboundMessage($this->msg([
+			'rawHeader' => "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'webhook', 0, 0);
+	}
+
+	public function testWebhookHeaderFromDisagreeingWithPayloadNeverBinds(): void
+	{
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === null && $d['sender_unverified'] === true))
+			->willReturn($ticket);
+
+		// Payload says customer@; the relayed headers evaluate attacker@.
+		$this->service->processInboundMessage($this->msg([
+			'rawHeader' => "From: attacker@example.com\r\n"
+				. "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'webhook', 0, 0);
+	}
+
+	public function testAmbiguousFromHeaderNeverBinds(): void
+	{
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === null && $d['sender_unverified'] === true))
+			->willReturn($ticket);
+
+		// Two From headers: the MTA evaluates one, a loose parser another.
+		$this->service->processInboundMessage($this->msg([
+			'rawHeader' => "From: customer@example.com\r\n"
+				. "From: victim@example.com\r\n"
+				. "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'imap', 10, 1);
+	}
+
+	public function testFromHeaderDisagreeingWithParsedSenderNeverBinds(): void
+	{
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$customer = new \OCA\Ticketcheck\Db\HelpdeskCustomer();
+		$customer->setId(77);
+		$this->customerMapper->method('findByEmail')->willReturn($customer);
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())
+			->method('createTicketFromEmail')
+			->with(self::callback(fn (array $d) => $d['customer_id'] === null && $d['sender_unverified'] === true))
+			->willReturn($ticket);
+
+		// The pipeline parsed a different mailbox than the raw From header.
+		$this->service->processInboundMessage($this->msg([
+			'rawHeader' => "From: attacker@example.com\r\n"
+				. "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'imap', 10, 1);
+	}
+
+	public function testReviewPolicyQuarantinesUnverifiedSender(): void
+	{
+		$this->store['inbound_imap_verify_policy'] = 'review';
+		$this->ticketService->expects(self::never())->method('createTicketFromEmail');
+
+		$r = $this->service->processInboundMessage($this->msg(), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED, $r['action']);
+		self::assertSame(InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED, $this->finishedAction);
+		self::assertSame('sender_unverified', $this->finishedError);
+	}
+
+	public function testReviewPolicyLetsVerifiedSenderThrough(): void
+	{
+		$this->store['inbound_imap_verify_policy'] = 'review';
+		$this->store['inbound_imap_relay_authserv'] = 'mx.example.com';
+		$ticket = new Ticket();
+		$ticket->setId(55);
+		$this->ticketService->expects(self::once())->method('createTicketFromEmail')->willReturn($ticket);
+
+		$r = $this->service->processInboundMessage($this->msg([
+			'rawHeader' => "From: customer@example.com\r\n"
+				. "Authentication-Results: mx.example.com; dmarc=pass header.from=example.com\r\n",
+		]), 'imap', 10, 1);
+		self::assertSame(InboundMessage::ACTION_TICKET_CREATED, $r['action']);
 	}
 
 	public function testUnknownSenderIgnorePolicy(): void
@@ -544,6 +729,11 @@ class InboundEmailServicePipelineTest extends TestCase
 		self::assertNotContains(InboundMessage::ACTION_IGNORED_RELAY_AUTH, \OCA\Ticketcheck\Service\InboundMailSyncService::seenActions());
 	}
 
+	public function testSenderUnverifiedStaysUnseen(): void
+	{
+		self::assertNotContains(InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED, \OCA\Ticketcheck\Service\InboundMailSyncService::seenActions());
+	}
+
 	public function testRelayDedupeHashBindsEffectiveSender(): void
 	{
 		$this->enableRelay();
@@ -786,5 +976,22 @@ class InboundEmailServicePipelineTest extends TestCase
 		$prop = $ref->getProperty('inboundMapper');
 		$prop->setValue($this->service, $this->inboundMapper);
 		return $this->service;
+	}
+
+	// ---------- delivery-status notifications (W4 follow-up) ----------
+
+	public function testDeliveryStatusNeverCreatesATicket(): void
+	{
+		$r = $this->service->processInboundMessage($this->msg([
+			'from' => 'mailer-daemon@example.com',
+			'rawHeader' => "Content-Type: multipart/report; report-type=delivery-status; boundary=x\r\n"
+				. "X-Failed-Recipients: gone@example.com\r\n",
+			'text' => "Action: failed\nStatus: 5.1.1\nFinal-Recipient: rfc822; gone@example.com\n",
+		]), InboundMessage::CHANNEL_WEBHOOK);
+
+		self::assertSame(InboundMessage::ACTION_IGNORED_BOUNCE, $r['action']);
+		self::assertSame(InboundMessage::ACTION_IGNORED_BOUNCE, $this->finishedAction);
+		self::assertSame('hard_bounce', $this->finishedError);
+		$this->ticketService->expects(self::never())->method('createTicketFromEmail');
 	}
 }

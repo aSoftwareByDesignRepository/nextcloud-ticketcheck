@@ -28,6 +28,7 @@
 		'settings-comments-heading': 'comments',
 		'settings-email-heading': 'email',
 		'settings-inbound-mail-heading': 'inbound-mail',
+    'settings-mail-status-heading': 'mail-status',
 		'settings-kb-heading': 'knowledge-base',
 		'settings-access-heading': 'access',
 		'app-access-preview-card': 'access',

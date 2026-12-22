@@ -184,7 +184,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 weekly_digest_enabled: formData.get('weekly_digest_enabled') ? 'yes' : 'no',
                 external_customer_mail_enabled: formData.get('external_customer_mail_enabled') ? 'yes' : 'no',
                 inbound_email_address: (formData.get('inbound_email_address') || '').trim(),
-                inbound_email_enabled: formData.get('inbound_email_enabled') ? 'yes' : 'no'
+                inbound_email_enabled: formData.get('inbound_email_enabled') ? 'yes' : 'no',
+                external_leg_global_hourly_cap: (formData.get('external_leg_global_hourly_cap') || '10').trim(),
             };
             // FM-19: omit per-type keys whose checkbox is disabled (master
             // off) — absent-preserve on the server keeps the saved values.
@@ -200,6 +201,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 const mib = parseFloat(String(emailAttachmentsMaxMib.value || '0').trim());
                 const mibSafe = Number.isFinite(mib) ? mib : 0;
                 data.email_attachments_max_total_bytes = String(Math.round(mibSafe * 1048576));
+            }
+            const clearSuppressed = formData.getAll('clear_suppressed[]');
+            if (clearSuppressed.length > 0) {
+                data.clear_suppressed = clearSuppressed;
             }
             if (data.inbound_email_enabled === 'yes' && !data.inbound_email_address) {
                 if (inboundEmailAddress) {
@@ -220,6 +225,9 @@ document.addEventListener('DOMContentLoaded', function () {
             requestJson('POST', '/apps/ticketcheck/settings/email', data)
                 .then(data => {
                     if (data.success) {
+                        // Cleared suppressions disappear from the list without a reload.
+                        document.querySelectorAll('#email-suppressed-addresses input[name="clear_suppressed[]"]:checked')
+                            .forEach((el) => el.closest('li')?.remove());
                         announceSettings(t('ticketcheck', 'settings_saved'), 'success');
                     } else {
                         announceSettings(t('ticketcheck', 'error_with_recovery', { message: data.error || t('ticketcheck', 'error_saving_settings') }), 'error');
@@ -231,6 +239,25 @@ document.addEventListener('DOMContentLoaded', function () {
                 .finally(() => {
                     setButtonBusy(submitBtn, false, 'Saving…', 'save_settings');
                 });
+        });
+    }
+
+    // Mail diagnostics (PM-08): copy the redacted bundle. Read-only page.
+    const mailStatusCopy = document.getElementById('mail-status-copy');
+    if (mailStatusCopy) {
+        mailStatusCopy.addEventListener('click', function () {
+            const bundle = document.getElementById('mail-status-bundle');
+            const text = bundle ? (bundle.textContent || '') : '';
+            if (!text) {
+                return;
+            }
+            const done = () => announceSettings(t('ticketcheck', 'mail_status_bundle_copied'), 'success');
+            const fail = () => announceSettings(t('ticketcheck', 'mail_status_bundle_copy_failed'), 'error');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(fail);
+            } else {
+                fail();
+            }
         });
     }
 

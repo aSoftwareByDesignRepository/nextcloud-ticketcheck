@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Ticketcheck\Service;
 
 use OCA\Ticketcheck\Support\HelpdeskSmtpClient;
+use OCA\Ticketcheck\Support\Mail\MailboxMailSender;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -15,7 +16,7 @@ use Psr\Log\LoggerInterface;
  * explicit config: never silently downgrades to the instance mailer when
  * the admin explicitly asked for mailbox SMTP.
  */
-final class InboundSmtpSendService
+final class InboundSmtpSendService implements MailboxMailSender
 {
 	public function __construct(
 		private readonly InboundMailConfigService $mailboxConfig,
@@ -44,7 +45,7 @@ final class InboundSmtpSendService
 	 * @throws \RuntimeException on any failure — callers must NOT fall back
 	 *         to the instance mailer after an explicit SMTP config failed.
 	 */
-	public function send(string $to, string $toName, string $subject, string $textBody, string $htmlBody = '', string $replyTo = '', array $cc = [], ?string $messageId = null, ?string $references = null, array $attachments = []): void
+	public function send(string $to, string $toName, string $subject, string $textBody, string $htmlBody = '', string $replyTo = '', array $cc = [], ?string $messageId = null, ?string $references = null, array $attachments = [], string $autoSubmitted = '', string $xAutoResponseSuppress = ''): void
 	{
 		$cfg = $this->mailboxConfig->mailboxConfig();
 		$smtp = $this->mailboxConfig->smtpConfig();
@@ -74,6 +75,8 @@ final class InboundSmtpSendService
 			'cc' => $cc,
 			'messageId' => (string)$messageId,
 			'references' => (string)$references,
+			'autoSubmitted' => $autoSubmitted,
+			'xAutoResponseSuppress' => $xAutoResponseSuppress,
 			'allowPrivateHost' => !empty($cfg['allow_private_host']),
 			'allowSelfSignedCert' => !empty($cfg['allow_self_signed']),
 			'attachments' => $attachments,

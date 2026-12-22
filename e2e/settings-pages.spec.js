@@ -18,6 +18,7 @@ const settingsSections = [
   'comments',
   'email',
   'inbound-mail',
+	'mail-status',
   'knowledge-base',
   'kb-categories',
   'escalation',

@@ -78,6 +78,8 @@ class InboundMessage extends Entity
 	public const ACTION_IGNORED_POLICY = 'ignored_policy';
 	public const ACTION_IGNORED_EMPTY = 'ignored_empty';
 	public const ACTION_IGNORED_RELAY_AUTH = 'ignored_relay_auth';
+	public const ACTION_IGNORED_SENDER_UNVERIFIED = 'ignored_sender_unverified';
+	public const ACTION_IGNORED_BOUNCE = 'ignored_bounce';
 	public const ACTION_ERROR_RETRYABLE = 'error_retryable';
 	public const ACTION_ERROR_PERMANENT = 'error_permanent';
 

@@ -91,6 +91,14 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$this->appConfig->setValueString('ticketcheck', 'email_notifications_enabled', 'yes');
 		$this->appConfig->setValueString('ticketcheck', 'external_customer_mail_enabled', 'yes');
 
+		// Isolate the durable customer-mail queue: a previous failing run's
+		// pending rows would otherwise be delivered by this run's drain and
+		// inflate the MailHog counts.
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete('helpdesk_mail_outbox')
+			->where($qb->expr()->like('idempotency_key', $qb->createNamedParameter('custmail:%')))
+			->andWhere($qb->expr()->in('status', $qb->createNamedParameter(['pending', 'sending'], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+			->executeStatement();
 		$this->purgeMailhog();
 	}
 
@@ -102,7 +110,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$qb = $this->db->getQueryBuilder();
 		foreach ($this->ticketIds as $id) {
 			$qb->delete('helpdesk_comments')->where($qb->expr()->eq('ticket_id', $qb->createNamedParameter($id)))->executeStatement();
-			foreach (['extmail:', 'extdrop:', 'extdigest:'] as $prefix) {
+			foreach (['extmail:', 'extdrop:', 'extdigest:', 'custmail:'] as $prefix) {
 				$qb->delete('helpdesk_mail_outbox')->where($qb->expr()->like('idempotency_key', $qb->createNamedParameter($prefix . $id . ':%')))->executeStatement();
 			}
 			try {
@@ -140,6 +148,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		]);
 		$id = (int)$ticket->getId();
 		$this->ticketIds[] = $id;
+		$this->drainMailQueue();
 		self::assertSame(1, $this->mailhogCount($ext));
 
 		$optout = \OC::$server->get(\OCA\Ticketcheck\Service\ExternalMailOptoutService::class);
@@ -154,6 +163,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		self::assertTrue($optout->isOptedOut($id, $ext));
 		$before = $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour'));
 		$this->emailService->sendTicketUpdatedNotification($ticket, 'post-optout update', 'staff@nc.local');
+		$this->drainMailQueue();
 		self::assertSame(1, $this->mailhogCount($ext), 'opted-out address gets no further mail');
 		self::assertSame($before, $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour')), 'suppressed send is not ledgered');
 	}
@@ -171,6 +181,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		]);
 		$id = (int)$ticket->getId();
 		$this->ticketIds[] = $id;
+		$this->drainMailQueue();
 
 		self::assertSame(1, $this->mailhogCount($ext));
 		self::assertGreaterThanOrEqual(1, $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour')));
@@ -221,9 +232,11 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$this->ticketIds[] = (int)$ticket->getId();
 		// Staff provenance: creator is an ordinary staff uid — creator leg skips.
 		$ticket->setCreatedBy('admin');
+		$this->drainMailQueue();
 		$this->purgeMailhog();
 
 		self::assertTrue($this->emailService->sendTicketCreatedNotification($ticket, 'staff@nc.local'));
+		$this->drainMailQueue();
 		self::assertSame(1, $this->mailhogCount($ext));
 	}
 
@@ -246,9 +259,11 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$id = (int)$ticket->getId();
 		$this->ticketIds[] = $id;
 		$ticket->setProjectId(777001);
+		$this->drainMailQueue();
 		$this->purgeMailhog();
 
 		self::assertTrue($this->emailService->sendTicketCreatedNotification($ticket, 'staff@nc.local'));
+		$this->drainMailQueue();
 		// Account leg sent once; claimed → raw leg suppressed (NN-05). The
 		// only ledger row is the pre-project create mail; no new external
 		// send was ledgered after the account claimed the address.
@@ -277,9 +292,11 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		]);
 		$this->ticketIds[] = (int)$ticket->getId();
 		$ticket->setCreatedBy('portal:' . $identity->getId());
+		$this->drainMailQueue();
 		$this->purgeMailhog();
 
 		self::assertTrue($this->emailService->sendTicketCreatedNotification($ticket, 'staff@nc.local'));
+		$this->drainMailQueue();
 		self::assertSame(1, $this->mailhogCount($creatorMail), 'creator leg must mail the portal identity');
 		self::assertSame(1, $this->mailhogCount($ext), 'external leg must mail customer_email');
 	}
@@ -316,6 +333,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		for ($i = 0; $i < 7; $i++) {
 			$this->emailService->sendTicketUpdatedNotification($ticket, 'update ' . $i, 'staff@nc.local');
 		}
+		$this->drainMailQueue();
 		self::assertSame(5, $this->mailhogCount($ext), 'cap = 5 sends/hour total (create + 4 updates)');
 		self::assertSame(5, $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour')), '5 sends ledgered, 3 dropped');
 	}
@@ -335,6 +353,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		for ($i = 0; $i < 7; $i++) {
 			$this->emailService->sendTicketUpdatedNotification($ticket, 'update ' . $i, 'staff@nc.local');
 		}
+		$this->drainMailQueue();
 		self::assertSame(5, $this->mailhogCount($ext));
 		self::assertSame(3, $this->outbox->cappedExternalLegCount($id, $ext, new \DateTime('-1 hour')), '3 dropped updates ledgered as extdrop rows');
 		self::assertSame(5, $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour')), 'drop rows must not inflate the send cap');
@@ -351,6 +370,12 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 	}
 
 	// ---------- MailHog helpers ----------
+
+	/** Drain the automated customer-mail queue (PM-07) so delivery is observable. */
+	private function drainMailQueue(): void
+	{
+		\OC::$server->get(\OCA\Ticketcheck\Service\CustomerMailOutboxService::class)->drainDue(200);
+	}
 
 	private function purgeMailhog(): void
 	{

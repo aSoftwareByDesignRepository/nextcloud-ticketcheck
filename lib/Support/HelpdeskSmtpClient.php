@@ -88,9 +88,19 @@ final class HelpdeskSmtpClient
 			$headers[] = 'Reply-To: <' . $replyTo . '>';
 		}
 		// Loop prevention (spec MH-19): every automated outbound carries these
-		// so a vacation responder can't start a ticket ping-pong.
-		$headers[] = 'Auto-Submitted: auto-generated';
-		$headers[] = 'X-Auto-Response-Suppress: All';
+		// so a vacation responder can't start a ticket ping-pong. The values
+		// come from the TicketMail envelope (PM-04) with today's defaults kept
+		// for direct callers; CR/LF can never start a new header line.
+		$autoSubmitted = self::oneLine((string)($cfg['autoSubmitted'] ?? ''));
+		if ($autoSubmitted === '') {
+			$autoSubmitted = 'auto-generated';
+		}
+		$headers[] = 'Auto-Submitted: ' . $autoSubmitted;
+		$xAutoResponseSuppress = self::oneLine((string)($cfg['xAutoResponseSuppress'] ?? ''));
+		if ($xAutoResponseSuppress === '') {
+			$xAutoResponseSuppress = 'All';
+		}
+		$headers[] = 'X-Auto-Response-Suppress: ' . $xAutoResponseSuppress;
 		$ccRaw = $cfg['cc'] ?? [];
 		if (is_array($ccRaw) && $ccRaw !== []) {
 			$ccHeaders = [];
@@ -336,6 +346,12 @@ final class HelpdeskSmtpClient
 	private static function addr(string $email): string
 	{
 		return preg_replace('/[<>\r\n]/', '', $email) ?? $email;
+	}
+
+	/** Header values are single-line by contract: never let CR/LF through. */
+	private static function oneLine(string $value): string
+	{
+		return trim(str_replace(["\r", "\n", "\0"], ' ', $value));
 	}
 
 	private static function encodeAddress(string $name, string $email): string

@@ -12,6 +12,7 @@ namespace OCA\Ticketcheck\Tests\Unit\Service;
 use OCA\Ticketcheck\Db\MailOutbox;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Db\PortalOtpMapper;
+use OCA\Ticketcheck\Service\CustomerMailOutboxService;
 use OCA\Ticketcheck\Service\GuestMailOutboxService;
 use OCP\IDBConnection;
 use OCP\L10N\IFactory;
@@ -101,6 +102,28 @@ final class GuestMailOutboxServiceTest extends TestCase
             });
         // OTP mails always queue (login latency); non-OTP would drop.
         self::assertSame(1, $this->svc($mapper)->enqueue('k', 'a@b.co', 'otp_login', []));
+    }
+
+    public function testDrainNeverTouchesCustomerMailRows(): void
+    {
+        // PM-07: the guest drainer and the customer-mail drainer share the
+        // table; each must only claim its own template.
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->expects($this->once())->method('dueBatch')
+            ->with(100, null, [CustomerMailOutboxService::TEMPLATE])->willReturn([]);
+        $this->svc($mapper)->drainDue(100);
+    }
+
+    public function testPendingCapExcludesCustomerMailRows(): void
+    {
+        // Customer-mail backlog must not silently drop guest invites.
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->method('recentSendCount')->willReturn(0);
+        $mapper->method('findByIdempotencyKey')->willReturn(null);
+        $mapper->expects($this->once())->method('countPending')
+            ->with([CustomerMailOutboxService::TEMPLATE])->willReturn(10000);
+        $mapper->expects($this->never())->method('insert');
+        self::assertNull($this->svc($mapper)->enqueue('k', 'a@b.co', 'guest_invite', []));
     }
 
     private function outboxRow(int $id, int $attempts): MailOutbox

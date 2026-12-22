@@ -203,6 +203,21 @@ $tcImapSmtp = is_array($tcImapStatus['smtp'] ?? null) ? $tcImapStatus['smtp'] : 
 						<span class="helpdesk-form-help"><?php p($l->t('inbound_unknown_policy_help')); ?></span>
 					</div>
 
+					<div class="helpdesk-form-group tc-field tc-field--full-width">
+						<label for="tc-imap-verify-policy" class="helpdesk-form-label">
+							<?php p($l->t('inbound_verify_policy_label')); ?>
+						</label>
+						<select id="tc-imap-verify-policy" name="verify_policy" class="helpdesk-form-control">
+							<option value="mark" <?php if (($tcImapStatus['verify_policy'] ?? 'mark') !== 'review') { p('selected'); } ?>>
+								<?php p($l->t('inbound_verify_policy_mark')); ?>
+							</option>
+							<option value="review" <?php if (($tcImapStatus['verify_policy'] ?? '') === 'review') { p('selected'); } ?>>
+								<?php p($l->t('inbound_verify_policy_review')); ?>
+							</option>
+						</select>
+						<span class="helpdesk-form-help"><?php p($l->t('inbound_verify_policy_help')); ?></span>
+					</div>
+
 					<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
 						<input type="checkbox" name="require_reply_token" id="tc-imap-require-token"
 							<?php if (!empty($tcImapStatus['require_reply_token'])) { p('checked'); } ?>>
@@ -216,6 +231,26 @@ $tcImapSmtp = is_array($tcImapStatus['smtp'] ?? null) ? $tcImapStatus['smtp'] : 
 						<label for="tc-imap-static-reply"><?php p($l->t('inbound_static_reply_label')); ?></label>
 						<span class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('inbound_static_reply_help')); ?></span>
 					</div>
+
+					<?php
+						$tcImapRoutingHelp = is_array($tcImapStatus['reply_routing_help'] ?? null) ? $tcImapStatus['reply_routing_help'] : [];
+						if ($tcImapRoutingHelp !== []):
+					?>
+					<div class="helpdesk-form-group tc-field tc-field--full-width" id="tc-imap-routing-help">
+						<span class="helpdesk-form-label"><?php p($l->t('routing_help_heading')); ?></span>
+						<dl class="tc-imap-routing-help">
+							<?php foreach ($tcImapRoutingHelp as $tcRoutingRow): ?>
+								<div>
+									<dt><?php p($l->t((string)$tcRoutingRow['scenarioKey'])); ?></dt>
+									<dd>
+										<code><?php p((string)$tcRoutingRow['replyTo']); ?></code>
+										<?php p($l->t((string)$tcRoutingRow['sourceKey'])); ?>
+									</dd>
+								</div>
+							<?php endforeach; ?>
+						</dl>
+					</div>
+					<?php endif; ?>
 
 					<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
 						<input type="checkbox" name="process_backlog" id="tc-imap-process-backlog"

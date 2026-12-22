@@ -328,6 +328,7 @@ final class TransferHooks implements ConfigTransferHooks
 				? $value
 				: throw new \InvalidArgumentException('INVALID_PORTAL_LOGIN_FLAG'),
 			$key === 'inbound_imap_unknown_sender_policy' => strtolower(trim($value)) === 'ignore' ? 'ignore' : 'create',
+			$key === 'inbound_imap_verify_policy' => strtolower(trim($value)) === 'review' ? 'review' : 'mark',
 			$key === 'guest_otp_ttl_min' => $this->normalizeRangedInt($value, 5, 30),
 			$key === 'guest_portal_sess_days' => $this->normalizeRangedInt($value, 1, 365),
 			$key === 'max_attachment_size' => $this->normalizeRangedInt($value, 1, PHP_INT_MAX),

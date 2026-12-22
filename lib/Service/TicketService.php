@@ -73,6 +73,7 @@ class TicketService
         private readonly ?\OCP\EventDispatcher\IEventDispatcher $eventDispatcher = null,
         private readonly ?TimerStateMachine $timeCaptures = null,
         private readonly ?TicketStatusService $ticketStatuses = null,
+        private readonly ?\OCA\Ticketcheck\Db\MailOutboxMapper $mailOutbox = null,
     ) {
         $this->actorResolver = $actorResolver;
         $this->ticketMapper = $ticketMapper;
@@ -332,7 +333,7 @@ class TicketService
     /**
      * @param array{title: string, description: string, customer_email: string,
      *   customer_name?: string, customer_id?: int|null, project_id?: int|null,
-     *   category?: string, inbound_msg_hash?: string} $data
+     *   category?: string, inbound_msg_hash?: string, sender_unverified?: bool} $data
      */
     public function createTicketFromEmail(array $data): Ticket
     {
@@ -364,7 +365,7 @@ class TicketService
     /**
      * @param array{title: string, description: string, customer_email: string,
      *   customer_name?: string, customer_id?: int|null, project_id?: int|null,
-     *   category?: string, inbound_msg_hash?: string} $data
+     *   category?: string, inbound_msg_hash?: string, sender_unverified?: bool} $data
      * @return array{ticket: Ticket, recovered: bool}
      */
     private function doCreateTicketFromEmail(array $data): array
@@ -387,6 +388,7 @@ class TicketService
         $ticket->setUpdatedAt(Ticket::nextUpdatedAt($ticket->getUpdatedAt()));
         $ticket->setCreatedBy('inbound-email');
         $ticket->setCreatedByGuest(false);
+        $ticket->setSenderUnverified((bool)($data['sender_unverified'] ?? false));
         // Effects ledger: the marker and the row are one atomic insert, so a
         // retried inbound attempt collides instead of duplicating.
         $inboundHash = strtolower(trim((string)($data['inbound_msg_hash'] ?? '')));
@@ -1084,6 +1086,9 @@ class TicketService
             $this->attachmentMapper->deleteByTicketId($id);
             $this->ticketRelationService->purgeForTicket($id);
             $this->timeCaptures?->deleteRowsForTicket($id);
+            // PM-07-AC4: queued customer mail for a deleted ticket must never
+            // go out. Same transaction as the row deletes.
+            $this->mailOutbox?->cancelPendingByKeyPrefix(\OCA\Ticketcheck\Db\MailOutboxMapper::CUSTOMER_MAIL_KEY_PREFIX . $id . ':');
             $this->ticketMapper->delete($ticket);
             $this->db->commit();
         } catch (\Throwable $e) {

@@ -103,6 +103,7 @@ final class TransferManifest extends AbstractTransferManifest
 			'inbound_imap_static_reply_to' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_dsgvo_ack' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_unknown_sender_policy' => ['class' => 'plain', 'section' => 'inbound-mail'],
+			'inbound_imap_verify_policy' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			// ── secrets — redacted inside the encrypted container ──
 			'inbound_email_webhook_signing_secret' => ['class' => 'secret', 'section' => 'email'],
 			'inbound_email_webhook_token' => ['class' => 'secret', 'section' => 'email'],

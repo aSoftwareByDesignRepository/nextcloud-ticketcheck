@@ -206,6 +206,83 @@ final class InboundMailClassifier
 	}
 
 	/**
+	 * Delivery-status notification fields, or null when the mail is not a
+	 * DSN. Reads headers and already-normalized body text only.
+	 *
+	 * Detection needs real report evidence: `multipart/report`,
+	 * message/delivery-status headers, or machine status fields from a
+	 * daemon sender. A human mail quoting "Status:" is not a bounce.
+	 *
+	 * @return array{recipient: string, action: string, status: string, hard: bool, originalMessageId: string}|null
+	 */
+	public static function extractDeliveryStatus(string $from, string $rawHeader, string $text): ?array
+	{
+		$header = str_replace(["\r\n", "\r"], "\n", $rawHeader);
+		$body = str_replace(["\r\n", "\r"], "\n", $text);
+		$from = strtolower(trim($from));
+
+		$isReport = preg_match('/^content-type:\s*message\/delivery-status\b/im', $header) === 1
+			|| (preg_match('/^content-type:\s*multipart\/report\b/im', $header) === 1
+				&& preg_match('/report-type\s*=\s*"?delivery-status/i', $header) === 1);
+		$daemonFrom = preg_match('/^(mailer-daemon|postmaster|hostmaster)@/i', $from) === 1
+			|| preg_match('/^return-path:\s*<>\s*$/mi', $header) === 1;
+		$hasStatusFields = preg_match('/^(final-recipient|action|status)\s*:/mi', $body) === 1;
+		$xFailed = preg_match('/^x-failed-recipients:\s*(.+)$/mi', $header, $m) === 1 ? trim($m[1]) : '';
+
+		if (!$isReport && !($hasStatusFields && $daemonFrom) && !($xFailed !== '' && $daemonFrom)) {
+			return null;
+		}
+
+		$recipient = '';
+		if ($xFailed !== '') {
+			$recipient = trim(explode(',', $xFailed)[0], " \t<>");
+		}
+		if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)
+			&& preg_match('/^final-recipient:\s*(?:rfc822|utf-8)\s*;\s*(\S+)/mi', $body, $m) === 1
+		) {
+			$recipient = trim($m[1], " \t<>");
+		}
+		$recipient = strtolower($recipient);
+		if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+			$recipient = '';
+		}
+
+		$action = preg_match('/^action:\s*(\S+)/mi', $body, $m) === 1 ? strtolower(trim($m[1])) : '';
+		$status = preg_match('/^status:\s*(\d+\.\d+\.\d+)/mi', $body, $m) === 1 ? $m[1] : '';
+		$original = '';
+		foreach (['original-message-id', 'x-original-message-id', 'in-reply-to', 'references'] as $headerName) {
+			if (preg_match('/^' . $headerName . ':\s*(.+)$/mi', $header, $m) !== 1
+				&& preg_match('/^' . $headerName . ':\s*(.+)$/mi', $body, $m) !== 1
+			) {
+				continue;
+			}
+			if (preg_match('/<([^<>\s]+)>/', $m[1], $mm) === 1) {
+				$original = $mm[1];
+				break;
+			}
+		}
+		if ($recipient === '' && $original === '') {
+			return null;
+		}
+		// 5.x.x is a permanent (hard) failure; 4.x.x is a transient delay.
+		$hard = str_starts_with($status, '5') || ($action === 'failed' && !str_starts_with($status, '4'));
+		// A delivery-status report with a failed recipient but no machine
+		// fields (the report part is often not visible in the normalized body)
+		// is still a failure report: delays carry 4.x.x or Action: delayed.
+		if (!$hard && $action === '' && $status === '' && $recipient !== '') {
+			$hard = true;
+		}
+
+		return [
+			'recipient' => $recipient,
+			'action' => $action,
+			'status' => $status,
+			'hard' => $hard,
+			'originalMessageId' => $original,
+		];
+	}
+
+	/**
 	 * Routing key for the project/category map (spec DEC-27):
 	 *  1. named plus-tag on the inbound address (support+billing@ → 'billing')
 	 *  2. the full recipient address (alias landing in the same mailbox)
@@ -364,24 +441,71 @@ final class InboundMailClassifier
 	}
 
 	/**
+	 * DMARC proof for a relay address: the first scoped
+	 * Authentication-Results must carry dmarc=pass for the relay's domain.
+	 */
+	private static function relayDmarcPasses(string $rawHeader, string $authservId, string $relayAddress): bool
+	{
+		$at = strrpos($relayAddress, '@');
+		$relayDomain = $at !== false ? strtolower(substr($relayAddress, $at + 1)) : '';
+		if ($relayDomain === '') {
+			return false;
+		}
+		$fromDomain = self::dmarcPassedFromDomain($rawHeader, $authservId);
+		return $fromDomain !== null && $fromDomain === $relayDomain;
+	}
+
+	/**
+	 * Sender proof (W1 PM-01): the first Authentication-Results must be
+	 * scoped to the configured receiving-MX authserv-id and carry
+	 * dmarc=pass for the sender's own domain. Same scoping authority as
+	 * the relay proof — one implementation, no second parser.
+	 */
+	public static function senderDmarcPasses(string $rawHeader, string $authservId, string $senderEmail): bool
+	{
+		$at = strrpos($senderEmail, '@');
+		$senderDomain = $at !== false ? strtolower(substr($senderEmail, $at + 1)) : '';
+		if ($senderDomain === '') {
+			return false;
+		}
+		$fromDomain = self::dmarcPassedFromDomain($rawHeader, $authservId);
+		return $fromDomain !== null && $fromDomain === $senderDomain;
+	}
+
+	/**
+	 * The single addr-spec of a message's From header, or null when the
+	 * header is absent, repeated (RFC 5322 allows exactly one From) or not a
+	 * valid address. Quoted display-name text is never an address.
+	 */
+	public static function singleFromAddress(string $rawHeader): ?string
+	{
+		$values = [];
+		foreach (self::unfoldedHeaderLines($rawHeader) as $line) {
+			if (preg_match('/^From:\s*(.+)$/i', $line, $m) === 1) {
+				$values[] = trim($m[1]);
+			}
+		}
+		if (count($values) !== 1) {
+			return null;
+		}
+		$addr = strtolower(\OCA\Ticketcheck\Support\ImapLiveProbe::extractEmailAddress($values[0]));
+		return filter_var($addr, FILTER_VALIDATE_EMAIL) !== false ? $addr : null;
+	}
+
+	/**
 	 * DMARC proof, non-forgeable by construction:
 	 *  - only the FIRST Authentication-Results occurrence counts (the MX
 	 *    prepends its own; anything below may be attacker-injected),
 	 *  - its authserv-id must equal the configured one,
 	 *  - `dmarc=pass` must be present,
-	 *  - `header.from=` (the evaluated From domain, NOT the DKIM header.d)
-	 *    must equal the relay address's domain.
+	 *  - returns `header.from=` (the evaluated From domain, NOT the DKIM
+	 *    header.d) from the SAME dmarc clause, or null.
 	 */
-	private static function relayDmarcPasses(string $rawHeader, string $authservId, string $relayAddress): bool
+	private static function dmarcPassedFromDomain(string $rawHeader, string $authservId): ?string
 	{
 		$authservId = strtolower(trim($authservId));
 		if ($authservId === '' || $rawHeader === '') {
-			return false;
-		}
-		$at = strrpos($relayAddress, '@');
-		$relayDomain = $at !== false ? strtolower(substr($relayAddress, $at + 1)) : '';
-		if ($relayDomain === '') {
-			return false;
+			return null;
 		}
 
 		$first = null;
@@ -392,30 +516,38 @@ final class InboundMailClassifier
 			}
 		}
 		if ($first === null) {
-			return false;
+			return null;
 		}
 
 		// authserv-id = first whitespace-separated atom (optional version
 		// number may follow), compared case-insensitively as a hostname.
 		if (preg_match('/^(\S+)(?:\s+\d+)?\s*(?:;|$)/', $first, $am) !== 1) {
-			return false;
+			return null;
 		}
 		if (strtolower(rtrim($am[1], ';')) !== $authservId) {
-			return false;
+			return null;
 		}
 		// Bind header.from= to the SAME dmarc result clause: independent
 		// substring checks would let `dmarc=pass header.from=good.tld;
-		// spf=pass header.from=relay.tld` satisfy both halves.
-		if (preg_match('/\bdmarc\s*=\s*([a-z]+)\b([^;]*)/i', $first, $dm) !== 1) {
-			return false;
+		// spf=pass header.from=relay.tld` satisfy both halves. Clauses are
+		// `;`-separated; only the FIRST dmarc clause is authoritative, so a
+		// dmarc token smuggled into another mechanism's clause text is not
+		// a clause.
+		$semi = strpos($first, ';');
+		$rest = $semi === false ? '' : substr($first, $semi + 1);
+		foreach (explode(';', $rest) as $clause) {
+			if (preg_match('/^\s*dmarc\s*=\s*([a-z]+)\b(.*)$/i', $clause, $dm) !== 1) {
+				continue;
+			}
+			if (strtolower($dm[1]) !== 'pass') {
+				return null;
+			}
+			if (preg_match('/\bheader\.from\s*=\s*([^\s;]+)/i', $dm[2], $fm) !== 1) {
+				return null;
+			}
+			return strtolower(trim($fm[1], " \t\"'"));
 		}
-		if (strtolower($dm[1]) !== 'pass') {
-			return false;
-		}
-		if (preg_match('/\bheader\.from\s*=\s*([^\s;]+)/i', $dm[2], $fm) !== 1) {
-			return false;
-		}
-		return strtolower(trim($fm[1], " \t\"'")) === $relayDomain;
+		return null;
 	}
 
 	/**

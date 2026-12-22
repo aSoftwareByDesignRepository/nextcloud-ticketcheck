@@ -47,8 +47,16 @@ class MailOutboxMapper extends QBMapper
         }
     }
 
-    /** Due 'pending' rows + 'sending' rows with expired lease (dead worker). */
-    public function dueBatch(int $limit = 50): array
+    /** Prefix of durable customer-mail rows (W4 PM-07). */
+    public const CUSTOMER_MAIL_KEY_PREFIX = 'custmail:';
+
+    /**
+     * Due 'pending' rows + 'sending' rows with expired lease (dead worker).
+     *
+     * @param ?list<string> $onlyTemplates  restrict to these template keys
+     * @param list<string> $excludeTemplates  skip these template keys
+     */
+    public function dueBatch(int $limit = 50, ?array $onlyTemplates = null, array $excludeTemplates = []): array
     {
         $qb = $this->db->getQueryBuilder();
         $now = new \DateTime();
@@ -70,6 +78,18 @@ class MailOutboxMapper extends QBMapper
             ))
             ->orderBy('id', 'ASC')
             ->setMaxResults($limit);
+        if ($onlyTemplates !== null && $onlyTemplates !== []) {
+            $qb->andWhere($qb->expr()->in(
+                'template',
+                $qb->createNamedParameter($onlyTemplates, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)
+            ));
+        }
+        if ($excludeTemplates !== []) {
+            $qb->andWhere($qb->expr()->notIn(
+                'template',
+                $qb->createNamedParameter($excludeTemplates, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)
+            ));
+        }
         return $this->findEntities($qb);
     }
 
@@ -140,6 +160,12 @@ class MailOutboxMapper extends QBMapper
             ->andWhere($qb->expr()->notLike(
                 'idempotency_key',
                 $qb->createNamedParameter(self::EXTERNAL_LEG_KEY_PREFIX . '%')
+            ))
+            // Durable customer-mail rows also share the table: the guest OTP
+            // cap must not starve on them either.
+            ->andWhere($qb->expr()->notLike(
+                'idempotency_key',
+                $qb->createNamedParameter(self::CUSTOMER_MAIL_KEY_PREFIX . '%')
             ));
         return (int)$qb->executeQuery()->fetchOne();
     }
@@ -349,12 +375,37 @@ class MailOutboxMapper extends QBMapper
         return is_int($id) ? $id : null;
     }
 
-    public function countPending(): int
+    /** @param list<string> $excludeTemplates */
+    public function countPending(array $excludeTemplates = []): int
     {
         $qb = $this->db->getQueryBuilder();
         $qb->select($qb->func()->count('id'))->from($this->getTableName())
             ->where($qb->expr()->eq('status', $qb->createNamedParameter('pending')));
+        if ($excludeTemplates !== []) {
+            $qb->andWhere($qb->expr()->notIn(
+                'template',
+                $qb->createNamedParameter($excludeTemplates, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)
+            ));
+        }
         return (int)$qb->executeQuery()->fetchOne();
+    }
+
+    /**
+     * Cancel every still-pending row whose idempotency key starts with the
+     * prefix (ticket deletion). Leased 'sending' rows are left to the worker,
+     * which re-checks the ticket before sending (follow-up F-04).
+     */
+    public function cancelPendingByKeyPrefix(string $prefix): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('status', $qb->createNamedParameter('cancelled'))
+            ->where($qb->expr()->eq('status', $qb->createNamedParameter('pending')))
+            ->andWhere($qb->expr()->like(
+                'idempotency_key',
+                $qb->createNamedParameter($prefix . '%')
+            ));
+        return $qb->executeStatement();
     }
 
     /** Latest outbox row for one address (diagnostics; never exposes payload). */
@@ -390,6 +441,146 @@ class MailOutboxMapper extends QBMapper
         $qb->delete($this->getTableName())
             ->where($qb->expr()->in('idempotency_key', $qb->createNamedParameter($keys, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)));
         $qb->executeStatement();
+    }
+
+    /**
+     * External-leg send attempts to one address across ALL tickets within
+     * the window (PM-06). The per-ticket cap is multiplied by ticket count;
+     * this is the attacker-uncontrollable dimension. Ledger rows share the
+     * table, so only 'extmail:' keys count (drops/digests must not).
+     */
+    public function recentAddressSendCount(string $email, \DateTime $since): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->count('id'))->from($this->getTableName())
+            ->where($qb->expr()->eq('to_email', $qb->createNamedParameter($email)))
+            ->andWhere($qb->expr()->like(
+                'idempotency_key',
+                $qb->createNamedParameter(self::EXTERNAL_LEG_KEY_PREFIX . '%')
+            ))
+            ->andWhere($qb->expr()->gte('created_at', $qb->createNamedParameter($since, 'datetime')));
+        return (int)$qb->executeQuery()->fetchOne();
+    }
+
+    /**
+     * Ledger one address-level cap drop (never counts toward any cap).
+     * The stored address is only ever rendered hashed in the admin list.
+     */
+    public function recordAddressCapDrop(string $email): void
+    {
+        $row = new MailOutbox();
+        $row->setIdempotencyKey(
+            'extdropaddr:' . substr(hash('sha256', strtolower(trim($email))), 0, 32) . ':'
+            . bin2hex(random_bytes(6))
+        );
+        $row->setToEmail(strtolower(trim($email)));
+        $row->setTemplate('ticket_external');
+        $row->setPayload('{}');
+        $row->setStatus('capped');
+        $row->setAttempts(0);
+        $row->setCreatedAt(new \DateTime());
+        try {
+            $this->insert($row);
+        } catch (\OCP\DB\Exception $e) {
+            // Bookkeeping must never break the send path.
+            if ($e->getReason() !== \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                throw $e;
+            }
+        }
+    }
+
+    /**
+     * Customer-mail row whose serialized envelope carries the Message-ID
+     * (DSN correlation). Wildcards in the id are escaped; only `custmail:`
+     * rows are searched.
+     */
+    public function findByPayloadMessageId(string $messageId): ?MailOutbox
+    {
+        $messageId = trim($messageId, "<> \t");
+        if ($messageId === '' || preg_match('/^[A-Za-z0-9.+@_-]{1,512}$/', $messageId) !== 1) {
+            return null;
+        }
+        $needle = '%"messageId":"' . addcslashes($messageId, '\\%_') . '"%';
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')->from($this->getTableName())
+            ->where($qb->expr()->like('idempotency_key', $qb->createNamedParameter(self::CUSTOMER_MAIL_KEY_PREFIX . '%')))
+            ->andWhere($qb->expr()->like('payload', $qb->createNamedParameter($needle)))
+            ->orderBy('id', 'DESC')
+            ->setMaxResults(1);
+        try {
+            return $this->findEntity($qb);
+        } catch (DoesNotExistException) {
+            return null;
+        }
+    }
+
+    /** Most recent sent customer-mail row for an address (bounce fallback). */
+    public function findLatestSentForAddress(string $email): ?MailOutbox
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')->from($this->getTableName())
+            ->where($qb->expr()->eq('to_email', $qb->createNamedParameter(strtolower(trim($email)))))
+            ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('sent')))
+            ->orderBy('id', 'DESC')
+            ->setMaxResults(1);
+        try {
+            return $this->findEntity($qb);
+        } catch (DoesNotExistException) {
+            return null;
+        }
+    }
+
+    public function markBounced(int $id, string $errorCode): void
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('status', $qb->createNamedParameter('bounced'))
+            ->set('error_code', $qb->createNamedParameter($errorCode))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))
+            ->andWhere($qb->expr()->notIn('status', $qb->createNamedParameter(['bounced', 'cancelled'], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)));
+        $qb->executeStatement();
+    }
+
+    /** Ledger a hard bounce that has no matching queued row. */
+    public function recordBounce(string $email, string $detail): void
+    {
+        $row = new MailOutbox();
+        $row->setIdempotencyKey('bounce:' . substr(hash('sha256', strtolower($email)), 0, 32) . ':' . bin2hex(random_bytes(6)));
+        $row->setToEmail(strtolower(trim($email)));
+        $row->setTemplate('bounce');
+        $row->setPayload('{}');
+        $row->setStatus('bounced');
+        $row->setAttempts(0);
+        $row->setErrorCode($detail !== '' ? substr($detail, 0, 64) : 'bounced');
+        $row->setCreatedAt(new \DateTime());
+        $this->insert($row);
+    }
+
+    public function countBouncedForAddress(string $email): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->count('id'))->from($this->getTableName())
+            ->where($qb->expr()->eq('to_email', $qb->createNamedParameter(strtolower(trim($email)))))
+            ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('bounced')));
+        return (int)$qb->executeQuery()->fetchOne();
+    }
+
+    /** Newest rows for the mail diagnostics page (never exposes payload). @return list<MailOutbox> */
+    public function findRecentForDiagnostics(int $limit): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')->from($this->getTableName())
+            ->orderBy('id', 'DESC')
+            ->setMaxResults($limit);
+        return $this->findEntities($qb);
+    }
+
+    public function countByStatus(string $status): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->count('id'))->from($this->getTableName())
+            ->where($qb->expr()->eq('status', $qb->createNamedParameter($status)));
+        return (int)$qb->executeQuery()->fetchOne();
     }
 
     /** @return list<MailOutbox> */

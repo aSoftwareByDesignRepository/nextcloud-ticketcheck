@@ -329,6 +329,7 @@ class Application extends App implements IBootstrap
                 $c->get(\OCP\EventDispatcher\IEventDispatcher::class),
                 $c->get(\OCA\Ticketcheck\Service\TimerStateMachine::class),
                 $c->get(\OCA\Ticketcheck\Service\TicketStatusService::class),
+                $c->get(\OCA\Ticketcheck\Db\MailOutboxMapper::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\TicketService::class, function ($c) {
@@ -411,7 +412,8 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Service\CompanionNotificationService::class),
                 $c->get(\OCA\Ticketcheck\Db\MailOutboxMapper::class),
                 $c->get(\OCA\Ticketcheck\Service\ExternalMailOptoutService::class),
-                $c->get(\OCA\Ticketcheck\Service\MailAttachmentService::class)
+                $c->get(\OCA\Ticketcheck\Service\MailAttachmentService::class),
+                $c->get(\OCA\Ticketcheck\Service\CustomerMailOutboxService::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\GuestInviteService::class, function ($c) {
@@ -420,6 +422,18 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Service\PortalOtpService::class),
                 $c->get(\OCA\Ticketcheck\Service\GuestMailOutboxService::class),
                 $c->get(\OCP\IURLGenerator::class)
+            );
+        });
+        $context->registerService(\OCA\Ticketcheck\Service\CustomerMailOutboxService::class, function ($c) {
+            return new \OCA\Ticketcheck\Service\CustomerMailOutboxService(
+                $c->get(\OCA\Ticketcheck\Db\MailOutboxMapper::class),
+                $c->get(\OCP\Mail\IMailer::class),
+                $c->get(\OCA\Ticketcheck\Service\InboundSmtpSendService::class),
+                $c->get(\Psr\Log\LoggerInterface::class),
+                $c->get(\OCA\Ticketcheck\Db\AttachmentMapper::class),
+                $c->get(\OCA\Ticketcheck\Service\AttachmentDeliveryService::class),
+                $c->get(\OCP\IConfig::class),
+                $c->get(\OCP\L10N\IFactory::class),
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\ExternalMailOptoutService::class, function ($c) {
@@ -729,7 +743,8 @@ class Application extends App implements IBootstrap
                 $c->get(\OCA\Ticketcheck\Db\HelpdeskCustomerMapper::class),
                 $c->get(\OCA\Ticketcheck\Db\HelpdeskProjectMapper::class),
                 $c->get(\OCP\L10N\IFactory::class),
-                $c->get(\OCA\Ticketcheck\Service\TicketCategoryService::class)
+                $c->get(\OCA\Ticketcheck\Service\TicketCategoryService::class),
+                $c->get(\OCA\Ticketcheck\Service\BounceHandlingService::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\BackgroundJob\InboundMailSyncJob::class, function ($c) {
@@ -750,6 +765,14 @@ class Application extends App implements IBootstrap
         });
 
         // Utility services
+        $context->registerService(\OCA\Ticketcheck\Service\BounceHandlingService::class, function ($c) {
+            return new \OCA\Ticketcheck\Service\BounceHandlingService(
+                $c->get(\OCA\Ticketcheck\Db\MailOutboxMapper::class),
+                $c->get(\OCA\Ticketcheck\Service\ExternalMailOptoutService::class),
+                $c->get(\OCP\IConfig::class),
+                $c->get(\Psr\Log\LoggerInterface::class)
+            );
+        });
         $context->registerService(\OCA\Ticketcheck\Service\AttachmentCleanupService::class, function ($c) {
             return new \OCA\Ticketcheck\Service\AttachmentCleanupService(
                 $c->get(\OCP\IDBConnection::class),

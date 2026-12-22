@@ -232,6 +232,35 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 					bodystructure: 'NIL',
 					sections: { TEXT: b64('Content-Type: text/plain; charset=UTF-8\r\n\r\nForged relay body\r\n') },
 				},
+				// Malformed/truncated MIME: unterminated boundary + cut base64.
+				// The parser must return a partial tree with an error marker,
+				// fall back to the legacy extractor, and still create a ticket.
+				{
+					uid: 5,
+					internalDate: '26-Nov-2026 10:04:00 +0000',
+					header:
+						`From: Kaputt Beispiel <kaputt+${RUN_TAG}@example.org>\r\n` +
+						`To: ${INBOUND_ADDR}\r\n` +
+						`Subject: ATLAS-MALFORMED-${RUN_TAG}\r\n` +
+						`Message-ID: <atlas-malformed-${RUN_TAG}@atlas.invalid>\r\n` +
+						'Date: Thu, 26 Nov 2026 10:04:00 +0000\r\n',
+					bodystructure: 'NIL',
+					sections: {
+						TEXT: b64(
+							'Content-Type: multipart/alternative; boundary="broken-bnd"\r\n' +
+							'\r\n' +
+							'--broken-bnd\r\n' +
+							'Content-Type: text/plain; charset=utf-8\r\n' +
+							'\r\n' +
+							'Dieser Text ist noch lesbar, aber die Mail ist abgeschnitten.\r\n' +
+							'--broken-bnd\r\n' +
+							'Content-Type: text/html; charset=utf-8\r\n' +
+							'Content-Transfer-Encoding: base64\r\n' +
+							'\r\n' +
+							'PGh0bWw+PGJvZHk+PHA+aGFsY',
+						),
+					},
+				},
 			],
 		};
 
@@ -364,6 +393,15 @@ test.describe.serial('TicketCheck inbound mail ingest', () => {
 		expect(failRow[1]).toBe('dmarc_fail');
 		expect(failRow[2]).toBe('NULL');
 		expect(failRow[3]).toBe('relay-e2e@example.org');
+
+		// Msg 5 — malformed/truncated MIME: partial tree + error marker,
+		// legacy fallback, ticket still created with readable text.
+		const t5 = await findTicket(`atlas-malformed-${RUN_TAG}`);
+		expect(t5, 'no ticket for malformed MIME message').toBeTruthy();
+		state.ticketIds.push(t5.body.id);
+		const d5 = String(t5.body.description);
+		expect(d5).toContain('noch lesbar');
+		expect(d5).not.toMatch(/Content-Type:|boundary=|broken-bnd|PGh0bWw/i);
 
 		// Cleanup: disable + delete the created tickets (relay config is
 		// restored by afterAll even when an assertion throws).

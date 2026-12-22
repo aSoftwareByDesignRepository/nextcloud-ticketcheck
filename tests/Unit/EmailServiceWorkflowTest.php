@@ -7,11 +7,14 @@ namespace OCA\Ticketcheck\Tests\Unit;
 use OCA\Ticketcheck\Db\Attachment;
 use OCA\Ticketcheck\Db\AttachmentMapper;
 use OCA\Ticketcheck\Db\GuestProjectAccessMapper;
+use OCA\Ticketcheck\Db\MailOutbox;
+use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketWatcherMapper;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
 use OCA\Ticketcheck\Service\EmailPreferencesService;
+use OCA\Ticketcheck\Service\CustomerMailOutboxService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\MailAttachmentService;
 use OCA\Ticketcheck\Service\ProjectService;
@@ -799,6 +802,34 @@ class EmailServiceWorkflowTest extends TestCase
     }
 
     // ---- FM-20 mailbox fan-out (shared project inbox) ----
+
+    public function testUnverifiedSenderNoticeInNewTicketNotification(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'teambox@example.com'),
+            [],
+        );
+        $ticket = $this->mailboxTicket();
+        $ticket->setSenderUnverified(true);
+
+        $service->sendInternalNewTicketNotification($ticket);
+
+        self::assertStringContainsString('sender_unverified_notice', implode("\n", $recorder->htmlBodies));
+        self::assertStringContainsString('sender_unverified_notice', implode("\n", $recorder->plainBodies));
+    }
+
+    public function testVerifiedSenderHasNoUnverifiedNotice(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('only', 'teambox@example.com'),
+            [],
+        );
+
+        $service->sendInternalNewTicketNotification($this->mailboxTicket());
+
+        self::assertStringNotContainsString('sender_unverified_notice', implode("\n", $recorder->htmlBodies));
+        self::assertStringNotContainsString('sender_unverified_notice', implode("\n", $recorder->plainBodies));
+    }
 
     public function testMailboxOnlyModeSkipsMemberLoopAndSendsMailboxOnce(): void
     {
@@ -1602,6 +1633,101 @@ class EmailServiceWorkflowTest extends TestCase
         return [$service, $recorder];
     }
 
+    // ---- W4/PM-07 (BQ-W4-1): automated mail queued, replies synchronous --
+
+    private function queueTicket(): Ticket
+    {
+        $ticket = new Ticket();
+        $ticket->setId(55);
+        $ticket->setTicketNumber('55');
+        $ticket->setTitle('Issue');
+        $ticket->setCustomerName('Customer');
+        $ticket->setCustomerEmail('guest@example.com');
+        $ticket->setProjectId(10);
+        $ticket->setCreatedByGuest(false);
+        return $ticket;
+    }
+
+    private function queueRecipients(): array
+    {
+        $guestProjectAccessMapper = $this->createMock(GuestProjectAccessMapper::class);
+        $guestProjectAccessMapper->method('getUsersForProject')->with(10)->willReturn(['guest1']);
+        $user = $this->createMock(IUser::class);
+        $user->method('getEMailAddress')->willReturn('guest@example.com');
+        $user->method('getDisplayName')->willReturn('Guest');
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('get')->with('guest1')->willReturn($user);
+        return [$guestProjectAccessMapper, $userManager];
+    }
+
+    private function queueConfig(): IConfig
+    {
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $default = ''): string {
+                return match ($key) {
+                    'email_notifications_enabled' => 'yes',
+                    'inbound_email_enabled' => 'yes',
+                    'inbound_email_address' => 'support@example.com',
+                    'email_from_name' => 'Helpdesk',
+                    default => $default,
+                };
+            }
+        );
+        $config->method('getSystemValue')->willReturnCallback(
+            static fn (string $key, mixed $default = null): mixed => match ($key) {
+                'mail_from_address' => 'noreply',
+                'mail_domain' => 'example.com',
+                default => $default,
+            }
+        );
+        return $config;
+    }
+
+    public function testAutomatedStatusMailIsQueuedNotSent(): void
+    {
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->expects(self::never())->method('send');
+        $mailer->expects(self::never())->method('createMessage');
+
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->method('findByIdempotencyKey')->willReturn(null);
+        $outbox->expects(self::once())->method('insert')->willReturnCallback(
+            static function (MailOutbox $row): MailOutbox {
+                $row->setId(3);
+                return $row;
+            }
+        );
+        $queue = new CustomerMailOutboxService($outbox, $this->createMock(IMailer::class), null, $this->createMock(LoggerInterface::class));
+
+        [$guestProjectAccessMapper, $userManager] = $this->queueRecipients();
+        $service = $this->buildService(
+            $mailer, $this->queueConfig(), $guestProjectAccessMapper, $userManager, null, null, null, null, null, $queue
+        );
+
+        self::assertTrue($service->sendStatusChangedNotification($this->queueTicket(), 'new', 'in_progress'));
+    }
+
+    public function testAgentCommentMailStaysSynchronous(): void
+    {
+        // BQ-W4-1: the attachment honesty report needs the real send result.
+        $mailer = $this->createMock(IMailer::class);
+        $message = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::once())->method('send')->with($message);
+
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->expects(self::never())->method('insert');
+        $queue = new CustomerMailOutboxService($outbox, $this->createMock(IMailer::class), null, $this->createMock(LoggerInterface::class));
+
+        [$guestProjectAccessMapper, $userManager] = $this->queueRecipients();
+        $service = $this->buildService(
+            $mailer, $this->queueConfig(), $guestProjectAccessMapper, $userManager, null, null, null, null, null, $queue
+        );
+
+        $service->sendNewCommentNotification($this->queueTicket(), 'Agent', 'looks good', 'agent1', false, 'agent@example.com', null);
+    }
+
     // ---- FM-04/FM-05/FM-08: comment-mail attachments ------------------
     // (spec email-attachment-fidelity-2026-12-21)
 
@@ -2074,7 +2200,8 @@ class EmailServiceWorkflowTest extends TestCase
         ?EmailHeaderSanitizer $sanitizer = null,
         ?MailAttachmentService $mailAttachments = null,
         ?TicketWatcherMapper $watcherMapper = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?CustomerMailOutboxService $customerMailOutbox = null
     ): EmailService {
         $urlGenerator = $this->createMock(IURLGenerator::class);
         $urlGenerator->method('linkToRouteAbsolute')->willReturn('https://example.com/ticket');
@@ -2122,7 +2249,8 @@ class EmailServiceWorkflowTest extends TestCase
             null,
             null,
             null,
-            $mailAttachments
+            $mailAttachments,
+            $customerMailOutbox
         );
     }
 }

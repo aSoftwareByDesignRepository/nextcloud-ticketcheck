@@ -31,7 +31,11 @@ final class ExternalMailOptoutService
 	private const TOKEN_LEN = 16;
 	private const HASH_LEN = 32;
 	private const APP_KEY_PREFIX = 'extmail_optout:';
+	private const GLOBAL_KEY_PREFIX = 'extmail_optout_global:';
 	private const APP_NAME = 'ticketcheck';
+
+	/** Per-ticket opt-outs from one address before it is globally suppressed. */
+	private const GLOBAL_OPTOUT_THRESHOLD = 3;
 
 	public function __construct(
 		private readonly IConfig $config,
@@ -96,5 +100,76 @@ final class ExternalMailOptoutService
 			$this->storeKey($ticketId, $emailHash),
 			(string)time()
 		);
+		// PM-06 global tier: after K per-ticket opt-outs from the same address,
+		// stop mailing it everywhere. A per-ticket opt-out that follows the
+		// victim only to the next ticket is not an opt-out.
+		if ($this->perTicketOptoutCount($emailHash) >= self::GLOBAL_OPTOUT_THRESHOLD) {
+			$this->optOutGlobalHash($emailHash);
+		}
+	}
+
+	/** Per-ticket opt-out rows recorded for one address hash. */
+	public function perTicketOptoutCount(string $emailHash): int
+	{
+		$count = 0;
+		foreach ($this->appConfig->searchKeys(self::APP_NAME, self::APP_KEY_PREFIX) as $key) {
+			if (str_ends_with($key, ':' . $emailHash)) {
+				$count++;
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * Global suppression tier (PM-06): an address that opted out on enough
+	 * tickets (or was suppressed by a bounce) receives no future external mail.
+	 */
+	public function isGloballyOptedOut(string $email): bool
+	{
+		return $this->appConfig->getValueString(
+			self::APP_NAME,
+			self::GLOBAL_KEY_PREFIX . $this->emailHash($email),
+			'',
+			lazy: true
+		) !== '';
+	}
+
+	public function optOutGlobal(string $email): void
+	{
+		$this->optOutGlobalHash($this->emailHash($email));
+	}
+
+	private function optOutGlobalHash(string $emailHash): void
+	{
+		$this->appConfig->setValueString(
+			self::APP_NAME,
+			self::GLOBAL_KEY_PREFIX . $emailHash,
+			(string)time()
+		);
+	}
+
+	/**
+	 * Hashed addresses under global suppression (admin list; never plaintext).
+	 *
+	 * @return list<string>
+	 */
+	public function globalOptoutHashes(): array
+	{
+		$hashes = [];
+		foreach ($this->appConfig->searchKeys(self::APP_NAME, self::GLOBAL_KEY_PREFIX) as $key) {
+			$hashes[] = substr($key, strlen(self::GLOBAL_KEY_PREFIX));
+		}
+		sort($hashes);
+		return $hashes;
+	}
+
+	/** Admin clear; malformed hashes are ignored (no key injection). */
+	public function clearGlobalOptout(string $emailHash): void
+	{
+		$emailHash = strtolower(trim($emailHash));
+		if (preg_match('/^[a-f0-9]{32}$/', $emailHash) !== 1) {
+			return;
+		}
+		$this->appConfig->deleteKey(self::APP_NAME, self::GLOBAL_KEY_PREFIX . $emailHash);
 	}
 }

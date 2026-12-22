@@ -90,6 +90,16 @@ class InboundMessageMapper extends QBMapper
 		return ['row' => $existing, 'status' => 'duplicate'];
 	}
 
+	/** Newest rows for the mail diagnostics page. @return list<InboundMessage> */
+	public function findRecentForDiagnostics(int $limit): array
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->orderBy('id', 'DESC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	public function findByMsgHash(string $msgHash): ?InboundMessage
 	{
 		$qb = $this->db->getQueryBuilder();
@@ -323,6 +333,7 @@ class InboundMessageMapper extends QBMapper
 			InboundMessage::ACTION_IGNORED_POLICY,
 			InboundMessage::ACTION_IGNORED_EMPTY,
 			InboundMessage::ACTION_IGNORED_RELAY_AUTH,
+			InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED,
 		];
 		$out = [];
 		foreach ($actions as $action) {

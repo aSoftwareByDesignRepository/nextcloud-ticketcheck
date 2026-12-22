@@ -116,6 +116,29 @@ class HelpdeskSmtpClientTest extends TestCase
 		self::assertStringContainsString('<b>Hi</b>', $p);
 	}
 
+	public function testLoopHeadersComeFromConfigWithDefaults(): void
+	{
+		// PM-04: the envelope is authoritative; direct callers keep today's
+		// defaults when they pass nothing.
+		$default = HelpdeskSmtpClient::buildDataPayload($this->cfg());
+		self::assertStringContainsString('Auto-Submitted: auto-generated', $default);
+		self::assertStringContainsString('X-Auto-Response-Suppress: All', $default);
+
+		$configured = HelpdeskSmtpClient::buildDataPayload($this->cfg([
+			'autoSubmitted' => 'auto-replied',
+			'xAutoResponseSuppress' => 'None',
+		]));
+		self::assertStringContainsString('Auto-Submitted: auto-replied', $configured);
+		self::assertStringContainsString('X-Auto-Response-Suppress: None', $configured);
+
+		$injected = HelpdeskSmtpClient::buildDataPayload($this->cfg([
+			'autoSubmitted' => "auto-generated\r\nBcc: evil@example.com",
+			'xAutoResponseSuppress' => "All\nBcc: evil@example.com",
+		]));
+		self::assertStringNotContainsString("\r\nBcc:", $injected);
+		self::assertStringNotContainsString("\nBcc:", $injected);
+	}
+
 	public function testNormalizeMessageId(): void
 	{
 		self::assertSame('<a@b.com>', HelpdeskSmtpClient::normalizeMessageId('a@b.com'));

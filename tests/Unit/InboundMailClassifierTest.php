@@ -638,6 +638,81 @@ class InboundMailClassifierTest extends TestCase
 		self::assertTrue($r['applied']);
 	}
 
+	// ---------- senderDmarcPasses (W1 PM-01 sender trust) ----------
+
+	public function testSenderDmarcPassesMatchingDomain(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass header.from=example.org\r\n";
+		self::assertTrue(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'customer@example.org'));
+	}
+
+	public function testSenderDmarcPassesForeignAuthservRejected(): void
+	{
+		$raw = "Authentication-Results: attacker.tld; dmarc=pass header.from=example.org\r\n";
+		self::assertFalse(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'customer@example.org'));
+	}
+
+	public function testSenderDmarcPassesRequiresConfiguredAuthserv(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass header.from=example.org\r\n";
+		self::assertFalse(InboundMailClassifier::senderDmarcPasses($raw, '', 'customer@example.org'));
+	}
+
+	public function testSenderDmarcPassesOnlyFirstOccurrenceCounts(): void
+	{
+		// MX-stamped first header fails; the attacker-injected second one
+		// carries our authserv-id and a pass. Must not count.
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=fail header.from=example.org\r\n"
+			. "Authentication-Results: mx.ours.tld; dmarc=pass header.from=example.org\r\n";
+		self::assertFalse(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'customer@example.org'));
+	}
+
+	public function testSenderDmarcPassesBindsHeaderFromToSenderDomain(): void
+	{
+		// A pass for another domain must not verify a claimed From.
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass header.from=attacker.tld\r\n";
+		self::assertFalse(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'victim@example.org'));
+	}
+
+	public function testSenderDmarcPassesFoldedHeaderAndVersionSuffix(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld 1;\r\n\tdmarc=pass header.from=example.org\r\n";
+		self::assertTrue(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'customer@example.org'));
+	}
+
+	public function testSenderDmarcPassesInvalidSenderRejected(): void
+	{
+		$raw = "Authentication-Results: mx.ours.tld; dmarc=pass header.from=example.org\r\n";
+		self::assertFalse(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'not-an-address'));
+	}
+
+	public function testSenderDmarcPassesRejectsTokenSmuggledIntoAnotherClause(): void
+	{
+		// dmarc= appears inside the spf clause text (no ';' separator) and must
+		// not be read as a dmarc result clause.
+		$raw = "Authentication-Results: mx.ours.tld; spf=pass smtp.mailfrom=x dmarc=pass header.from=example.org\r\n";
+		self::assertFalse(InboundMailClassifier::senderDmarcPasses($raw, 'mx.ours.tld', 'customer@example.org'));
+	}
+
+	public function testSingleFromAddressIgnoresQuotedDisplayName(): void
+	{
+		self::assertSame(
+			'attacker@example.com',
+			InboundMailClassifier::singleFromAddress("From: \"victim@example.com\" <attacker@example.com>\r\n")
+		);
+		self::assertSame(
+			'attacker@example.com',
+			InboundMailClassifier::singleFromAddress("From: =?utf-8?Q?victim@example.com?= <attacker@example.com>\r\n")
+		);
+	}
+
+	public function testSingleFromAddressRejectsDuplicatesAndAbsence(): void
+	{
+		self::assertNull(InboundMailClassifier::singleFromAddress("From: a@example.com\r\nFrom: b@example.com\r\n"));
+		self::assertNull(InboundMailClassifier::singleFromAddress(''));
+		self::assertNull(InboundMailClassifier::singleFromAddress("From: not-an-address\r\n"));
+	}
+
 	public function testSanitizeFilename(): void
 	{
 		self::assertSame('report.pdf', InboundMailClassifier::sanitizeFilename('report.pdf'));
@@ -647,5 +722,68 @@ class InboundMailClassifierTest extends TestCase
 		self::assertSame('', InboundMailClassifier::sanitizeFilename(''));
 		self::assertSame('', InboundMailClassifier::sanitizeFilename('.'));
 		self::assertSame('', InboundMailClassifier::sanitizeFilename('..'));
+	}
+
+	// ---------- delivery-status notifications (W4 follow-up / PM-07-AC3) ----
+
+	public function testDeliveryStatusFromPostfixHeadersAndBody(): void
+	{
+		$rawHeader = "Return-Path: <>\r\nFrom: MAILER-DAEMON@mx.example.com\r\n"
+			. "Content-Type: multipart/report; report-type=delivery-status; boundary=\"x\"\r\n"
+			. "X-Failed-Recipients: Gone@Example.com\r\n";
+		$text = "This is the mail system.\n\n"
+			. "Final-Recipient: rfc822; gone@example.com\nAction: failed\nStatus: 5.1.1\n"
+			. "Original-Message-ID: <tc.ticket.42-abcdef0123.ab12cd34@example.com>\n";
+		$dsn = InboundMailClassifier::extractDeliveryStatus('mailer-daemon@mx.example.com', $rawHeader, $text);
+		self::assertNotNull($dsn);
+		self::assertSame('gone@example.com', $dsn['recipient']);
+		self::assertSame('failed', $dsn['action']);
+		self::assertSame('5.1.1', $dsn['status']);
+		self::assertTrue($dsn['hard']);
+		self::assertSame('tc.ticket.42-abcdef0123.ab12cd34@example.com', $dsn['originalMessageId']);
+	}
+
+	public function testDeliveryStatusSoftBounceIsNotHard(): void
+	{
+		$rawHeader = "Content-Type: multipart/report; report-type=delivery-status; boundary=\"x\"\r\n"
+			. "X-Failed-Recipients: busy@example.com\r\n";
+		$text = "Action: delayed\nStatus: 4.2.2\nFinal-Recipient: rfc822; busy@example.com\n";
+		$dsn = InboundMailClassifier::extractDeliveryStatus('postmaster@mx.example.com', $rawHeader, $text);
+		self::assertNotNull($dsn);
+		self::assertFalse($dsn['hard']);
+	}
+
+	public function testDeliveryStatusBodyOnlyFromDaemon(): void
+	{
+		$text = "Final-Recipient: rfc822; gone@example.com\nAction: failed\nStatus: 5.4.1\n";
+		$dsn = InboundMailClassifier::extractDeliveryStatus('mailer-daemon@mx.example.com', '', $text);
+		self::assertNotNull($dsn);
+		self::assertSame('gone@example.com', $dsn['recipient']);
+		self::assertTrue($dsn['hard']);
+	}
+
+	public function testHeaderOnlyDeliveryStatusIsAHardBounce(): void
+	{
+		// IMAP path: the message/delivery-status part is not body text, so only
+		// the report headers and the failed recipient are visible.
+		$rawHeader = "Return-Path: <>\r\nFrom: MAILER-DAEMON@mx.example.com\r\n"
+			. "Content-Type: multipart/report; report-type=delivery-status; boundary=x\r\n"
+			. "X-Failed-Recipients: gone@example.com\r\n";
+		$dsn = InboundMailClassifier::extractDeliveryStatus('mailer-daemon@mx.example.com', $rawHeader, '');
+		self::assertNotNull($dsn);
+		self::assertSame('gone@example.com', $dsn['recipient']);
+		self::assertTrue($dsn['hard']);
+	}
+
+	public function testReadReceiptIsNotADeliveryStatus(): void
+	{
+		$rawHeader = "Content-Type: multipart/report; report-type=disposition-notification; boundary=x\r\n";
+		self::assertNull(InboundMailClassifier::extractDeliveryStatus('customer@example.com', $rawHeader, ''));
+	}
+
+	public function testHumanMailQuotingStatusIsNotABounce(): void
+	{
+		$text = "Server said:\nStatus: 5.1.1\nAction: failed\n";
+		self::assertNull(InboundMailClassifier::extractDeliveryStatus('customer@example.com', '', $text));
 	}
 }

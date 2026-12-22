@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Service;
 
+use OCA\Ticketcheck\Support\Mail\ReplyRouting;
 use OCP\IConfig;
 
 /**
@@ -48,16 +49,13 @@ final class ReplyTokenService
 	 */
 	public function replyAddress(string $inboundAddress, int $ticketId, string $customerEmail): string
 	{
-		$inboundAddress = strtolower(trim($inboundAddress));
-		$atPos = strpos($inboundAddress, '@');
-		if ($atPos === false || $atPos === 0) {
-			return '';
-		}
-		$local = substr($inboundAddress, 0, $atPos);
-		$domain = substr($inboundAddress, $atPos + 1);
-		if ($local === '' || $domain === '') {
-			return '';
-		}
-		return $local . '+' . $ticketId . '-' . $this->token($ticketId, $customerEmail) . '@' . $domain;
+		// One implementation of the address shape lives in ReplyRouting
+		// (PM-05) - shared with EmailService and the routing matrix.
+		return ReplyRouting::outboundReplyTo(
+			$inboundAddress,
+			$ticketId,
+			$this->token($ticketId, $customerEmail),
+			false,
+		)['address'];
 	}
 }

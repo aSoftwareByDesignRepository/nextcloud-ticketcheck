@@ -64,7 +64,7 @@ class GuestMailOutboxService
             return null;
         }
         // Non-OTP templates drop silently beyond the queue cap (§7 scalability).
-        if ($template !== self::TPL_OTP && $this->outbox->countPending() >= self::PENDING_CAP) {
+        if ($template !== self::TPL_OTP && $this->outbox->countPending([CustomerMailOutboxService::TEMPLATE]) >= self::PENDING_CAP) {
             $this->logger->warning('guest outbox cap reached, dropping ' . $template, ['app' => 'ticketcheck']);
             return null;
         }
@@ -99,7 +99,7 @@ class GuestMailOutboxService
     {
         $result = ['sent' => 0, 'failed' => 0, 'deferred' => 0];
         $lease = new \DateTime('+15 minutes');
-        foreach ($this->outbox->dueBatch($limit) as $mail) {
+        foreach ($this->outbox->dueBatch($limit, null, [CustomerMailOutboxService::TEMPLATE]) as $mail) {
             $id = (int)$mail->getId();
             $epoch = (int)$mail->getAttempts() + 1;
             if (!$this->outbox->claim($id, $lease)) {

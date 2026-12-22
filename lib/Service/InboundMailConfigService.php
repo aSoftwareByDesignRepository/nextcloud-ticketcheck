@@ -6,6 +6,7 @@ namespace OCA\Ticketcheck\Service;
 
 use OCA\Ticketcheck\Exception\ValidationException;
 use OCA\Ticketcheck\Support\ImapConnection;
+use OCA\Ticketcheck\Support\Mail\RoutingMatrix;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IL10N;
@@ -71,6 +72,7 @@ final class InboundMailConfigService
 		'inbound_imap_require_reply_token',
 		'inbound_imap_static_reply_to',
 		'inbound_imap_unknown_sender_policy',
+		'inbound_imap_verify_policy',
 		'inbound_imap_routing_json',
 		'inbound_imap_trusted_relays_json',
 		'inbound_imap_relay_authserv',
@@ -175,6 +177,7 @@ final class InboundMailConfigService
 			'require_reply_token' => $this->boolKey('require_reply_token'),
 			'static_reply_to' => $this->boolKey('static_reply_to'),
 			'unknown_sender_policy' => $this->getKey('unknown_sender_policy', 'create') === 'ignore' ? 'ignore' : 'create',
+			'verify_policy' => $this->getKey('verify_policy', 'mark') === 'review' ? 'review' : 'mark',
 			'send_via_smtp' => $this->boolKey('send_via_smtp', true),
 		];
 	}
@@ -332,7 +335,11 @@ final class InboundMailConfigService
 			'process_backlog' => $cfg['process_backlog'],
 			'require_reply_token' => $cfg['require_reply_token'],
 			'static_reply_to' => $cfg['static_reply_to'],
+			// Short Reply-To/threading help projected from the decision table
+			// (PM-05) - the template never hand-copies routing prose.
+			'reply_routing_help' => RoutingMatrix::shortForm(),
 			'unknown_sender_policy' => $cfg['unknown_sender_policy'],
+			'verify_policy' => $cfg['verify_policy'],
 			'send_via_smtp' => $cfg['send_via_smtp'],
 			'smtp' => [
 				'host' => $this->getKey('smtp_host', ''),
@@ -443,6 +450,10 @@ final class InboundMailConfigService
 
 		$policy = strtolower(trim((string)($raw['unknown_sender_policy'] ?? 'create')));
 		$out['unknown_sender_policy'] = $policy === 'ignore' ? 'ignore' : 'create';
+
+		// Unverified-sender handling: mark (default) or quarantine to review.
+		$verifyPolicy = strtolower(trim((string)($raw['verify_policy'] ?? 'mark')));
+		$out['verify_policy'] = $verifyPolicy === 'review' ? 'review' : 'mark';
 
 		$out['routing'] = $this->validateRoutingMap($raw['routing'] ?? [], $errors);
 		$out['relay_authserv'] = $this->validateRelayAuthserv($raw['relay_authserv'] ?? '', $errors);
@@ -865,6 +876,7 @@ final class InboundMailConfigService
 		$this->setBoolKey('send_via_smtp', $v['send_via_smtp']);
 		$this->setBoolKey('dsgvo_ack', $v['dsgvo_ack']);
 		$this->setKey('unknown_sender_policy', $v['unknown_sender_policy']);
+		$this->setKey('verify_policy', $v['verify_policy']);
 		$this->setKey('routing_json', $v['routing'] === [] ? '' : (string)json_encode($v['routing']));
 		$this->saveRelayRegistry($v['trusted_relays'] ?? [], (string)($v['relay_authserv'] ?? ''));
 		$this->setKey('smtp_host', $v['smtp_host']);
@@ -1024,6 +1036,7 @@ final class InboundMailConfigService
 			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_POLICY,
 			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_EMPTY,
 			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_RELAY_AUTH,
+			\OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED,
 		];
 	}
 

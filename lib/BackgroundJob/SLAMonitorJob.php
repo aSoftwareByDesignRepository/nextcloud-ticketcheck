@@ -180,14 +180,19 @@ class SLAMonitorJob extends TimedJob
             $this->recordBreachAlerts($deliveredBreachIds, $pendingStamps, $now);
 
             try {
-                $orphans = $this->attachmentCleanupService->cleanupUnreferencedAttachmentFiles();
-                if ($orphans > 0) {
-                    $this->logger->info('SLA Monitor cleaned unreferenced attachment files', [
-                        'files_deleted' => $orphans,
+                // BQ-W5-1: the orphan sweep is report-only. Deleting row-less
+                // files is an explicit admin action
+                // (occ ticketcheck:attachments:sweep --delete).
+                $storage = $this->attachmentCleanupService->storageReport();
+                if ($storage['files_without_rows'] > 0 || $storage['rows_missing_files'] > 0) {
+                    $this->logger->info('SLA Monitor attachment storage report', [
+                        'files_without_rows' => $storage['files_without_rows'],
+                        'rows_missing_files' => $storage['rows_missing_files'],
+                        'orphan_bytes' => $storage['orphan_bytes'],
                     ]);
                 }
             } catch (\Throwable $e) {
-                $this->logger->warning('Attachment orphan cleanup failed', ['exception' => $e]);
+                $this->logger->warning('Attachment storage report failed', ['exception' => $e]);
             }
 
             try {

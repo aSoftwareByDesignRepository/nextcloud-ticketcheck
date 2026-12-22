@@ -98,13 +98,23 @@ final class ImapLiveProbe
 	public static function extractEmailAddress(string $raw): string
 	{
 		$raw = trim($raw);
+		// Display-name text is never an address: `"victim@example.com"
+		// <attacker@example.com>` and `=?utf-8?Q?victim@example.com?= <attacker@example.com>`
+		// must both yield the angle-addr. Mask quoted strings and RFC 2047
+		// encoded words with spaces so offsets stay stable for the positional
+		// rule.
+		$scan = preg_replace_callback(
+			'/"(?:[^"\\\\]|\\\\.)*"|=\?[^?\s]+\?[bBqQ]\?[^?]*\?=/',
+			static fn (array $m): string => str_repeat(' ', strlen((string)$m[0])),
+			$raw
+		) ?? $raw;
 		$best = null;
 		$bestPos = PHP_INT_MAX;
-		if (preg_match('/<([^>]+)>/', $raw, $m, PREG_OFFSET_CAPTURE) === 1) {
+		if (preg_match('/<([^>]+)>/', $scan, $m, PREG_OFFSET_CAPTURE) === 1) {
 			$best = strtolower(trim((string)$m[1][0]));
 			$bestPos = (int)$m[0][1];
 		}
-		if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $raw, $m, PREG_OFFSET_CAPTURE) === 1) {
+		if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $scan, $m, PREG_OFFSET_CAPTURE) === 1) {
 			$pos = (int)$m[0][1];
 			// A bare address inside <...> starts after its '<', so the angle
 			// form still wins; one BEFORE it is the first mailbox.

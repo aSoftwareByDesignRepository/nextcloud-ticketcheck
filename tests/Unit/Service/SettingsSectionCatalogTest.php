@@ -62,7 +62,7 @@ final class SettingsSectionCatalogTest extends TestCase
 		}
 		// Routable = SECTIONS minus HIDDEN, order preserved.
 		self::assertSame(
-			['access', 'categories', 'statuses', 'resources', 'time-capture', 'comments', 'email', 'inbound-mail', 'knowledge-base', 'kb-categories', 'escalation', 'sla', 'license', 'support', 'about', 'agent', 'transfer'],
+			['access', 'categories', 'statuses', 'resources', 'time-capture', 'comments', 'email', 'inbound-mail', 'mail-status', 'knowledge-base', 'kb-categories', 'escalation', 'sla', 'license', 'support', 'about', 'agent', 'transfer'],
 			SettingsSectionCatalog::routableSections(),
 		);
 	}
@@ -177,6 +177,7 @@ final class SettingsSectionCatalogTest extends TestCase
 			'comments' => 'T:Comment management',
 			'email' => 'T:Email notifications',
 			'inbound-mail' => 'T:Inbound email (IMAP)',
+			'mail-status' => 'T:Mail diagnostics',
 			'knowledge-base' => 'T:Knowledge base settings',
 			'kb-categories' => 'T:Knowledge base categories',
 			'escalation' => 'T:Escalation rules',
@@ -205,6 +206,7 @@ final class SettingsSectionCatalogTest extends TestCase
 			'comments' => 'T:Comments',
 			'email' => 'T:Email',
 			'inbound-mail' => 'T:Inbound mail',
+			'mail-status' => 'T:Mail status',
 			'knowledge-base' => 'T:Knowledge base',
 			'kb-categories' => 'T:KB categories',
 			'escalation' => 'T:Escalation',

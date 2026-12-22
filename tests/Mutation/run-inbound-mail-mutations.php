@@ -21,7 +21,9 @@ declare(strict_types=1);
 $appRoot = dirname(__DIR__, 2);
 $phpFilter = 'ReplyTokenServiceTest|InboundMailClassifierTest|HelpdeskSmtpClientTest'
 	. '|InboundMailSyncServiceTest|InboundEmailServicePipelineTest|InboundMailConfigServiceTest'
-	. '|ImapSupportTest|InboundAttachmentIngest|MailToTextTest|TicketServiceNotificationDispatchTest';
+	. '|ImapSupportTest|InboundAttachmentIngest|MailToTextTest|TicketServiceNotificationDispatchTest'
+	. '|MimeCorpusTest|MimeTreeRawTest|MimeTreeStructureTest|MimePartKindTest|MimePartDecodeTest'
+	. '|RoutingMatrixContractTest|TicketMailTest|MailTransportEquivalenceTest';
 
 function run_php_tests(string $appRoot, string $filter): int {
 	$nextcloudRoot = dirname($appRoot, 2);
@@ -139,8 +141,8 @@ $mutations = [
 	'service_thread_fallback_skipped' => [
 		// Dropping the thread fallback silently loses replies whose
 		// +address or subject was mangled in transit.
-		'file' => 'lib/Service/InboundEmailService.php',
-		'from' => "\$target = InboundMailClassifier::extractThreadTarget((string)(\$msg['rawHeader'] ?? ''));",
+		'file' => 'lib/Support/Mail/ReplyRouting.php',
+		'from' => "\$target = InboundMailClassifier::extractThreadTarget(\$rawHeader);",
 		'to' => "\$target = null;",
 	],
 	'webhook_thread_freetext_header' => [
@@ -170,9 +172,9 @@ $mutations = [
 	'sync_charset_ignored' => [
 		// Dropping the declared charset re-opens the mojibake path
 		// (ISO-8859-15 euro, windows-1250, KOI8-R, …).
-		'file' => 'lib/Service/InboundMailSyncService.php',
-		'from' => "\$charset = (string)(\$part['params']['charset'] ?? '');",
-		'to' => "\$charset = '';",
+		'file' => 'lib/Support/Mime/MimePart.php',
+		'from' => "\$result = MailToText::convertCharset(\$data, \$charset);",
+		'to' => "\$result = ['data' => \$data, 'converted' => false];",
 	],
 	'classifier_html_source_kept' => [
 		// Bare strip_tags leaves <style>/<script> source as visible "code"
@@ -237,7 +239,7 @@ $mutations = [
 	'relay_customer_id_linked' => [
 		// The claimed Reply-To would bind to a stored customer identity.
 		'file' => 'lib/Service/InboundEmailService.php',
-		'from' => "\$customer = !empty(\$msg['relayApplied']) ? null : \$this->customerMapper->findByEmail(\$from);",
+		'from' => "\$customer = (!\$relayApplied && \$senderVerified) ? \$this->customerMapper->findByEmail(\$from) : null;",
 		'to' => '$customer = $this->customerMapper->findByEmail($from);',
 	],
 
@@ -262,10 +264,92 @@ $mutations = [
 		'from' => "if (\$host === '' || preg_match('/[\\x00-\\x20\\x7f\\\\\\\\]/', \$host) === 1) {",
 		'to' => "if (\$host === '') {",
 	],
+
+	// --- W2 typed MIME tree (FM-01/FM-03/FM-04/FM-07) --------------------------
+	'mime_attachment_before_embedded' => [
+		// Wave 0 order: CID-referenced inline content is body content even when
+		// it carries a filename. Swapping the rules turns it into a user file.
+		'file' => 'lib/Support/Mime/MimePart.php',
+		'from' => "\t\tif (\$cid !== '' && \$disposition !== 'attachment') {\n\t\t\treturn MimeKind::EMBEDDED;\n\t\t}",
+		'to' => "\t\tif (\$filename !== '' || \$disposition === 'attachment') {\n\t\t\treturn MimeKind::FILE;\n\t\t}",
+	],
+	'mime_base64_wire_factor_dropped' => [
+		// Caps apply to the wire size; forgetting the 4/3 inflation lets a part
+		// that is too large on the wire be fetched.
+		'file' => 'lib/Service/InboundAttachmentIngestService.php',
+		'from' => "? (int)ceil(\$size * 4 / 3)",
+		'to' => '? $size',
+	],
+	'mime_second_html_wins' => [
+		// Body selection must take the FIRST html leaf in document order.
+		'file' => 'lib/Support/Mime/MimePart.php',
+		'from' => "\t\tif (\$this->isBodyHtml() && \$html === null) {",
+		'to' => "\t\tif (\$this->isBodyHtml()) {",
+	],
+	'mime_last_boundary_wins' => [
+		// The outermost delimiter comes first; trusting a later (nested) one
+		// splits the message at the wrong boundary.
+		'file' => 'lib/Support/Mime/MimeTree.php',
+		'from' => "\t\tforeach (\$m as \$match) {\n\t\t\tif ((\$match[2] ?? '') === '--') {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\t\$token = trim(\$match[1]);\n\t\t\tif (\$token === '') {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\tif (preg_match('/^--' . preg_quote(\$token, '/') . '--[ \\t]*\\r?\$/m', \$raw) === 1) {\n\t\t\t\treturn \$token;\n\t\t\t}\n\t\t}\n\n\t\treturn null;",
+		'to' => "\t\t\$found = null;\n\t\tforeach (\$m as \$match) {\n\t\t\tif ((\$match[2] ?? '') === '--') {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\t\$token = trim(\$match[1]);\n\t\t\tif (\$token === '') {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\tif (preg_match('/^--' . preg_quote(\$token, '/') . '--[ \\t]*\\r?\$/m', \$raw) === 1) {\n\t\t\t\t\$found = \$token;\n\t\t\t}\n\t\t}\n\n\t\treturn \$found;",
+	],
+	'mime_forward_children_as_files' => [
+		// A forward is one leaf; descending it would re-open forwarded inner
+		// attachments (NH-01) and change the plan silently.
+		'file' => 'lib/Support/Mime/MimePart.php',
+		'from' => "\t\treturn [\$this];\n\t}",
+		'to' => "\t\tif (\$this->isForward()) {\n\t\t\t\$out = [];\n\t\t\tforeach (\$this->children as \$child) {\n\t\t\t\tarray_push(\$out, ...\$child->leaves());\n\t\t\t}\n\n\t\t\treturn \$out;\n\t\t}\n\n\t\treturn [\$this];\n\t}",
+	],
+	// --- W3 outbound parity / routing matrix (PM-04/PM-05) -------------------
+	'ticketmail_header_crlf_kept' => [
+		// Header-bound strings must be single-line before any transport sees them.
+		'file' => 'lib/Support/Mail/TicketMail.php',
+		'from' => "return str_replace([\"\\r\", \"\\n\", \"\\0\"], '', \$value);",
+		'to' => 'return $value;',
+	],
+	'routing_static_ignored' => [
+		// Static Reply-To mode must return the bare mailbox address: providers
+		// that reject +addressing would bounce every reply otherwise.
+		'file' => 'lib/Support/Mail/ReplyRouting.php',
+		'from' => "if (\$ticketId === null || \$ticketId <= 0 || \$staticReplyTo) {",
+		'to' => "if (\$ticketId === null || \$ticketId <= 0) {",
+	],
+	'routing_token_dropped' => [
+		// Without the HMAC token the +address stops binding the customer.
+		'file' => 'lib/Support/Mail/ReplyRouting.php',
+		'from' => "\t\tif (\$token !== '') {",
+		'to' => "\t\tif (false) {",
+	],
+	'routing_address_skipped' => [
+		// The +ticket address is the strongest inbound reference; dropping it
+		// silently demotes every reply to thread/subject heuristics.
+		'file' => 'lib/Support/Mail/ReplyRouting.php',
+		'from' => "\t\t\$target = InboundMailClassifier::extractReplyTarget(\$recipients, \$inboundAddress);",
+		'to' => "\t\t\$target = null;",
+	],
+	'routing_subject_policy_ignored' => [
+		// A bare #id from a forged From is the spoofing primitive; the subject
+		// fallback must stay disabled when tokens are required.
+		'file' => 'lib/Support/Mail/ReplyRouting.php',
+		'from' => "\t\tif (!\$requireReplyToken) {",
+		'to' => "\t\tif (true) {",
+	],
+	'routing_sender_authz_skipped' => [
+		// Only the ticket's customer may comment; skipping the check lets any
+		// From with a valid/legacy reference write a customer comment.
+		'file' => 'lib/Support/Mail/ReplyRouting.php',
+		'from' => "\t\tif (\$customerEmail === '' || \$customerEmail !== \$from) {",
+		'to' => "\t\tif (false) {",
+	],
 ];
 
 $failedToKill = [];
+// Optional single-target filter: php run-inbound-mail-mutations.php <name>
+$onlyMutation = trim((string)($argv[1] ?? ''));
 foreach ($mutations as $name => $mutation) {
+	if ($onlyMutation !== '' && $name !== $onlyMutation) {
+		continue;
+	}
 	echo "\n== mutation: {$name} ==\n";
 	$source = $appRoot . '/' . $mutation['file'];
 	$backup = $source . '.mutation-bak';

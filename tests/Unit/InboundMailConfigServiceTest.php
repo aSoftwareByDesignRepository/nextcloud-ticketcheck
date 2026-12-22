@@ -72,9 +72,18 @@ class InboundMailConfigServiceTest extends TestCase
 		self::assertSame('support@example.com', $v['username']);
 		self::assertSame('INBOX', $v['folder']);
 		self::assertSame('create', $v['unknown_sender_policy']);
+		self::assertSame('mark', $v['verify_policy']);
 		self::assertTrue($v['send_via_smtp']);
 		self::assertFalse($v['allow_private_host']);
 		self::assertSame([], $v['routing']);
+	}
+
+	public function testVerifyPolicyNormalizesToMarkOrReview(): void
+	{
+		$svc = $this->service();
+		self::assertSame('review', $svc->validateInput($this->validInput(['verify_policy' => 'review']))['verify_policy']);
+		self::assertSame('mark', $svc->validateInput($this->validInput(['verify_policy' => 'bogus']))['verify_policy']);
+		self::assertSame('mark', $svc->validateInput($this->validInput())['verify_policy']);
 	}
 
 	public function testMissingDsgvoRejected(): void
@@ -157,6 +166,12 @@ class InboundMailConfigServiceTest extends TestCase
 		self::assertSame('yes', $this->store['inbound_imap_static_reply_to']);
 		self::assertTrue($svc->mailboxConfig()['static_reply_to']);
 		self::assertTrue($svc->status()['static_reply_to']);
+	}
+
+	public function testStatusExposesRoutingHelpFromTheDecisionTable(): void
+	{
+		$status = $this->service()->status();
+		self::assertSame(\OCA\Ticketcheck\Support\Mail\RoutingMatrix::shortForm(), $status['reply_routing_help']);
 	}
 
 	public function testRoutingMapValidation(): void

@@ -392,6 +392,54 @@ class EmailServiceExternalLegTest extends TestCase
         self::assertSame([], $this->sentTo);
     }
 
+    public function testGlobalAddressCapSuppressesAcrossTicketsAndLedgersDrop(): void
+    {
+        // PM-06: the same address on three tickets is still one address.
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->method('recentExternalLegCount')->willReturn(0);
+        $outbox->method('recentAddressSendCount')->willReturn(10); // default cap
+        $outbox->expects(self::never())->method('recordExternalLegSend');
+        $outbox->expects(self::once())->method('recordAddressCapDrop')->with('ext@customer.de');
+
+        $service = $this->buildService([], [], [], $outbox);
+        self::assertFalse($service->sendTicketCreatedNotification($this->makeTicket()));
+        self::assertSame([], $this->sentTo);
+    }
+
+    public function testGlobalAddressCapZeroDisablesTheCheck(): void
+    {
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->method('recentExternalLegCount')->willReturn(0);
+        $outbox->expects(self::never())->method('recentAddressSendCount');
+        $outbox->expects(self::once())->method('recordExternalLegSend')->willReturn(77);
+
+        $service = $this->buildService(['external_leg_global_hourly_cap' => '0'], [], [], $outbox);
+        self::assertTrue($service->sendTicketCreatedNotification($this->makeTicket()));
+    }
+
+    public function testGlobalAddressCapReadFailureDegradesToSend(): void
+    {
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->method('recentExternalLegCount')->willReturn(0);
+        $outbox->method('recentAddressSendCount')->willThrowException(new \RuntimeException('table missing'));
+        $outbox->method('recordExternalLegSend')->willReturn(77);
+
+        $service = $this->buildService([], [], [], $outbox);
+        self::assertTrue($service->sendTicketCreatedNotification($this->makeTicket()));
+        self::assertSame(['ext@customer.de'], $this->sentTo);
+    }
+
+    public function testUnderGlobalAddressCapSendsAndLedgers(): void
+    {
+        $outbox = $this->createMock(MailOutboxMapper::class);
+        $outbox->method('recentExternalLegCount')->willReturn(0);
+        $outbox->method('recentAddressSendCount')->willReturn(9);
+        $outbox->expects(self::once())->method('recordExternalLegSend')->willReturn(77);
+
+        $service = $this->buildService([], [], [], $outbox);
+        self::assertTrue($service->sendTicketCreatedNotification($this->makeTicket()));
+    }
+
     public function testUnderCapSendsAndLedgers(): void
     {
         $outbox = $this->createMock(MailOutboxMapper::class);

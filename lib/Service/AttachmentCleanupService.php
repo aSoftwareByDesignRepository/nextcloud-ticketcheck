@@ -184,18 +184,8 @@ class AttachmentCleanupService
             'errors' => []
         ];
 
-        $dataDir = $this->config->getSystemValue('datadirectory', '');
-        $safePath = basename($attachment->getFilePath());
-        if ($safePath === '' || $safePath === '.') {
-            $result['errors'][] = 'Invalid attachment file path';
-            return $result;
-        }
-
-        if ($attachment->getTicketId()) {
-            $filePath = $dataDir . '/helpdesk_attachments/' . $attachment->getTicketId() . '/' . $safePath;
-        } elseif ($attachment->getCommentId()) {
-            $filePath = $dataDir . '/helpdesk_attachments/comments/' . $attachment->getCommentId() . '/' . $safePath;
-        } else {
+        $filePath = $this->resolveStoredPath($attachment);
+        if ($filePath === null) {
             $result['errors'][] = 'Invalid attachment: no ticket or comment ID';
             return $result;
         }
@@ -526,6 +516,242 @@ class AttachmentCleanupService
         if ($result['file_exists']) {
             $result['actual_size'] = filesize($filePath);
             $result['size_matches'] = $result['actual_size'] === $attachment->getFileSize();
+        }
+
+        return $result;
+    }
+
+    /**
+     * The one stored-file path rule: ticket directory first (current uploads
+     * live there even when comment-bound), then the legacy comment directory.
+     */
+    private function resolveStoredPath(\OCA\Ticketcheck\Db\Attachment $attachment): ?string
+    {
+        $safePath = basename((string) $attachment->getFilePath());
+        if ($safePath === '' || $safePath === '.') {
+            return null;
+        }
+        $dataDir = (string) $this->config->getSystemValue('datadirectory', '');
+        if ($dataDir === '') {
+            return null;
+        }
+        if ($attachment->getTicketId()) {
+            return rtrim($dataDir, '/') . '/helpdesk_attachments/' . $attachment->getTicketId() . '/' . $safePath;
+        }
+        if ($attachment->getCommentId()) {
+            return rtrim($dataDir, '/') . '/helpdesk_attachments/comments/' . $attachment->getCommentId() . '/' . $safePath;
+        }
+
+        return null;
+    }
+
+    /**
+     * Delete every attachment uploaded by one actor, wherever it lives
+     * (PM-09-AC3, BQ-W5-2: only what the identity uploaded, never another
+     * uploader's files on its tickets).
+     *
+     * A row is dropped only when its file is gone (deleted or already
+     * absent) - an unlink failure keeps the pointer for a later retry.
+     *
+     * @return array{files_deleted: int, files_failed: int, rows_deleted: int, directories_cleaned: int, errors: list<string>}
+     */
+    public function cleanupUploadedBy(string $uploadedBy): array
+    {
+        $result = [
+            'files_deleted' => 0,
+            'files_failed' => 0,
+            'rows_deleted' => 0,
+            'directories_cleaned' => 0,
+            'errors' => [],
+        ];
+        if (trim($uploadedBy) === '') {
+            return $result;
+        }
+        foreach ($this->attachmentMapper->findByUploadedBy($uploadedBy) as $attachment) {
+            $one = $this->cleanupAttachment((int) $attachment->getId());
+            $result['files_deleted'] += (int) ($one['files_deleted'] ?? 0);
+            $result['files_failed'] += (int) ($one['files_failed'] ?? 0);
+            $result['directories_cleaned'] += (int) ($one['directories_cleaned'] ?? 0);
+            foreach ((array) ($one['errors'] ?? []) as $error) {
+                $result['errors'][] = (string) $error;
+            }
+
+            $path = $this->resolveStoredPath($attachment);
+            if ($path === null || !file_exists($path)) {
+                $this->attachmentMapper->delete($attachment);
+                $result['rows_deleted']++;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Admin-visible storage report (PM-09-AC5): rows vs files vs bytes and
+     * both orphan directions. Read-only.
+     *
+     * @return array{rows: int, row_bytes: int, files: int, file_bytes: int,
+     *   rows_missing_files: int, files_without_rows: int, orphan_bytes: int,
+     *   truncated: bool}
+     */
+    public function storageReport(int $maxTicketDirs = 500, ?int $ticketId = null): array
+    {
+        $report = [
+            'rows' => 0, 'row_bytes' => 0, 'files' => 0, 'file_bytes' => 0,
+            'rows_missing_files' => 0, 'files_without_rows' => 0,
+            'orphan_bytes' => 0, 'truncated' => false,
+        ];
+        $dataDir = (string) $this->config->getSystemValue('datadirectory', '');
+        if ($dataDir === '') {
+            return $report;
+        }
+        $referenced = [];
+        $rows = $ticketId !== null
+            ? $this->attachmentMapper->findByTicketId($ticketId)
+            : $this->attachmentMapper->findAllAttachments();
+        foreach ($rows as $attachment) {
+            $report['rows']++;
+            $report['row_bytes'] += max(0, (int) $attachment->getFileSize());
+            $path = $this->resolveStoredPath($attachment);
+            if ($path === null) {
+                $report['rows_missing_files']++;
+                continue;
+            }
+            $referenced[$path] = true;
+            if (!is_file($path)) {
+                $report['rows_missing_files']++;
+            }
+        }
+
+        foreach ($this->storageRoots($dataDir, $maxTicketDirs, $ticketId) as $dir) {
+            $entries = scandir($dir);
+            if ($entries === false) {
+                continue;
+            }
+            foreach ($entries as $entry) {
+                if ($entry === '.' || $entry === '..') {
+                    continue;
+                }
+                $path = $dir . '/' . $entry;
+                if (!is_file($path)) {
+                    continue;
+                }
+                $size = (int) (@filesize($path) ?: 0);
+                $report['files']++;
+                $report['file_bytes'] += $size;
+                if (!isset($referenced[$path])) {
+                    $report['files_without_rows']++;
+                    $report['orphan_bytes'] += $size;
+                }
+            }
+        }
+
+        return $report;
+    }
+
+    /**
+     * Attachment directories under the data root (ticket dirs + comment dirs),
+     * bounded so the report is safe on a large instance.
+     *
+     * @return list<string>
+     */
+    private function storageRoots(string $dataDir, int $maxTicketDirs, ?int $ticketId = null): array
+    {
+        $root = rtrim($dataDir, '/') . '/helpdesk_attachments';
+        if (!is_dir($root)) {
+            return [];
+        }
+        if ($ticketId !== null) {
+            $dir = $root . '/' . $ticketId;
+            return $ticketId > 0 && is_dir($dir) ? [$dir] : [];
+        }
+        $dirs = [];
+        $entries = scandir($root);
+        if ($entries === false) {
+            return [];
+        }
+        $scanned = 0;
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $root . '/' . $entry;
+            if (!is_dir($path)) {
+                continue;
+            }
+            if ($entry === 'comments') {
+                $commentDirs = scandir($path);
+                if ($commentDirs === false) {
+                    continue;
+                }
+                foreach ($commentDirs as $commentDir) {
+                    if ($commentDir === '.' || $commentDir === '..') {
+                        continue;
+                    }
+                    if (is_dir($path . '/' . $commentDir)) {
+                        $dirs[] = $path . '/' . $commentDir;
+                    }
+                }
+                continue;
+            }
+            if (!ctype_digit($entry)) {
+                continue;
+            }
+            $scanned++;
+            if ($scanned > $maxTicketDirs) {
+                break;
+            }
+            $dirs[] = $path;
+        }
+
+        return $dirs;
+    }
+
+    /**
+     * Explicit admin deletion of row-less files (BQ-W5-1: never automatic).
+     * Skips files younger than the in-flight guard age.
+     *
+     * @return array{deleted: int, skipped_young: int, failed: int}
+     */
+    public function deleteOrphanFiles(int $minAgeSeconds = self::UNREFERENCED_FILE_MIN_AGE_SECONDS, int $maxTicketDirs = 500, ?int $ticketId = null): array
+    {
+        $result = ['deleted' => 0, 'skipped_young' => 0, 'failed' => 0];
+        $dataDir = (string) $this->config->getSystemValue('datadirectory', '');
+        if ($dataDir === '') {
+            return $result;
+        }
+        $referenced = [];
+        foreach ($this->attachmentMapper->findAllAttachments() as $attachment) {
+            $path = $this->resolveStoredPath($attachment);
+            if ($path !== null) {
+                $referenced[$path] = true;
+            }
+        }
+        foreach ($this->storageRoots($dataDir, $maxTicketDirs, $ticketId) as $dir) {
+            $entries = scandir($dir);
+            if ($entries === false) {
+                continue;
+            }
+            foreach ($entries as $entry) {
+                if ($entry === '.' || $entry === '..') {
+                    continue;
+                }
+                $path = $dir . '/' . $entry;
+                if (!is_file($path) || isset($referenced[$path])) {
+                    continue;
+                }
+                $mtime = @filemtime($path);
+                if ($mtime !== false && (time() - $mtime) < $minAgeSeconds) {
+                    $result['skipped_young']++;
+                    continue;
+                }
+                if (@unlink($path)) {
+                    $result['deleted']++;
+                } else {
+                    $result['failed']++;
+                }
+            }
+            $this->cleanupEmptyDirectories($dir);
         }
 
         return $result;

@@ -18,6 +18,10 @@ use OCA\Ticketcheck\Db\TicketWatcherMapper;
 use OCA\Ticketcheck\Service\ExternalMailOptoutService;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCA\Ticketcheck\Service\ProjectService;
+use OCA\Ticketcheck\Support\Mail\InstanceMailerTransport;
+use OCA\Ticketcheck\Support\Mail\MailboxSmtpTransport;
+use OCA\Ticketcheck\Support\Mail\ReplyRouting;
+use OCA\Ticketcheck\Support\Mail\TicketMail;
 use OCP\Mail\IMailer;
 use OCP\IConfig;
 use OCP\IURLGenerator;
@@ -26,7 +30,6 @@ use OCP\IUserManager;
 use OCP\IL10N;
 use OCP\L10N\IFactory;
 use Psr\Log\LoggerInterface;
-use OCP\Mail\IMessage;
 
 /**
  * Service for sending emails and handling email-to-ticket conversion
@@ -54,6 +57,11 @@ class EmailService
     private ?MailOutboxMapper $mailOutboxMapper;
     private ?ExternalMailOptoutService $optout;
     private ?MailAttachmentService $mailAttachments;
+    private ?CustomerMailOutboxService $customerMailOutbox;
+
+    /** Set while an automated notification is composing (PM-07, BQ-W4-1). */
+    private bool $queueAutomatedMail = false;
+    private string $currentMailEvent = 'mail';
 
     /** FM-05/MH-13: set when any leg in this notification used the bare
      *  retry — the agent-facing report must then not claim the files mailed. */
@@ -79,6 +87,12 @@ class EmailService
     private const REASON_SELF_AUTHOR = 'self_author';
     private const REASON_DAEMON = 'daemon_or_own';
     private const REASON_OPTOUT = 'optout';
+    private const REASON_GLOBAL_OPTOUT = 'global_optout';
+    private const REASON_GLOBAL_RATE_CAP = 'global_rate_cap';
+
+    /** Address-level rolling-hour cap across all tickets (PM-06, Q-B 10/h). */
+    private const EXTERNAL_ADDRESS_HOURLY_CAP_DEFAULT = 10;
+    private const EXTERNAL_ADDRESS_HOURLY_CAP_KEY = 'external_leg_global_hourly_cap';
 
     public function __construct(
         IMailer $mailer,
@@ -100,9 +114,11 @@ class EmailService
         ?CompanionNotificationService $companionNotify = null,
         ?MailOutboxMapper $mailOutboxMapper = null,
         ?\OCA\Ticketcheck\Service\ExternalMailOptoutService $optout = null,
-        ?MailAttachmentService $mailAttachments = null
+        ?MailAttachmentService $mailAttachments = null,
+        ?CustomerMailOutboxService $customerMailOutbox = null
     ) {
         $this->mailAttachments = $mailAttachments;
+        $this->customerMailOutbox = $customerMailOutbox;
         $this->optout = $optout;
         $this->actorResolver = $actorResolver;
         $this->permissionService = $permissionService;
@@ -229,7 +245,10 @@ class EmailService
             ];
         };
 
-        $sentGuests = $this->sendToGuestRecipients($ticket, null, EmailPreferencesService::PREF_GUEST_TICKET_CREATED, $compose, $authorEmail);
+        $sentGuests = $this->queueAutomated(
+            'ticket_created',
+            fn () => $this->sendToGuestRecipients($ticket, null, EmailPreferencesService::PREF_GUEST_TICKET_CREATED, $compose, $authorEmail)
+        );
 
         // Also notify internal project members
         $this->sendInternalNewTicketNotification($ticket);
@@ -270,7 +289,10 @@ class EmailService
             ];
         };
 
-        $sent = $this->sendToGuestRecipients($ticket, null, EmailPreferencesService::PREF_GUEST_TICKET_UPDATED, $composeGuest, $authorEmail);
+        $sent = $this->queueAutomated(
+            'ticket_updated',
+            fn () => $this->sendToGuestRecipients($ticket, null, EmailPreferencesService::PREF_GUEST_TICKET_UPDATED, $composeGuest, $authorEmail)
+        );
         $this->notifyRequesterBells($ticket, null, 'ticket_requester_update');
         $this->notifyWatchersIfAvailable($ticket, $composeStaff, null);
         return $sent;
@@ -311,7 +333,10 @@ class EmailService
             ];
         };
 
-        $sent = $this->sendToGuestRecipients($ticket, null, EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED, $composeGuest, $authorEmail);
+        $sent = $this->queueAutomated(
+            'status_changed',
+            fn () => $this->sendToGuestRecipients($ticket, null, EmailPreferencesService::PREF_GUEST_TICKET_STATUS_CHANGED, $composeGuest, $authorEmail)
+        );
         $this->notifyRequesterBells($ticket, null, 'ticket_requester_status');
         $this->notifyWatchersIfAvailable($ticket, $composeStaff, null);
         return $sent;
@@ -547,6 +572,25 @@ class EmailService
     }
 
     /**
+     * Run an automated notification with customer mail queued instead of sent
+     * (PM-07, amended by BQ-W4-1). Agent replies never use this: their honest
+     * attachment report needs the synchronous send result.
+     */
+    private function queueAutomated(string $event, callable $callback): mixed
+    {
+        $previousEvent = $this->currentMailEvent;
+        $previousQueue = $this->queueAutomatedMail;
+        $this->currentMailEvent = $event;
+        $this->queueAutomatedMail = true;
+        try {
+            return $callback();
+        } finally {
+            $this->currentMailEvent = $previousEvent;
+            $this->queueAutomatedMail = $previousQueue;
+        }
+    }
+
+    /**
      * Send email
      *
      * @param string $to
@@ -583,120 +627,84 @@ class EmailService
         // mail only; staff-bound mail keeps a random Message-ID.
         [$threadMsgId, $threadAnchor] = $this->buildThreadAnchor($ticketId, $customerEmail);
 
-        // Mailbox-SMTP branch (DEC-21): when the inbound mailbox has an
-        // explicit SMTP config and send_via_smtp is on, outbound goes through
-        // that mailbox — From = support address, replies land in the watched
-        // mailbox. Fails closed: an explicit but broken SMTP config must NOT
-        // silently fall back to the instance mailer.
-        if ($this->inboundSmtp !== null && $this->inboundSmtp->mailboxSmtpActive()) {
+        // One envelope describes the mail; both transports map it 1:1
+        // (PM-04). No header is assembled anywhere else.
+        $mail = new TicketMail(
+            to: [$to => $this->emailHeaderSanitizer->sanitizeWithDefault($toName, '')],
+            cc: [],
+            subject: $subject,
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            attachments: $attachments,
+            headers: [
+                'messageId' => $threadMsgId,
+                'references' => $threadAnchor,
+                'autoSubmitted' => 'auto-generated',
+                'xAutoResponseSuppress' => 'All',
+                'replyTo' => $this->buildReplyToAddress($ticketId, $customerEmail),
+            ],
+            from: $this->buildFromAddress(),
+            fromName: $this->emailHeaderSanitizer->sanitizeWithDefault(
+                $this->config->getAppValue($this->appName, 'email_from_name', 'Helpdesk'),
+                'Helpdesk'
+            ),
+        );
+
+        // Automated customer mail leaves the request through the durable
+        // outbox (PM-07). A queue failure degrades to today's synchronous
+        // send - mail must never fail the mutation (NN-03).
+        if ($this->queueAutomatedMail && $this->customerMailOutbox !== null) {
             try {
-                $replyTo = $this->buildReplyToAddress($ticketId, $customerEmail);
-                $this->inboundSmtp->send($to, $toName, $subject, $textBody, $htmlBody, $replyTo, [], $threadMsgId, $threadAnchor, $attachments);
-                $this->logger->info('Email sent via mailbox SMTP to: ' . $this->logAddress($to));
+                $this->customerMailOutbox->enqueue($mail, $ticketId, $this->currentMailEvent);
+                $this->logger->info('Email queued for delivery to: ' . $this->logAddress($to));
                 return true;
             } catch (\Throwable $e) {
-                if ($attachments !== []) {
-                    // FM-05: today's guaranteed notification must not die to a
-                    // size/format rejection — retry exactly once without files.
-                    $this->attachmentsStrippedByRetry = true;
-                    $this->logger->warning('attachment_retry_without_files', [
-                        'app' => 'ticketcheck',
-                        'to' => $this->logAddress($to),
-                        'attachments_count' => count($attachments),
-                        'exception' => $e,
-                    ]);
-                    try {
-                        $this->inboundSmtp->send($to, $toName, $subject, $textBody, $htmlBody, $replyTo, [], $threadMsgId, $threadAnchor, []);
-                        $this->logger->info('Email sent via mailbox SMTP to: ' . $this->logAddress($to));
-                        return true;
-                    } catch (\Throwable $e2) {
-                        $e = $e2;
-                    }
-                }
-                $this->logger->error('Mailbox SMTP send failed to ' . $this->logAddress($to) . ': ' . $e->getMessage(), [
+                $this->logger->warning('ticketcheck.customer_mail_outbox: enqueue failed - sending synchronously', [
+                    'app' => 'ticketcheck',
                     'exception' => $e,
-                    'to' => $this->logAddress($to),
-                    'subject' => $subject,
                 ]);
-                return false;
             }
         }
 
-        // Build-and-send is a closure so the attachment retry can produce a
-        // fresh, unpoisoned message — a half-built IMessage may be unsendable.
-        $attempt = function (array $items) use ($to, $toName, $subject, $htmlBody, $textBody, $ticketId, $customerEmail, $threadMsgId, $threadAnchor): void {
-            $message = $this->mailer->createMessage();
-            $message->setSubject($subject);
-            $message->setTo([$to => $this->emailHeaderSanitizer->sanitizeWithDefault($toName, '')]);
-            $message->setHtmlBody($htmlBody);
-            $message->setPlainBody($textBody);
+        // Shared size accounting, computed once before the transport is
+        // chosen: the envelope is the only place that knows the payload.
+        $wireEstimate = $mail->wireEstimateBytes();
 
-            // Set from address from config (sanitize to prevent header injection)
-            $fromAddress = $this->buildFromAddress();
-            $fromName = $this->emailHeaderSanitizer->sanitizeWithDefault(
-                $this->config->getAppValue($this->appName, 'email_from_name', 'Helpdesk'),
-                'Helpdesk'
-            );
+        // Mailbox-SMTP branch (DEC-21): when the inbound mailbox has an
+        // explicit SMTP config and send_via_smtp is on, outbound goes through
+        // that mailbox. Fails closed: an explicit but broken SMTP config must
+        // NOT silently fall back to the instance mailer.
+        $mailboxTransport = $this->inboundSmtp !== null && $this->inboundSmtp->mailboxSmtpActive();
+        $transport = $mailboxTransport
+            ? new MailboxSmtpTransport($this->inboundSmtp)
+            : new InstanceMailerTransport($this->mailer);
 
-            $message->setFrom([$fromAddress => $fromName]);
-
-            // Set Reply-To when inbound email is configured (enables email-to-ticket routing)
-            $replyTo = $this->buildReplyToAddress($ticketId, $customerEmail);
-            if ($replyTo !== '') {
-                $message->setReplyTo([$replyTo]);
-            }
-
-            // Loop prevention on every automated outbound (MH-19).
-            $message->setAutoSubmitted('auto-generated');
-            // X-Auto-Response-Suppress is Exchange-specific loop hardening;
-            // reachable only via the concrete OC\Mail\Message — the OCP
-            // IMessage interface exposes no arbitrary-header API.
-            if ($message instanceof \OC\Mail\Message) {
-                try {
-                    $headers = $message->getSymfonyEmail()->getHeaders();
-                    $headers->addTextHeader('X-Auto-Response-Suppress', 'All');
-                    if ($threadMsgId !== '') {
-                        // Token-bound Message-ID + stable References anchor
-                        // (NH-04): replies route via threading even when a
-                        // gateway strips the +address or mangles the subject.
-                        $headers->addIdHeader('Message-ID', [$threadMsgId]);
-                        $headers->addIdHeader('References', [$threadAnchor]);
-                    }
-                } catch (\Throwable) {
-                    // Header support is best-effort on older mailer backends.
-                }
-            }
-
-            foreach ($items as $item) {
-                $message->attach($this->mailer->createAttachment(
-                    (string)$item['data'],
-                    (string)$item['filename'],
-                    (string)$item['mime']
-                ));
-            }
-
-            $this->mailer->send($message);
-        };
+        $this->logger->debug('ticketcheck.mail_envelope', [
+            'app' => 'ticketcheck',
+            'transport' => $mailboxTransport ? 'mailbox_smtp' : 'instance_mailer',
+            'wire_estimate' => $wireEstimate,
+            'attachments_count' => count($mail->attachments),
+        ]);
 
         try {
             try {
-                $attempt($attachments);
+                $transport->send($mail);
             } catch (\Throwable $e) {
-                if ($attachments === []) {
+                if ($mail->attachments === []) {
                     throw $e;
                 }
-                // FM-05: exactly one retry without files so a format/size
-                // rejection never costs the guaranteed comment notification.
+                // FM-05: today's guaranteed notification must not die to a
+                // size/format rejection — retry exactly once without files.
                 $this->attachmentsStrippedByRetry = true;
                 $this->logger->warning('attachment_retry_without_files', [
                     'app' => 'ticketcheck',
                     'to' => $this->logAddress($to),
-                    'attachments_count' => count($attachments),
+                    'attachments_count' => count($mail->attachments),
                     'exception' => $e,
                 ]);
-                $attempt([]);
+                $transport->send($mail->withoutAttachments());
             }
-            $this->logger->info('Email sent successfully to: ' . $this->logAddress($to));
+            $this->logger->info(($mailboxTransport ? 'Email sent via mailbox SMTP to: ' : 'Email sent successfully to: ') . $this->logAddress($to));
             return true;
         } catch (\Throwable $e) {
             $this->logger->error('Failed to send email to ' . $this->logAddress($to) . ': ' . $e->getMessage(), [
@@ -831,21 +839,19 @@ class EmailService
         if ($inboundAddress === '') {
             return '';
         }
-        // Static Reply-To mode: providers that reject +addressing outright
-        // (e.g. "550 no such mailbox") get the bare mailbox address — reply
-        // routing then relies on the token-bound thread anchor (NH-04) and,
-        // when allowed, the subject ticket number.
-        if ($ticketId === null || $this->staticReplyToEnabled()) {
-            return $inboundAddress;
-        }
-        $atPos = strpos($inboundAddress, '@');
-        $localPart = $atPos !== false ? substr($inboundAddress, 0, $atPos) : 'support';
-        $domain = $atPos !== false ? substr($inboundAddress, $atPos + 1) : 'localhost';
-        if ($customerEmail !== null && trim($customerEmail) !== '') {
+        $token = '';
+        if ($ticketId !== null && $ticketId > 0 && $customerEmail !== null && trim($customerEmail) !== '') {
             $token = (new ReplyTokenService($this->config))->token($ticketId, $customerEmail);
-            return $localPart . '+' . $ticketId . '-' . $token . '@' . $domain;
         }
-        return $localPart . '+' . $ticketId . '@' . $domain;
+
+        // One implementation of the address shape lives in ReplyRouting
+        // (PM-05) - shared with ReplyTokenService and the routing matrix.
+        return ReplyRouting::outboundReplyTo(
+            $inboundAddress,
+            $ticketId,
+            $token,
+            $this->staticReplyToEnabled(),
+        )['address'];
     }
 
     /**
@@ -1238,7 +1244,14 @@ class EmailService
             return;
         }
 
-        $compose = function (?string $projectName = null) use ($ticket): array {
+        $unverifiedHtml = ((bool)$ticket->getSenderUnverified())
+            ? '<p><strong>' . htmlspecialchars($this->getL()->t('sender_unverified_notice')) . '</strong></p>'
+            : '';
+        $unverifiedText = ((bool)$ticket->getSenderUnverified())
+            ? "\n" . $this->getL()->t('sender_unverified_notice')
+            : '';
+
+        $compose = function (?string $projectName = null) use ($ticket, $unverifiedHtml, $unverifiedText): array {
             $subjectPrefix = $ticket->getPriority() === \OCA\Ticketcheck\Db\Ticket::PRIORITY_URGENT
                 ? '[' . $this->getL()->t('priority_urgent') . '] '
                 : '';
@@ -1248,7 +1261,7 @@ class EmailService
             );
             $ticketUrl = $this->urlGenerator->linkToRouteAbsolute('ticketcheck.ticket.show', ['id' => $ticket->getId()]);
             $htmlBody = sprintf(
-                '<p>%s</p><p><strong>#%s</strong> %s</p>%s<p>%s: %s &nbsp; %s: %s</p><p><a href="%s">%s</a></p>',
+                '<p>%s</p><p><strong>#%s</strong> %s</p>%s<p>%s: %s &nbsp; %s: %s</p>%s<p><a href="%s">%s</a></p>',
                 htmlspecialchars($this->getL()->t('email_internal_new_ticket_intro')),
                 htmlspecialchars($ticket->getTicketNumber()),
                 htmlspecialchars($ticket->getTitle()),
@@ -1257,11 +1270,12 @@ class EmailService
                 htmlspecialchars($this->getL()->t('priority_' . $ticket->getPriority())),
                 htmlspecialchars($this->getL()->t('email_ticket_created_status')),
                 htmlspecialchars($this->getL()->t('status_' . $ticket->getStatus())),
+                $unverifiedHtml,
                 htmlspecialchars($ticketUrl),
                 htmlspecialchars($this->getL()->t('email_internal_view_ticket'))
             );
             $textBody = sprintf(
-                "%s\n\n#%s %s\n%s%s: %s  %s: %s\n\n%s: %s",
+                "%s\n\n#%s %s\n%s%s: %s  %s: %s%s\n\n%s: %s",
                 $this->getL()->t('email_internal_new_ticket_intro'),
                 $ticket->getTicketNumber(),
                 $ticket->getTitle(),
@@ -1270,6 +1284,7 @@ class EmailService
                 $this->getL()->t('priority_' . $ticket->getPriority()),
                 $this->getL()->t('email_ticket_created_status'),
                 $this->getL()->t('status_' . $ticket->getStatus()),
+                $unverifiedText,
                 $this->getL()->t('email_internal_view_ticket'),
                 $ticketUrl
             );
@@ -1754,6 +1769,13 @@ class EmailService
                 } catch (\Throwable) {
                     // Digest bookkeeping is best-effort like the cap ledger.
                 }
+            } elseif ($reason === self::REASON_GLOBAL_RATE_CAP && $this->mailOutboxMapper !== null) {
+                // PM-06: address-level drop ledger (admin-visible, hashed).
+                try {
+                    $this->mailOutboxMapper->recordAddressCapDrop($e);
+                } catch (\Throwable) {
+                    // Bookkeeping is best-effort like the cap ledger.
+                }
             }
             return false;
         }
@@ -1816,6 +1838,9 @@ class EmailService
         if ($this->optout !== null && $this->optout->isOptedOut((int)$ticket->getId(), $e)) {
             return self::REASON_OPTOUT;
         }
+        if ($this->optout !== null && $this->optout->isGloballyOptedOut($e)) {
+            return self::REASON_GLOBAL_OPTOUT;
+        }
         if ($authorEmail !== null && $authorEmail !== '' && $e === strtolower(trim($authorEmail))) {
             return self::REASON_SELF_AUTHOR;
         }
@@ -1828,6 +1853,10 @@ class EmailService
         if ($this->externalLegCapped((int)$ticket->getId(), $e)) {
             $this->bumpExternalCapDrops();
             return self::REASON_RATE_CAP;
+        }
+        if ($this->externalAddressCapped($e)) {
+            $this->bumpExternalCapDrops();
+            return self::REASON_GLOBAL_RATE_CAP;
         }
         return null;
     }
@@ -1850,6 +1879,9 @@ class EmailService
             return false;
         }
         if ($this->optout !== null && $this->optout->isOptedOut((int)$ticket->getId(), $e)) {
+            return false;
+        }
+        if ($this->optout !== null && $this->optout->isGloballyOptedOut($e)) {
             return false;
         }
 
@@ -1988,6 +2020,35 @@ class EmailService
         }
         $inbound = strtolower($this->inboundMailAddress());
         return $inbound !== '' && $e === $inbound;
+    }
+
+    /**
+     * PM-06 address-level cap: N sends to one address in a rolling hour across
+     * ALL tickets. The per-ticket cap multiplies by ticket count; this one
+     * keys on a dimension the attacker cannot rotate. `0` disables it.
+     */
+    private function externalAddressCapped(string $e): bool
+    {
+        if ($this->mailOutboxMapper === null) {
+            return false; // ledger unwired (unit-test construction) — cap inactive
+        }
+        $cap = (int)$this->config->getAppValue(
+            $this->appName,
+            self::EXTERNAL_ADDRESS_HOURLY_CAP_KEY,
+            (string)self::EXTERNAL_ADDRESS_HOURLY_CAP_DEFAULT
+        );
+        if ($cap <= 0) {
+            return false;
+        }
+        try {
+            return $this->mailOutboxMapper->recentAddressSendCount($e, new \DateTime('-1 hour')) >= $cap;
+        } catch (\Throwable $ex) {
+            $this->logger->warning('ticketcheck.customer_mail: address cap ledger read failed', [
+                'app' => 'ticketcheck',
+                'exception' => $ex,
+            ]);
+            return false;
+        }
     }
 
     private function externalLegCapped(int $ticketId, string $e): bool

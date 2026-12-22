@@ -278,6 +278,7 @@
 			send_via_smtp: bool('send_via_smtp'),
 			dsgvo_ack: bool('dsgvo_ack'),
 			unknown_sender_policy: fd.get('unknown_sender_policy') || 'create',
+			verify_policy: fd.get('verify_policy') || 'mark',
 			routing: JSON.stringify(serializeRouting()),
 			trusted_relays: JSON.stringify(serializeRelays()),
 			relay_authserv: (fd.get('relay_authserv') || '').trim(),

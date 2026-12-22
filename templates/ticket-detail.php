@@ -58,6 +58,13 @@ $localeFormat = $_['localeFormat'] ?? null;
                                   aria-label="<?php p($l->t('priority') . ': ' . $l->t('priority_' . $_['ticket']->getPriority())); ?>">
                                 <?php p($l->t('priority_' . $_['ticket']->getPriority())); ?>
                             </span>
+                            <?php if ((bool)$_['ticket']->getSenderUnverified()): ?>
+                            <span class="helpdesk-badge helpdesk-badge--unverified"
+                                  title="<?php p($l->t('sender_unverified_badge_help')); ?>"
+                                  aria-label="<?php p($l->t('sender_unverified_badge')); ?>">
+                                <?php p($l->t('sender_unverified_badge')); ?>
+                            </span>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <div class="ticket-detail-header__actions">

@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- **Sender trust for inbound mail (W1):** an inbound `From` is now only bound to a stored customer identity when it is proven — a trusted relay claim, a DMARC pass scoped to the configured receiving-MX authserv-id, or the signed webhook. Unverified senders still create a ticket with the claimed address, but the ticket is marked "Unverified sender" in its header and in the staff notification, and it is never linked to an existing customer. A new admin policy under Settings → Inbound mail chooses between marking the ticket (default) and setting the mail aside in the review queue.
+
+### Changed
+
+- **Inbound MIME parsing:** body extraction, attachment planning and the IMAP fetch path now read one typed MIME tree instead of three separate walkers, so a provider quirk is classified once. Attachment caps, rejection reasons and existing behavior are unchanged; malformed mail still falls back to the previous text extraction and logs a reason code instead of failing the sync.
+
 ## 2.10.0 - 2026-12-20
 
 ### Added

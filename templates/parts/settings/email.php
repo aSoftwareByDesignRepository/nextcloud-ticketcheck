@@ -70,6 +70,42 @@ $emailSettings = $_['emailSettings'] ?? [];
 						<span class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('external_customer_mail_enabled_help')); ?></span>
 					</div>
 
+					<?php
+						// PM-06: address-level cap (0 disables). Default 10/h.
+					?>
+					<div class="helpdesk-form-group tc-field">
+						<label for="external-address-cap" class="helpdesk-form-label"><?php p($l->t('external_leg_global_hourly_cap_label')); ?></label>
+						<input type="number" min="0" max="1000" step="1" inputmode="numeric"
+							id="external-address-cap" name="external_leg_global_hourly_cap"
+							value="<?php p((string)($emailSettings['external_leg_global_hourly_cap'] ?? '10')); ?>"
+							class="helpdesk-form-control">
+						<span class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('external_leg_global_hourly_cap_help')); ?></span>
+					</div>
+
+					<?php
+						// PM-06: hashed suppressions (global opt-out tier). Clearing
+						// rides the same settings save; the address itself is never
+						// rendered or stored in the template.
+						$suppressedAddresses = is_array($emailSettings['suppressed_addresses'] ?? null) ? $emailSettings['suppressed_addresses'] : [];
+						if ($suppressedAddresses !== []):
+					?>
+					<div class="helpdesk-form-group tc-field tc-field--full-width" id="email-suppressed-addresses">
+						<span class="helpdesk-form-label"><?php p($l->t('email_suppressed_addresses_label')); ?></span>
+						<span class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('email_suppressed_addresses_help')); ?></span>
+						<ul class="tc-suppressed-list">
+							<?php foreach ($suppressedAddresses as $suppressedHash): ?>
+								<li>
+									<label>
+										<input type="checkbox" name="clear_suppressed[]" value="<?php p((string)$suppressedHash); ?>">
+										<code><?php p((string)$suppressedHash); ?></code>
+										<?php p($l->t('email_suppressed_clear_hint')); ?>
+									</label>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+					<?php endif; ?>
+
 					<fieldset class="tc-field tc-field--full-width">
 						<legend class="tc-fieldset__legend"><?php p($l->t('individual_mail_types')); ?></legend>
 						<div class="tc-form-grid">

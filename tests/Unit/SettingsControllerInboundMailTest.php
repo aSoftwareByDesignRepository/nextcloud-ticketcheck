@@ -139,6 +139,13 @@ class SettingsControllerInboundMailTest extends TestCase
 		self::assertSame(403, $r->getStatus());
 	}
 
+	public function testMailStatusSectionRequiresManagePermission(): void
+	{
+		$this->canManage = false;
+		$r = $this->controller()->section('mail-status');
+		self::assertSame(403, $r->getStatus());
+	}
+
 	public function testStatusReturnsMaskedConfig(): void
 	{
 		$this->store['inbound_imap_secret_enc'] = 'ENC(plaintext-secret)';

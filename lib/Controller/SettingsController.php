@@ -18,11 +18,13 @@ use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
 use OCA\Ticketcheck\Service\LicenseService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
+use OCA\Ticketcheck\Service\MailDiagnosticsService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
+use OCA\Ticketcheck\Service\ExternalMailOptoutService;
 use OCA\Ticketcheck\Service\SettingsSectionCatalog;
 use OCA\Ticketcheck\Service\SlaPolicyService;
 use OCA\Ticketcheck\Service\SlaSettingsException;
@@ -101,6 +103,8 @@ class SettingsController extends Controller
     private ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts;
     private ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings;
     private ?TcTimeCaptureMapper $timeCaptureMapper;
+    private ?ExternalMailOptoutService $optout;
+    private ?MailDiagnosticsService $mailDiagnostics;
 
     public function __construct(
         string $appName,
@@ -134,6 +138,8 @@ class SettingsController extends Controller
         ?\OCA\Ticketcheck\ConfigTransfer\TransferReceiptStore $transferReceipts = null,
         ?\OCA\Ticketcheck\Agent\AgentSettingsPayload $agentSettings = null,
         ?TcTimeCaptureMapper $timeCaptureMapper = null,
+        ?ExternalMailOptoutService $optout = null,
+        ?MailDiagnosticsService $mailDiagnostics = null,
     ) {
         parent::__construct($appName, $request);
         $this->permissionService = $permissionService;
@@ -165,6 +171,8 @@ class SettingsController extends Controller
         $this->transferReceipts = $transferReceipts;
         $this->agentSettings = $agentSettings;
         $this->timeCaptureMapper = $timeCaptureMapper;
+        $this->optout = $optout;
+        $this->mailDiagnostics = $mailDiagnostics;
     }
 
     protected function getFrontEndAssetService(): FrontEndAssetService
@@ -310,6 +318,16 @@ class SettingsController extends Controller
             ],
             'email' => ['emailSettings' => $this->emailSettingsPayload()],
             'inbound-mail' => $this->inboundMailSettingsExtras(),
+            'mail-status' => [
+                // PM-08: read-only view over the inbound rows + outbox ledger;
+                // the bundle is redacted in MailDiagnosticsService.
+                'mailStatus' => $this->mailDiagnostics?->overview() ?? [
+                    'events' => [], 'review_count' => 0, 'outbox_pending' => 0, 'outbox_failed' => 0, 'limit' => MailDiagnosticsService::DEFAULT_LIMIT,
+                ],
+                'mailStatusBundle' => $this->mailDiagnostics?->diagnosticBundle() ?? [],
+                'mailStatusReviewUrl' => $this->urlGenerator->linkToRoute('ticketcheck.settings.inboundMailReview'),
+                'mailStatusPendingUrl' => $this->urlGenerator->linkToRoute('ticketcheck.settings.section', ['section' => 'mail-status']),
+            ],
             'knowledge-base' => ['knowledgeBaseSettings' => $this->knowledgeBaseSettingsPayload()],
             'kb-categories' => [
                 'knowledgeBaseSettings' => $this->knowledgeBaseSettingsPayload(),
@@ -381,7 +399,7 @@ class SettingsController extends Controller
         ];
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string|list<string>> */
     private function emailSettingsPayload(): array
     {
         $payload = [
@@ -395,6 +413,9 @@ class SettingsController extends Controller
             'inbound_email_address' => $this->config->getAppValue('ticketcheck', 'inbound_email_address', ''),
             'inbound_email_enabled' => $this->config->getAppValue('ticketcheck', 'inbound_email_enabled', 'no'),
             'inbound_email_webhook_provider' => $this->config->getAppValue('ticketcheck', 'inbound_email_webhook_provider', 'generic'),
+            // PM-06 admin list: hashed addresses only, never plaintext.
+            'suppressed_addresses' => $this->optout?->globalOptoutHashes() ?? [],
+            'external_leg_global_hourly_cap' => $this->config->getAppValue('ticketcheck', 'external_leg_global_hourly_cap', '10'),
         ];
         // FM-19 (#19): per-type globals derive from the canonical map.
         foreach (EmailPreferencesService::NEW_GLOBAL_KEYS as $globalKey) {
@@ -966,6 +987,16 @@ class SettingsController extends Controller
             }
         }
 
+        // PM-06: address-level cap (0 disables). Validated before ANY write.
+        $addressCapRaw = $this->request->getParam('external_leg_global_hourly_cap', null);
+        $addressCapStr = null;
+        if ($addressCapRaw !== null) {
+            $addressCapStr = trim((string)$addressCapRaw);
+            if (preg_match('/^\d+$/', $addressCapStr) !== 1 || (int)$addressCapStr > 1000) {
+                return new JSONResponse(['error' => $l->t('external_leg_global_hourly_cap_invalid')], 422);
+            }
+        }
+
         // Dependent settings are forced off when global notifications are disabled.
         // external_customer_mail_enabled persists its own value — it gates only
         // the raw-address leg; the global toggle already silences all mail.
@@ -1015,6 +1046,18 @@ class SettingsController extends Controller
         }
         $this->config->setAppValue('ticketcheck', 'email_attachments_enabled', $emailAttachmentsEnabled);
         $this->config->setAppValue('ticketcheck', 'email_attachments_max_total_bytes', $emailAttachmentsMaxBytes);
+        if ($addressCapStr !== null) {
+            $this->config->setAppValue('ticketcheck', 'external_leg_global_hourly_cap', $addressCapStr);
+        }
+        // PM-06: clearing a suppression is part of the same settings save.
+        $clearSuppressed = $this->request->getParam('clear_suppressed', []);
+        if (is_array($clearSuppressed) && $this->optout !== null) {
+            foreach ($clearSuppressed as $suppressedHash) {
+                if (is_string($suppressedHash)) {
+                    $this->optout->clearGlobalOptout($suppressedHash);
+                }
+            }
+        }
         $this->config->setAppValue('ticketcheck', 'inbound_email_address', $inboundAddress);
         $this->config->setAppValue('ticketcheck', 'inbound_email_enabled', $inboundEmailEnabled);
         foreach ($perTypeValues as $globalKey => $globalValue) {
@@ -1049,6 +1092,8 @@ class SettingsController extends Controller
                 'email_attachments_max_total_bytes' => $savedAttachmentsMaxBytes,
                 'inbound_email_address' => $savedInboundAddress,
                 'inbound_email_enabled' => $savedInboundEnabled,
+                'suppressed_addresses' => $this->optout?->globalOptoutHashes() ?? [],
+                'external_leg_global_hourly_cap' => $this->config->getAppValue('ticketcheck', 'external_leg_global_hourly_cap', '10'),
             ] + $savedPerType
         ]);
     }
@@ -2099,6 +2144,7 @@ class SettingsController extends Controller
             'send_via_smtp' => $this->request->getParam('send_via_smtp'),
             'dsgvo_ack' => $this->request->getParam('dsgvo_ack'),
             'unknown_sender_policy' => $this->request->getParam('unknown_sender_policy'),
+            'verify_policy' => $this->request->getParam('verify_policy'),
             'routing' => $this->request->getParam('routing'),
             'trusted_relays' => $this->request->getParam('trusted_relays'),
             'relay_authserv' => $this->request->getParam('relay_authserv'),
@@ -2664,6 +2710,7 @@ class SettingsController extends Controller
             \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_POLICY => $l->t('inbound_review_reason_policy'),
             \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_EMPTY => $l->t('inbound_review_reason_empty'),
             \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_RELAY_AUTH => $l->t('inbound_review_reason_relay_auth'),
+            \OCA\Ticketcheck\Db\InboundMessage::ACTION_IGNORED_SENDER_UNVERIFIED => $l->t('inbound_review_reason_sender_unverified'),
             default => $l->t('inbound_review_reason_unknown'),
         };
     }

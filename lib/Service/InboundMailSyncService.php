@@ -57,6 +57,7 @@ final class InboundMailSyncService
 	{
 		return [
 			InboundMessage::ACTION_IGNORED_AUTO,
+			InboundMessage::ACTION_IGNORED_BOUNCE,
 			InboundMessage::ACTION_COMMENT,
 			InboundMessage::ACTION_TICKET_CREATED,
 			InboundMessage::ACTION_ERROR_PERMANENT,

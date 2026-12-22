@@ -26,6 +26,7 @@ $tcSettingsSectionFiles = [
 	'comments' => 'comments.php',
 	'email' => 'email.php',
 	'inbound-mail' => 'inbound-mail.php',
+	'mail-status' => 'mail-status.php',
 	'knowledge-base' => 'knowledge-base.php',
 	'kb-categories' => 'kb-categories.php',
 	'escalation' => 'escalation.php',
