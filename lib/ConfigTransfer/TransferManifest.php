@@ -67,6 +67,8 @@ final class TransferManifest extends AbstractTransferManifest
 			'guest_ticket_comment_email_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'external_customer_mail_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'max_attachment_size' => ['class' => 'plain', 'section' => 'email'],
+			'email_attachments_enabled' => ['class' => 'plain', 'section' => 'email'],
+			'email_attachments_max_total_bytes' => ['class' => 'plain', 'section' => 'email'],
 			// ── comment lifecycle (Settings → Comments) ──
 			'comment_edit_window_minutes' => ['class' => 'plain', 'section' => 'comments'],
 			// ── knowledge base toggles (Settings → Knowledge base) ──

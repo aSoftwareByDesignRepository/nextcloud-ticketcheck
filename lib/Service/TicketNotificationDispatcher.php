@@ -82,13 +82,14 @@ class TicketNotificationDispatcher
             $this->emailService->sendTicketAssignedNotification($ticket, $userId, $assignedByDisplayName));
     }
 
-    public function commentAdded(Ticket $ticket, string $commentAuthor, string $commentContent, ?string $excludeUserId, bool $isCustomerComment, ?string $authorEmail): void
+    public function commentAdded(Ticket $ticket, string $commentAuthor, string $commentContent, ?string $excludeUserId, bool $isCustomerComment, ?string $authorEmail, ?int $commentId = null, ?array &$attachmentReport = null): void
     {
-        $this->safe('comment', $ticket, fn (): bool =>
-            $this->emailService->sendNewCommentNotification($ticket, $commentAuthor, $commentContent, $excludeUserId, $isCustomerComment, $authorEmail));
+        $this->safe('comment', $ticket, function () use ($ticket, $commentAuthor, $commentContent, $excludeUserId, $isCustomerComment, $authorEmail, $commentId, &$attachmentReport): bool {
+            return $this->emailService->sendNewCommentNotification($ticket, $commentAuthor, $commentContent, $excludeUserId, $isCustomerComment, $authorEmail, $commentId, $attachmentReport);
+        });
     }
 
-    public function commentAddedFromCurrentActor(Ticket $ticket, string $commentAuthor, string $commentContent, bool $isCustomerComment): void
+    public function commentAddedFromCurrentActor(Ticket $ticket, string $commentAuthor, string $commentContent, bool $isCustomerComment, ?int $commentId = null, ?array &$attachmentReport = null): void
     {
         $excludeUserId = null;
         $user = $this->userSession->getUser();
@@ -103,7 +104,9 @@ class TicketNotificationDispatcher
             $commentContent,
             $excludeUserId,
             $isCustomerComment,
-            $this->currentActorEmail()
+            $this->currentActorEmail(),
+            $commentId,
+            $attachmentReport
         );
     }
 

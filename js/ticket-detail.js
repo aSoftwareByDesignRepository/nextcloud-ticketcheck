@@ -237,30 +237,6 @@ document.addEventListener('DOMContentLoaded', function () {
         return requireApi().del(path, undefined, { params: params || {} });
     }
 
-    /**
-     * Upload files one-by-one (shared by reply form and standalone upload).
-     * Must live in the outer DOMContentLoaded scope — reply-form and
-     * attachments-upload are separate safeInit closures.
-     */
-    function uploadFilesSequentially(files, uploadPath, commentId) {
-        let uploadPromise = Promise.resolve();
-        files.forEach((file) => {
-            uploadPromise = uploadPromise.then(function () {
-                const fileFormData = new FormData();
-                fileFormData.append('file', file);
-                if (commentId) {
-                    fileFormData.append('comment_id', String(commentId));
-                }
-                return tcApiPostForm(uploadPath, fileFormData).then(function (data) {
-                    if (!data.success) {
-                        throw new Error(data.message || (tSafe('failed_to_upload_file', 'Failed to upload file') + ': ' + file.name));
-                    }
-                });
-            });
-        });
-        return uploadPromise;
-    }
-
     function setInlineStatus(statusEl, message, isError) {
         if (!statusEl) return;
         statusEl.textContent = message || '';
@@ -473,7 +449,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const submitBtn = replyFormEl.querySelector('button[type="submit"]');
     let selectedFiles = [];
     let replySubmitting = false;
-    let commentSaved = false;
 
     function setFormStatus(message, isError) {
         if (!formStatus) {
@@ -728,62 +703,72 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const isInternalEl = replyFormEl.querySelector('#is-internal, input[name="is_internal"]');
         const filesIdsInput = replyFormEl.querySelector('input[name="attachment_file_ids"]');
-        const data = {
-            content: content,
-            is_internal: Boolean(isInternalEl && isInternalEl.checked),
-        };
+        // FM-06: one multipart request carries comment + files — the server
+        // validates the batch before any mutation and persists atomically.
+        const formData = new FormData();
+        formData.append('content', content);
+        formData.append('is_internal', (isInternalEl && isInternalEl.checked) ? '1' : '0');
         if (filesIdsInput && String(filesIdsInput.value || '').trim() !== '' && String(filesIdsInput.value).trim() !== '[]') {
-            data.attachment_file_ids = String(filesIdsInput.value).trim();
+            formData.append('attachment_file_ids', String(filesIdsInput.value).trim());
         }
+        if (typeof OC !== 'undefined' && OC.requestToken) {
+            formData.append('requesttoken', OC.requestToken);
+        }
+        files.forEach(function (file) {
+            formData.append('attachments[]', file);
+        });
 
         const originalText = submitBtn ? submitBtn.textContent : '';
         replySubmitting = true;
-        commentSaved = false;
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.setAttribute('aria-busy', 'true');
-            submitBtn.textContent = tSafe('posting', 'Posting…');
+            submitBtn.textContent = files.length > 0
+                ? tSafe('uploading_files', 'Uploading files…')
+                : tSafe('posting', 'Posting…');
         }
         setFormStatus(tSafe('posting', 'Posting…'), false);
 
-        tcApiPost('/apps/ticketcheck/tickets/' + ticketId + '/comments', data)
+        tcApiPostForm('/apps/ticketcheck/tickets/' + ticketId + '/comments', formData)
             .then(function (commentData) {
                 if (!commentData.success) {
                     throw new Error(commentData.message || commentData.error || tSafe('failed_to_add_comment', 'Failed to add comment'));
                 }
-                commentSaved = true;
                 clearReplyDraft();
 
-                if (files.length > 0 && commentData.comment && commentData.comment.id) {
-                    if (submitBtn) {
-                        submitBtn.textContent = tSafe('uploading_files', 'Uploading files…');
-                    }
-                    setFormStatus(tSafe('uploading_files', 'Uploading files…'), false);
-                    return uploadFilesSequentially(
-                        files,
-                        '/apps/ticketcheck/tickets/' + ticketId + '/attachments',
-                        commentData.comment.id
-                    ).then(function () {
-                        return { withFiles: true };
-                    });
-                }
-                return { withFiles: false };
-            })
-            .then(function (result) {
-                const successMsg = (result && result.withFiles)
+                const withFiles = files.length > 0
+                    || (commentData.uploaded_files && commentData.uploaded_files.length > 0);
+                let successMsg = withFiles
                     ? tSafe('reply_and_files_added_successfully', 'Reply and files added successfully')
                     : tSafe('reply_added_successfully', 'Reply added successfully!');
+                const omitted = (commentData.mail_attachments && Array.isArray(commentData.mail_attachments.omitted))
+                    ? commentData.mail_attachments.omitted : [];
+                if (omitted.length > 0) {
+                    const omittedNames = omitted
+                        .map(function (o) { return String((o && o.filename) || ''); })
+                        .filter(function (n) { return n !== ''; })
+                        .join(', ');
+                    if (omittedNames !== '') {
+                        successMsg += ' ' + tSafe(
+                            'reply_files_not_emailed',
+                            'Note: ' + omittedNames + ' was not sent by e-mail and is available in the ticket.',
+                            [omittedNames]
+                        );
+                    }
+                }
                 showSuccess(successMsg);
                 setFormStatus(successMsg, false);
                 setTimeout(function () { location.reload(); }, REPLY_RELOAD_MS);
             })
             .catch(function (error) {
                 console.error('Error submitting reply:', error);
-                // Comment may already be persisted; never allow a silent double-post.
-                if (commentSaved) {
+                // Single-request submit: an HTTP failure means the server
+                // compensated and nothing persisted — retry is safe. Only a
+                // network-level failure is ambiguous; reload to show truth.
+                if (error && error.status === 0) {
                     const partialMsg = tSafe(
                         'reply_saved_files_failed',
-                        'Your reply was saved, but some files could not be uploaded. Reloading…'
+                        'Your reply may have been saved. Reloading…'
                     );
                     notify(partialMsg + (error && error.message ? (' ' + error.message) : ''), 'warning');
                     setFormStatus(partialMsg, true);

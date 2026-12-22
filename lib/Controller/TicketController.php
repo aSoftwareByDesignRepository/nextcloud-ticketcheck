@@ -141,6 +141,7 @@ class TicketController extends Controller
         private readonly ?\OCA\Ticketcheck\Service\TicketStatusService $ticketStatuses = null,
         private readonly ?\OCA\Ticketcheck\Service\TicketFilesAttachmentService $filesAttachments = null,
         private readonly ?ProjectCheckIntegrationService $projectCheckIntegration = null,
+        private readonly ?\OCA\Ticketcheck\Service\CommentAttachmentUploadService $commentAttachmentUploads = null,
     ) {
         $this->guestIdentities = $guestIdentities;
         $this->guestInvite = $guestInvite;
@@ -3023,10 +3024,20 @@ class TicketController extends Controller
                 $isInternal = false;
             }
 
+            // FM-06: device files travel in the same request — batch-validate
+            // before any mutation, then combined-limit account with Files
+            // selections (portal parity).
+            $attachmentValidationError = $this->validatePendingAttachmentUploads();
+            if ($attachmentValidationError !== null) {
+                return $attachmentValidationError;
+            }
+            $uploadStats = $this->pendingAttachmentUploadStats();
+            $pendingDeviceCount = (int)$uploadStats['count'];
+
             $filesPrep = $this->prepareFilesAttachmentBatch(
                 (string)($this->permissionService->getCurrentUserId() ?? ''),
-                0,
-                0
+                $pendingDeviceCount,
+                (int)$uploadStats['totalSize']
             );
             if ($filesPrep instanceof JSONResponse) {
                 return $filesPrep;
@@ -3042,10 +3053,24 @@ class TicketController extends Controller
                     false,
                     $this->buildTicketCommentAuthzAssert(),
                     null,
-                    $stagedFiles !== []
+                    $pendingDeviceCount > 0 || $stagedFiles !== []
                 );
-                if ($stagedFiles !== []) {
-                    try {
+                try {
+                    if ($pendingDeviceCount > 0) {
+                        if ($this->commentAttachmentUploads === null) {
+                            throw new \InvalidArgumentException('file_upload_failed_try_again');
+                        }
+                        $uploadedFiles = $this->commentAttachmentUploads->persistPendingCommentUploads(
+                            $activeId,
+                            (int)$comment->getId(),
+                            $_FILES['attachments'] ?? [],
+                            $pendingDeviceCount,
+                            false,
+                            $this->buildTicketCommentAuthzAssert(),
+                            false
+                        );
+                    }
+                    if ($stagedFiles !== []) {
                         $filesAttachments = $this->filesAttachments->attachBatchToTicket(
                             $activeId,
                             $stagedFiles,
@@ -3061,30 +3086,38 @@ class TicketController extends Controller
                                 'fileSize' => (int)$filesAttachment->getFileSize(),
                             ];
                         }
-                    } catch (\Throwable $e) {
-                        $this->compensateUploadedAttachments($activeId, $uploadedFiles);
-                        try {
-                            $this->ticketService->deleteComment($activeId, (int)$comment->getId());
-                        } catch (\Throwable $cleanup) {
-                            $this->logger->error('Staff reply Files attach failed; comment compensation delete failed', [
-                                'ticket_id' => $activeId,
-                                'comment_id' => $comment->getId(),
-                                'exception' => $cleanup,
-                            ]);
-                        }
-                        throw $e;
                     }
+                } catch (\Throwable $e) {
+                    // Portal parity: compensate every row created by this
+                    // request before removing the orphan reply itself.
+                    $this->compensateUploadedAttachments($activeId, $uploadedFiles);
+                    try {
+                        $this->ticketService->deleteComment($activeId, (int)$comment->getId());
+                    } catch (\Throwable $cleanup) {
+                        $this->logger->error('Staff reply attach failed; comment compensation delete failed', [
+                            'ticket_id' => $activeId,
+                            'comment_id' => $comment->getId(),
+                            'exception' => $cleanup,
+                        ]);
+                    }
+                    throw $e;
                 }
             } finally {
                 $this->cleanupFilesAttachmentStaging($stagedFiles);
             }
 
-            if (!$isInternal && $stagedFiles !== []) {
+            // Customer mail fans out inside TicketService::addComment unless
+            // deferred; attachment-bearing replies dispatch here, after
+            // compensation can no longer remove the comment (FM-06).
+            $attachmentReport = null;
+            if (!$isInternal && ($pendingDeviceCount > 0 || $stagedFiles !== [])) {
                 $this->notificationDispatcher?->commentAddedFromCurrentActor(
                     $ticket,
                     (string)$comment->getAuthorName(),
                     $content,
-                    false
+                    false,
+                    (int)$comment->getId(),
+                    $attachmentReport
                 );
             }
 
@@ -3110,6 +3143,11 @@ class TicketController extends Controller
                 ],
                 'uploaded_files' => $uploadedFiles,
             ];
+            if ($attachmentReport !== null) {
+                // FM-05/MH-13: the reply surfaces mailed vs. omitted files —
+                // no bare success on partial delivery.
+                $payload['mail_attachments'] = $attachmentReport;
+            }
             if ($activeId !== $id) {
                 $payload['redirected_from'] = $id;
                 $payload['ticket_id'] = $activeId;
@@ -3121,6 +3159,18 @@ class TicketController extends Controller
                 'success' => false,
                 'message' => $l->t('access_denied')
             ], 403);
+        } catch (\InvalidArgumentException $e) {
+            if ($e->getMessage() === 'file_upload_failed_try_again') {
+                return new JSONResponse([
+                    'success' => false,
+                    'message' => $l->t('file_upload_failed_try_again'),
+                ], 400);
+            }
+            $this->logger->error('Ticket add comment failed', ['exception' => $e]);
+            return new JSONResponse([
+                'success' => false,
+                'message' => $l->t('an_error_occurred')
+            ], 400);
         } catch (\Exception $e) {
             if (TicketWorkflowLock::isContention($e)) {
                 return new JSONResponse([

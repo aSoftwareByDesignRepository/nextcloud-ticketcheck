@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Tests\Unit;
 
+use OCA\Ticketcheck\Db\Attachment;
+use OCA\Ticketcheck\Db\AttachmentMapper;
 use OCA\Ticketcheck\Db\GuestProjectAccessMapper;
 use OCA\Ticketcheck\Db\Ticket;
+use OCA\Ticketcheck\Db\TicketWatcherMapper;
+use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
 use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\EmailService;
+use OCA\Ticketcheck\Service\MailAttachmentService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCP\IConfig;
 use OCP\IGroupManager;
@@ -17,6 +22,7 @@ use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\L10N\IFactory;
+use OCP\Mail\IAttachment;
 use OCP\Mail\IMessage;
 use OCP\Mail\IMailer;
 use PHPUnit\Framework\TestCase;
@@ -1596,18 +1602,484 @@ class EmailServiceWorkflowTest extends TestCase
         return [$service, $recorder];
     }
 
+    // ---- FM-04/FM-05/FM-08: comment-mail attachments ------------------
+    // (spec email-attachment-fidelity-2026-12-21)
+
+    /**
+     * Comment-mail fixture: staff-authored ticket so 'agent1' is excluded as
+     * sender; the lone project guest's address IS the customer e-mail, which
+     * passes the party check (and claims the external leg) — exactly one
+     * recipient, exactly one send.
+     */
+    private function commentMailTicket(): Ticket
+    {
+        $ticket = new Ticket();
+        $ticket->setId(55);
+        $ticket->setTicketNumber('55');
+        $ticket->setTitle('Issue');
+        $ticket->setCustomerName('Customer');
+        $ticket->setCustomerEmail('guest@example.com');
+        $ticket->setProjectId(10);
+        $ticket->setCreatedBy('agent1');
+        $ticket->setCreatedByGuest(false);
+        return $ticket;
+    }
+
+    private function commentMailConfig(): IConfig
+    {
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static fn (string $app, string $key, string $default = ''): string => match ($key) {
+                'email_notifications_enabled' => 'yes',
+                'email_from_name' => 'Helpdesk',
+                default => $default,
+            }
+        );
+        $config->method('getSystemValue')->willReturnCallback(
+            static fn (string $key, mixed $default = null): mixed => match ($key) {
+                'mail_from_address' => 'noreply',
+                'mail_domain' => 'example.com',
+                default => $default,
+            }
+        );
+        return $config;
+    }
+
+    /** @return array{0: GuestProjectAccessMapper, 1: IUserManager} */
+    private function commentRecipients(): array
+    {
+        $guestProjectAccessMapper = $this->createMock(GuestProjectAccessMapper::class);
+        $guestProjectAccessMapper->method('getUsersForProject')->with(10)->willReturn(['guest1']);
+        $user = $this->createMock(IUser::class);
+        $user->method('getEMailAddress')->willReturn('guest@example.com');
+        $user->method('getDisplayName')->willReturn('Guest');
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('get')->willReturnMap([['guest1', $user]]);
+        return [$guestProjectAccessMapper, $userManager];
+    }
+
+    private function attachmentRow(int $id, string $name, string $mime): Attachment
+    {
+        $a = new Attachment();
+        $a->setId($id);
+        $a->setTicketId(55);
+        $a->setCommentId(77);
+        $a->setFileName($name);
+        $a->setMimeType($mime);
+        $a->setFilePath('10/55/' . $name);
+        return $a;
+    }
+
+    /**
+     * Real MailAttachmentService (final — no doubles) over stubbed storage:
+     * delivery resolves a fake path, size/read come from injected callables.
+     */
+    private function realMailAttachments(
+        array $rows,
+        bool $enabled = true,
+        string $budget = '8388608',
+        ?callable $filesize = null,
+        ?callable $read = null
+    ): MailAttachmentService {
+        $mapper = $this->createMock(AttachmentMapper::class);
+        $mapper->method('findByCommentId')->willReturn($rows);
+        $delivery = $this->createMock(AttachmentDeliveryService::class);
+        $delivery->method('resolveFilesystemPath')->willReturnCallback(
+            static fn (int $ticketId, Attachment $a): ?string => '/fake/' . $a->getId()
+        );
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static fn (string $app, string $key, string $default = '') => match ($key) {
+                'email_attachments_enabled' => $enabled ? 'yes' : 'no',
+                'email_attachments_max_total_bytes' => $budget,
+                default => $default,
+            }
+        );
+        return new MailAttachmentService(
+            $mapper,
+            $delivery,
+            $config,
+            $this->createMock(LoggerInterface::class),
+            'ticketcheck',
+            $filesize,
+            $read
+        );
+    }
+
+    public function testCommentMailAttachesBundleItemsAndReports(): void
+    {
+        $mailer = $this->createMock(IMailer::class);
+        $message = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $attachment = $this->createMock(IAttachment::class);
+        // finfo re-sniffs the bytes — real PDF magic keeps the stored mime.
+        $mailer->expects(self::once())
+            ->method('createAttachment')
+            ->with('%PDF-1.4 fake', 'report.pdf', 'application/pdf')
+            ->willReturn($attachment);
+        $message->expects(self::once())->method('attach')->with($attachment);
+        $mailer->expects(self::once())->method('send')->with($message);
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        $mailAttachments = $this->realMailAttachments(
+            [$this->attachmentRow(501, 'report.pdf', 'application/pdf')],
+            true,
+            '8388608',
+            static fn (string $p): int => 8,
+            static fn (string $p): string => '%PDF-1.4 fake'
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments
+        );
+
+        $report = null;
+        $result = $service->sendNewCommentNotification(
+            $this->commentMailTicket(), 'Agent', 'looks good', 'agent1', false, 'agent@example.com', 77, $report
+        );
+
+        self::assertTrue($result);
+        self::assertSame(['included' => ['report.pdf'], 'omitted' => []], $report);
+    }
+
+    public function testCommentMailOmittedBundleStillSendsAndReports(): void
+    {
+        $mailer = $this->createMock(IMailer::class);
+        $message = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::once())->method('createAttachment')->willReturn($this->createMock(IAttachment::class));
+        $mailer->expects(self::once())->method('send')->with($message);
+
+        $html = '';
+        $text = '';
+        $message->method('setHtmlBody')->willReturnCallback(static function (string $h) use (&$html, $message) {
+            $html = $h;
+            return $message;
+        });
+        $message->method('setPlainBody')->willReturnCallback(static function (string $t) use (&$text, $message) {
+            $text = $t;
+            return $message;
+        });
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        $mailAttachments = $this->realMailAttachments(
+            [
+                $this->attachmentRow(501, 'small.txt', 'text/plain'),
+                $this->attachmentRow(502, 'huge.zip', 'application/zip'),
+            ],
+            true,
+            '8388608',
+            // small.txt fits (1 byte); huge.zip exceeds the remaining budget.
+            static fn (string $p): int => $p === '/fake/501' ? 1 : 9000000,
+            static fn (string $p): string => 'x'
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments
+        );
+
+        $report = null;
+        $result = $service->sendNewCommentNotification(
+            $this->commentMailTicket(), 'Agent', 'looks good', 'agent1', false, 'agent@example.com', 77, $report
+        );
+
+        self::assertTrue($result);
+        // AC: partial delivery is never a bare success — the report and BOTH
+        // bodies name the omission line (l10n key stubs stand in for strings).
+        self::assertSame(['included' => ['small.txt'], 'omitted' => [['filename' => 'huge.zip', 'reason' => 'too_large']]], $report);
+        self::assertStringContainsString('email_attachments_included', $html);
+        self::assertStringContainsString('email_attachments_omitted', $html);
+        self::assertStringContainsString('email_attachments_included', $text);
+        self::assertStringContainsString('email_attachments_omitted', $text);
+    }
+
+    public function testCommentMailEmptyBundleIsByteIdenticalToLegacy(): void
+    {
+        // AC-5: an empty bundle (or no commentId) renders the byte-identical
+        // legacy body — the notice block must collapse to nothing.
+        $mailer = $this->createMock(IMailer::class);
+        $m1 = $this->createMock(IMessage::class);
+        $m2 = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturnOnConsecutiveCalls($m1, $m2);
+        $mailer->expects(self::never())->method('createAttachment');
+        $mailer->expects(self::exactly(2))->method('send');
+
+        $html = [];
+        $text = [];
+        foreach ([$m1, $m2] as $i => $m) {
+            $m->method('setHtmlBody')->willReturnCallback(static function (string $h) use (&$html, $i, $m) {
+                $html[$i] = $h;
+                return $m;
+            });
+            $m->method('setPlainBody')->willReturnCallback(static function (string $t) use (&$text, $i, $m) {
+                $text[$i] = $t;
+                return $m;
+            });
+        }
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        $mailAttachments = $this->realMailAttachments([]);
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments
+        );
+
+        $service->sendNewCommentNotification($this->commentMailTicket(), 'Agent', 'hi', 'agent1', false, 'a@x.com', 77, $r1);
+        $service->sendNewCommentNotification($this->commentMailTicket(), 'Agent', 'hi', 'agent1', false, 'a@x.com', null, $r2);
+
+        self::assertSame($html[0], $html[1]);
+        self::assertSame($text[0], $text[1]);
+        self::assertStringNotContainsString('email_attachments', $html[0]);
+        self::assertStringNotContainsString('email_attachments', $text[0]);
+    }
+
+    public function testCommentMailRetriesOnceWithoutAttachments(): void
+    {
+        // AC: a size/format rejection costs the files, never the notification —
+        // exactly one retry, and the retry attempt attaches nothing.
+        $mailer = $this->createMock(IMailer::class);
+        $m1 = $this->createMock(IMessage::class);
+        $m2 = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturnOnConsecutiveCalls($m1, $m2);
+        $mailer->expects(self::once())->method('createAttachment')->willReturn($this->createMock(IAttachment::class));
+        $m1->expects(self::once())->method('attach');
+        $m2->expects(self::never())->method('attach');
+
+        $sends = 0;
+        $mailer->expects(self::exactly(2))->method('send')->willReturnCallback(
+            static function () use (&$sends): array {
+                if (++$sends === 1) {
+                    throw new \RuntimeException('552 message size exceeds maximum');
+                }
+                return [];
+            }
+        );
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('attachment_retry_without_files');
+        $errs = [];
+        $logger->method('error')->willReturnCallback(static function (string $m, array $c = []) use (&$errs): void {
+            $errs[] = $m;
+        });
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        $mailAttachments = $this->realMailAttachments(
+            [$this->attachmentRow(501, 'report.pdf', 'application/pdf')],
+            true,
+            '8388608',
+            static fn (string $p): int => 8,
+            static fn (string $p): string => '%PDF-1.4 fake'
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments, null, $logger
+        );
+
+        $result = $service->sendNewCommentNotification(
+            $this->commentMailTicket(), 'Agent', 'hi', 'agent1', false, 'a@x.com', 77, $report
+        );
+        self::assertTrue($result, 'send returned false; errors: ' . json_encode($errs));
+        self::assertSame(2, $sends);
+        // MH-13: the leg went out bare — the report must demote the file to
+        // omitted, not claim a delivery that never happened.
+        self::assertSame([], $report['included']);
+        self::assertSame(
+            [['filename' => 'report.pdf', 'reason' => 'unavailable']],
+            $report['omitted']
+        );
+    }
+
+    public function testAttachmentReportDemotesWhenNoCustomerMailSent(): void
+    {
+        // MH-13: every candidate suppressed (author excluded) → zero sends —
+        // "included" must not claim files mailed when nothing left.
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->expects(self::never())->method('send');
+        $mailer->expects(self::never())->method('createAttachment');
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        $mailAttachments = $this->realMailAttachments(
+            [$this->attachmentRow(501, 'report.pdf', 'application/pdf')],
+            true,
+            '8388608',
+            static fn (string $p): int => 8,
+            static fn (string $p): string => '%PDF-1.4 fake'
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments
+        );
+
+        $result = $service->sendNewCommentNotification(
+            $this->commentMailTicket(), 'Agent', 'hi', 'guest1', false, 'a@x.com', 77, $report
+        );
+        self::assertFalse($result);
+        self::assertSame([], $report['included']);
+        self::assertSame(
+            [['filename' => 'report.pdf', 'reason' => 'unavailable']],
+            $report['omitted']
+        );
+    }
+
+    public function testWatcherMailNeverCarriesCommentAttachments(): void
+    {
+        // FM-05/AS-05: watchers use the app — staff legs get no files and no
+        // notice block even when the customer leg bundles them.
+        $mailer = $this->createMock(IMailer::class);
+        $message = $this->createMock(IMessage::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects(self::never())->method('createAttachment');
+        $message->expects(self::never())->method('attach');
+        $mailer->expects(self::once())->method('send')->with($message);
+
+        $html = '';
+        $message->method('setHtmlBody')->willReturnCallback(static function (string $h) use (&$html, $message) {
+            $html = $h;
+            return $message;
+        });
+
+        $watcherMapper = $this->createMock(TicketWatcherMapper::class);
+        $watcherMapper->method('getUserIdsByTicketId')->with(55)->willReturn(['watcher1']);
+        $watcher = $this->createMock(IUser::class);
+        $watcher->method('getEMailAddress')->willReturn('watcher@example.com');
+        $watcher->method('getDisplayName')->willReturn('Watcher');
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('get')->willReturnMap([['watcher1', $watcher]]);
+
+        $mailAttachments = $this->realMailAttachments(
+            [$this->attachmentRow(501, 'report.pdf', 'application/pdf')],
+            true,
+            '8388608',
+            static fn (string $p): int => 8,
+            static fn (string $p): string => '%PDF-1.4 fake'
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), null, $userManager, null, null, $mailAttachments, $watcherMapper
+        );
+
+        // No guest recipients at all (project-less ticket, no claimable
+        // address): the only mail that leaves is the watcher leg.
+        $ticket = $this->commentMailTicket();
+        $ticket->setProjectId(null);
+        $ticket->setCustomerEmail('');
+
+        $service->sendNewCommentNotification($ticket, 'Agent', 'hi', 'agent1', false, 'a@x.com', 77, $report);
+
+        self::assertStringNotContainsString('email_attachments', $html);
+        // MH-13: only the (attachment-free) watcher leg mailed — the customer
+        // got nothing, so the report must not claim the file was included.
+        self::assertSame(
+            ['included' => [], 'omitted' => [['filename' => 'report.pdf', 'reason' => 'unavailable']]],
+            $report
+        );
+    }
+
+    public function testCustomerMailLogCarriesAttachmentStatsWithoutPii(): void
+    {
+        // FM-08 AC-1/AC-3: exactly one info line carries count/bytes/omitted
+        // stats — never a filename or a raw address.
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturn($this->createMock(IMessage::class));
+        $mailer->method('createAttachment')->willReturn($this->createMock(IAttachment::class));
+        $mailer->method('send');
+
+        $info = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('info')->willReturnCallback(
+            static function (string $message, array $context = []) use (&$info): void {
+                $info[] = [$message, $context];
+            }
+        );
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        $mailAttachments = $this->realMailAttachments(
+            [
+                $this->attachmentRow(501, 'report.pdf', 'application/pdf'),
+                $this->attachmentRow(502, 'huge.zip', 'application/zip'),
+            ],
+            true,
+            '8388608',
+            static fn (string $p): int => $p === '/fake/501' ? 8 : 9000000,
+            static fn (string $p): string => '%PDF-1.4 fake'
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments, null, $logger
+        );
+
+        $service->sendNewCommentNotification(
+            $this->commentMailTicket(), 'Agent', 'hi', 'agent1', false, 'a@x.com', 77, $report
+        );
+
+        $lines = array_values(array_filter($info, static fn (array $e): bool => $e[0] === 'ticketcheck.customer_mail'));
+        self::assertCount(1, $lines);
+        $stats = $lines[0][1]['attachments'] ?? null;
+        // bytes = strlen(attached data) — the §13 contract counts the bytes
+        // actually mailed, not the pre-read filesize (TOCTOU fix).
+        self::assertSame(['count' => 1, 'bytes' => strlen('%PDF-1.4 fake'), 'omitted_count' => 1, 'policy' => 'enabled'], $stats);
+
+        $blob = (string)json_encode($info);
+        self::assertStringNotContainsString('report.pdf', $blob);
+        self::assertStringNotContainsString('huge.zip', $blob);
+        self::assertStringNotContainsString('guest@example.com', $blob);
+        self::assertStringNotContainsString('a@x.com', $blob);
+    }
+
+    public function testCustomerMailLogShowsDisabledPolicy(): void
+    {
+        // FM-08 AC-2: disabled policy => policy=disabled, count=0 — support
+        // can tell a kill-switch omission from a size omission.
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturn($this->createMock(IMessage::class));
+        $mailer->expects(self::never())->method('createAttachment');
+        $mailer->method('send');
+
+        $info = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('info')->willReturnCallback(
+            static function (string $message, array $context = []) use (&$info): void {
+                $info[] = [$message, $context];
+            }
+        );
+
+        [$guestProjectAccessMapper, $userManager] = $this->commentRecipients();
+        // Disabled policy: every row lands on omitted, zero disk reads.
+        $mailAttachments = $this->realMailAttachments(
+            [$this->attachmentRow(501, 'report.pdf', 'application/pdf')],
+            false
+        );
+
+        $service = $this->buildService(
+            $mailer, $this->commentMailConfig(), $guestProjectAccessMapper, $userManager, null, null, $mailAttachments, null, $logger
+        );
+
+        $service->sendNewCommentNotification(
+            $this->commentMailTicket(), 'Agent', 'hi', 'agent1', false, 'a@x.com', 77, $report
+        );
+
+        $lines = array_values(array_filter($info, static fn (array $e): bool => $e[0] === 'ticketcheck.customer_mail'));
+        self::assertCount(1, $lines);
+        $stats = $lines[0][1]['attachments'] ?? null;
+        self::assertSame(0, $stats['count']);
+        self::assertSame('disabled', $stats['policy']);
+    }
+
     private function buildService(
         IMailer $mailer,
         IConfig $config,
         ?GuestProjectAccessMapper $guestProjectAccessMapper = null,
         ?IUserManager $userManager = null,
         ?ProjectService $projectService = null,
-        ?EmailHeaderSanitizer $sanitizer = null
+        ?EmailHeaderSanitizer $sanitizer = null,
+        ?MailAttachmentService $mailAttachments = null,
+        ?TicketWatcherMapper $watcherMapper = null,
+        ?LoggerInterface $logger = null
     ): EmailService {
         $urlGenerator = $this->createMock(IURLGenerator::class);
         $urlGenerator->method('linkToRouteAbsolute')->willReturn('https://example.com/ticket');
 
-        $logger = $this->createMock(LoggerInterface::class);
+        $logger = $logger ?? $this->createMock(LoggerInterface::class);
         $projectService = $projectService ?? $this->createMock(ProjectService::class);
 
         $l10n = $this->createMock(IL10N::class);
@@ -1643,7 +2115,14 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer,
             $userManager ?? $this->createMock(IUserManager::class),
             $groupManager,
-            null
+            $watcherMapper,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            $mailAttachments
         );
     }
 }

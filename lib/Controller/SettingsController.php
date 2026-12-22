@@ -390,6 +390,8 @@ class SettingsController extends Controller
             'daily_digest_enabled' => $this->config->getAppValue('ticketcheck', 'daily_digest_enabled', 'yes'),
             'weekly_digest_enabled' => $this->config->getAppValue('ticketcheck', 'weekly_digest_enabled', 'yes'),
             'external_customer_mail_enabled' => $this->config->getAppValue('ticketcheck', 'external_customer_mail_enabled', 'yes'),
+            'email_attachments_enabled' => $this->config->getAppValue('ticketcheck', 'email_attachments_enabled', 'yes'),
+            'email_attachments_max_total_bytes' => $this->config->getAppValue('ticketcheck', 'email_attachments_max_total_bytes', '8388608'),
             'inbound_email_address' => $this->config->getAppValue('ticketcheck', 'inbound_email_address', ''),
             'inbound_email_enabled' => $this->config->getAppValue('ticketcheck', 'inbound_email_enabled', 'no'),
             'inbound_email_webhook_provider' => $this->config->getAppValue('ticketcheck', 'inbound_email_webhook_provider', 'generic'),
@@ -951,6 +953,19 @@ class SettingsController extends Controller
             return new JSONResponse(['error' => $l->t('inbound_email_address_required_when_enabled')], 422);
         }
 
+        // FM-07: attachment egress controls. The size must be a plain
+        // non-negative integer within 0..25 MiB — reject before ANY write.
+        $attachmentsMaxRaw = $this->request->getParam('email_attachments_max_total_bytes', null);
+        if ($attachmentsMaxRaw !== null) {
+            $attachmentsMaxStr = trim((string)$attachmentsMaxRaw);
+            if (preg_match('/^\d+$/', $attachmentsMaxStr) !== 1 || (int)$attachmentsMaxStr > 26214400) {
+                return new JSONResponse([
+                    'error' => $l->t('email_attachments_invalid_size'),
+                    'error_code' => 'email_attachments_invalid_size',
+                ], 422);
+            }
+        }
+
         // Dependent settings are forced off when global notifications are disabled.
         // external_customer_mail_enabled persists its own value — it gates only
         // the raw-address leg; the global toggle already silences all mail.
@@ -981,6 +996,25 @@ class SettingsController extends Controller
         $this->config->setAppValue('ticketcheck', 'daily_digest_enabled', $dailyDigestEnabled);
         $this->config->setAppValue('ticketcheck', 'weekly_digest_enabled', $weeklyDigestEnabled);
         $this->config->setAppValue('ticketcheck', 'external_customer_mail_enabled', $externalCustomerMailEnabled);
+        // FM-19 absent-preserve applies here too: the UI disables + omits
+        // both attachment controls while the master toggle is off, so a
+        // submitted value is honored only when present AND master is on.
+        $attachmentsEnabledRaw = $this->request->getParam('email_attachments_enabled', null);
+        if ($attachmentsEnabledRaw !== null && $enabled === 'yes') {
+            $emailAttachmentsEnabled = $this->normalizeYesNo($attachmentsEnabledRaw);
+        } else {
+            $savedAttEnabled = $this->config->getAppValue('ticketcheck', 'email_attachments_enabled', 'yes');
+            $emailAttachmentsEnabled = ($savedAttEnabled === null || $savedAttEnabled === '')
+                ? 'yes' : $this->normalizeYesNo($savedAttEnabled);
+        }
+        if ($attachmentsMaxRaw !== null && $enabled === 'yes') {
+            $emailAttachmentsMaxBytes = trim((string)$attachmentsMaxRaw);
+        } else {
+            $savedAttMax = $this->config->getAppValue('ticketcheck', 'email_attachments_max_total_bytes', '8388608');
+            $emailAttachmentsMaxBytes = ($savedAttMax === null || $savedAttMax === '') ? '8388608' : $savedAttMax;
+        }
+        $this->config->setAppValue('ticketcheck', 'email_attachments_enabled', $emailAttachmentsEnabled);
+        $this->config->setAppValue('ticketcheck', 'email_attachments_max_total_bytes', $emailAttachmentsMaxBytes);
         $this->config->setAppValue('ticketcheck', 'inbound_email_address', $inboundAddress);
         $this->config->setAppValue('ticketcheck', 'inbound_email_enabled', $inboundEmailEnabled);
         foreach ($perTypeValues as $globalKey => $globalValue) {
@@ -993,6 +1027,8 @@ class SettingsController extends Controller
         $savedDailyDigest = $this->config->getAppValue('ticketcheck', 'daily_digest_enabled');
         $savedWeeklyDigest = $this->config->getAppValue('ticketcheck', 'weekly_digest_enabled');
         $savedExternalCustomerMail = $this->config->getAppValue('ticketcheck', 'external_customer_mail_enabled');
+        $savedAttachmentsEnabled = $this->config->getAppValue('ticketcheck', 'email_attachments_enabled');
+        $savedAttachmentsMaxBytes = $this->config->getAppValue('ticketcheck', 'email_attachments_max_total_bytes');
         $savedInboundAddress = $this->config->getAppValue('ticketcheck', 'inbound_email_address');
         $savedInboundEnabled = $this->config->getAppValue('ticketcheck', 'inbound_email_enabled');
         $savedPerType = [];
@@ -1009,6 +1045,8 @@ class SettingsController extends Controller
                 'daily_digest_enabled' => $savedDailyDigest,
                 'weekly_digest_enabled' => $savedWeeklyDigest,
                 'external_customer_mail_enabled' => $savedExternalCustomerMail,
+                'email_attachments_enabled' => $savedAttachmentsEnabled,
+                'email_attachments_max_total_bytes' => $savedAttachmentsMaxBytes,
                 'inbound_email_address' => $savedInboundAddress,
                 'inbound_email_enabled' => $savedInboundEnabled,
             ] + $savedPerType

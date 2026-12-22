@@ -107,6 +107,36 @@ $emailSettings = $_['emailSettings'] ?? [];
 						</div>
 					</fieldset>
 
+					<div class="helpdesk-form-group tc-field tc-field--checkbox tc-field--full-width">
+						<input type="checkbox"
+							name="email_attachments_enabled"
+							id="email-attachments-enabled"
+							data-email-global-type="email_attachments_enabled"
+							aria-describedby="email-attachments-enabled-help"
+							<?php if (($emailSettings['email_attachments_enabled'] ?? 'yes') === 'yes') {
+								p('checked');
+							} ?>>
+						<label for="email-attachments-enabled"><?php p($l->t('email_attachments_enabled_label')); ?></label>
+						<span id="email-attachments-enabled-help" class="helpdesk-form-help tc-field__hint-block"><?php p($l->t('email_attachments_enabled_help')); ?></span>
+					</div>
+
+					<div class="helpdesk-form-group tc-field tc-field--full-width">
+						<label for="email-attachments-max-mib" class="helpdesk-form-label">
+							<?php p($l->t('email_attachments_max_total_bytes_label')); ?>
+						</label>
+						<input type="number"
+							id="email-attachments-max-mib"
+							name="email_attachments_max_mib"
+							value="<?php p((string)(int)round(((int)($emailSettings['email_attachments_max_total_bytes'] ?? '8388608')) / 1048576)); ?>"
+							min="0"
+							max="25"
+							step="1"
+							inputmode="numeric"
+							class="helpdesk-form-control"
+							aria-describedby="email-attachments-max-mib-help">
+						<span id="email-attachments-max-mib-help" class="helpdesk-form-help"><?php p($l->t('email_attachments_max_total_bytes_help')); ?></span>
+					</div>
+
 					<div class="helpdesk-form-group tc-field tc-field--full-width">
 						<label for="inbound-email-address" class="helpdesk-form-label">
 							<?php p($l->t('inbound_email_address_label')); ?>

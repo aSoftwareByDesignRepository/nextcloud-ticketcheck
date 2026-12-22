@@ -561,5 +561,141 @@ class SettingsControllerEmailSettingsTest extends TestCase
         self::assertSame('no', $data['saved_values']['customer_reply_email_enabled'] ?? null);
         self::assertSame('no', $data['saved_values']['ticket_assignment_email_enabled'] ?? null);
     }
+
+    // --- FM-07 (email-attachment-fidelity): attachment egress controls ----
+
+    /** Reject before ANY write — a bad cap must not half-persist. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidAttachmentSizes')]
+    public function testUpdateEmailRejectsInvalidAttachmentSize(string $badSize): void
+    {
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'email_attachments_max_total_bytes' => $badSize,
+        ];
+        $this->request->method('getParam')->willReturnCallback(
+            static fn (string $key, mixed $default = null): mixed => $params[$key] ?? $default
+        );
+        $this->config->expects(self::never())->method('setAppValue');
+
+        $response = $this->controller->updateEmail();
+
+        self::assertSame(422, $response->getStatus());
+        self::assertSame('email_attachments_invalid_size', $response->getData()['error_code'] ?? null);
+    }
+
+    public static function invalidAttachmentSizes(): array
+    {
+        return [['-1'], ['abc'], ['8.5'], ['26214401'], ['  99999999  ']];
+    }
+
+    public function testUpdateEmailPersistsAttachmentSettings(): void
+    {
+        $store = [];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'email_attachments_enabled' => 'no',
+            'email_attachments_max_total_bytes' => '1048576',
+        ];
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('no', $store['email_attachments_enabled'] ?? null);
+        self::assertSame('1048576', $store['email_attachments_max_total_bytes'] ?? null);
+        $data = $response->getData();
+        self::assertSame('no', $data['saved_values']['email_attachments_enabled'] ?? null);
+        self::assertSame('1048576', $data['saved_values']['email_attachments_max_total_bytes'] ?? null);
+    }
+
+    public function testUpdateEmailAcceptsZeroAndCeilingAttachmentBudget(): void
+    {
+        $store = [];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'yes',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'email_attachments_max_total_bytes' => '0',
+        ];
+        $this->stubEmailRequestParams($params);
+
+        self::assertSame(200, $controller->updateEmail()->getStatus());
+        self::assertSame('0', $store['email_attachments_max_total_bytes'] ?? null);
+
+        $params['email_attachments_max_total_bytes'] = '26214400';
+        self::assertSame(200, $controller->updateEmail()->getStatus());
+        self::assertSame('26214400', $store['email_attachments_max_total_bytes'] ?? null);
+    }
+
+    public function testMasterOffPreservesAttachmentSettings(): void
+    {
+        // The shipped UI disables + omits both controls while the master is
+        // off — and a direct payload must not reset the saved values either.
+        $store = [
+            'email_attachments_enabled' => 'no',
+            'email_attachments_max_total_bytes' => '4194304',
+        ];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        $params = [
+            'from_name' => 'Helpdesk',
+            'enabled' => 'no',
+            'daily_digest_enabled' => 'yes',
+            'weekly_digest_enabled' => 'yes',
+            'external_customer_mail_enabled' => 'yes',
+            'inbound_email_enabled' => 'no',
+            'inbound_email_address' => 'support@example.com',
+            'email_attachments_enabled' => 'yes',
+            'email_attachments_max_total_bytes' => '8388608',
+        ];
+        $this->stubEmailRequestParams($params);
+
+        $response = $controller->updateEmail();
+
+        self::assertSame(200, $response->getStatus());
+        self::assertSame('no', $store['email_attachments_enabled'] ?? null);
+        self::assertSame('4194304', $store['email_attachments_max_total_bytes'] ?? null);
+        $data = $response->getData();
+        self::assertSame('no', $data['saved_values']['email_attachments_enabled'] ?? null);
+        self::assertSame('4194304', $data['saved_values']['email_attachments_max_total_bytes'] ?? null);
+    }
+
+    public function testEmailSettingsPayloadExposesAttachmentSettings(): void
+    {
+        // UI ↔ API contract: the settings GET surface (the email section's
+        // rendered params) must hand the controls the stored values —
+        // POST-only persistence would strand the toggles empty on reload.
+        $store = [
+            'email_attachments_enabled' => 'no',
+            'email_attachments_max_total_bytes' => '1048576',
+        ];
+        $controller = $this->makeEmailControllerWithConfigStore($store);
+
+        $response = $controller->section('email');
+        $params = method_exists($response, 'getParams') ? $response->getParams() : [];
+        $settings = $params['emailSettings'] ?? [];
+        self::assertSame('no', $settings['email_attachments_enabled'] ?? null);
+        self::assertSame('1048576', $settings['email_attachments_max_total_bytes'] ?? null);
+    }
 }
 

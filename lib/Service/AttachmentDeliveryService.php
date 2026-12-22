@@ -53,7 +53,16 @@ class AttachmentDeliveryService
             return null;
         }
 
-        return $filePath;
+        // NN-04/T-02 containment: basename kills `../` traversal, but a
+        // planted symlink inside the ticket dir could still point outside
+        // it — the canonical path must stay under the ticket's own dir.
+        $root = realpath($dataDir . '/helpdesk_attachments/' . $ticketId);
+        $resolved = realpath($filePath);
+        if ($root === false || $resolved === false || !str_starts_with($resolved, $root . '/')) {
+            return null;
+        }
+
+        return $resolved;
     }
 
     /**

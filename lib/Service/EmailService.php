@@ -53,6 +53,11 @@ class EmailService
     private ?CompanionNotificationService $companionNotify;
     private ?MailOutboxMapper $mailOutboxMapper;
     private ?ExternalMailOptoutService $optout;
+    private ?MailAttachmentService $mailAttachments;
+
+    /** FM-05/MH-13: set when any leg in this notification used the bare
+     *  retry — the agent-facing report must then not claim the files mailed. */
+    private bool $attachmentsStrippedByRetry = false;
 
     /** Per-(ticket,address) hourly cap for the external customer leg (spec MH-04). */
     private const EXTERNAL_LEG_HOURLY_CAP = 5;
@@ -94,8 +99,10 @@ class EmailService
         ?PermissionService $permissionService = null,
         ?CompanionNotificationService $companionNotify = null,
         ?MailOutboxMapper $mailOutboxMapper = null,
-        ?\OCA\Ticketcheck\Service\ExternalMailOptoutService $optout = null
+        ?\OCA\Ticketcheck\Service\ExternalMailOptoutService $optout = null,
+        ?MailAttachmentService $mailAttachments = null
     ) {
+        $this->mailAttachments = $mailAttachments;
         $this->optout = $optout;
         $this->actorResolver = $actorResolver;
         $this->permissionService = $permissionService;
@@ -318,18 +325,42 @@ class EmailService
      * @param string $commentContent
      * @return bool
      */
-    public function sendNewCommentNotification(Ticket $ticket, string $commentAuthor, string $commentContent, ?string $excludeUserId = null, bool $isCustomerComment = false, ?string $authorEmail = null): bool
+    public function sendNewCommentNotification(Ticket $ticket, string $commentAuthor, string $commentContent, ?string $excludeUserId = null, bool $isCustomerComment = false, ?string $authorEmail = null, ?int $commentId = null, ?array &$attachmentReport = null): bool
     {
         $projectName = $this->ticketProjectName($ticket);
-        $composeGuest = function (string $audience = 'guest') use ($ticket, $commentAuthor, $commentContent, $projectName): array {
+
+        // FM-03/FM-05: the comment's own files ride the customer mail.
+        // Bundle failure must never kill the notification (availability NFR).
+        $attachmentBundle = ['items' => [], 'omitted' => [], 'totalBytes' => 0];
+        if ($commentId !== null && $this->mailAttachments !== null) {
+            try {
+                $attachmentBundle = $this->mailAttachments->forComment((int)$ticket->getId(), $commentId);
+            } catch (\Throwable $e) {
+                $this->logger->warning('ticketcheck.customer_mail: attachment bundle assembly failed — sending without files', [
+                    'app' => 'ticketcheck',
+                    'ticket_id' => $ticket->getId(),
+                    'comment_id' => $commentId,
+                    'exception' => $e,
+                ]);
+            }
+        }
+        // Agent-facing honesty report (FM-05): the reply JSON surfaces this
+        // so a partial delivery can never look like a bare success.
+        $attachmentReport = [
+            'included' => array_map(static fn (array $i): string => $i['filename'], $attachmentBundle['items']),
+            'omitted' => $attachmentBundle['omitted'],
+        ];
+
+        $composeGuest = function (string $audience = 'guest') use ($ticket, $commentAuthor, $commentContent, $projectName, $attachmentBundle): array {
             $subject = $this->ticketSubject($projectName,
                 $this->getL()->t('email_comment_subject', [$ticket->getTicketNumber(), $ticket->getTitle()]));
             $cta = $this->customerCta($ticket, $audience, $this->getL()->t('email_comment_view'), true);
 
             return [
                 'subject' => $subject,
-                'htmlBody' => $this->renderNewCommentEmail($ticket, $commentAuthor, $commentContent, $cta, $projectName),
-                'textBody' => $this->renderNewCommentEmailText($ticket, $commentAuthor, $commentContent, $cta, $projectName),
+                'htmlBody' => $this->renderNewCommentEmail($ticket, $commentAuthor, $commentContent, $cta, $projectName, $this->renderMailAttachmentNoticeHtml($attachmentBundle)),
+                'textBody' => $this->renderNewCommentEmailText($ticket, $commentAuthor, $commentContent, $cta, $projectName, $this->renderMailAttachmentNoticeText($attachmentBundle)),
+                'attachments' => $attachmentBundle['items'],
             ];
         };
         $composeStaff = function () use ($ticket, $commentAuthor, $commentContent, $projectName): array {
@@ -344,7 +375,27 @@ class EmailService
             ];
         };
 
-        $sentGuests = $this->sendToGuestRecipients($ticket, $excludeUserId, EmailPreferencesService::PREF_GUEST_TICKET_COMMENT, $composeGuest, $authorEmail);
+        $mailExtras = [
+            'attachments' => [
+                'count' => count($attachmentBundle['items']),
+                'bytes' => $attachmentBundle['totalBytes'],
+                'omitted_count' => count($attachmentBundle['omitted']),
+                'policy' => $this->attachmentPolicy(),
+            ],
+        ];
+        $this->attachmentsStrippedByRetry = false;
+        $sentGuests = $this->sendToGuestRecipients($ticket, $excludeUserId, EmailPreferencesService::PREF_GUEST_TICKET_COMMENT, $composeGuest, $authorEmail, $mailExtras);
+        if (($this->attachmentsStrippedByRetry || $sentGuests === false) && $attachmentReport['included'] !== []) {
+            // MH-13: "included" must not claim a delivery that did not
+            // happen — a leg that stripped the files for the bare retry, or
+            // a notification that produced no successful send at all (all
+            // recipients suppressed / every send failed), demotes to a
+            // truthful omission.
+            foreach ($attachmentReport['included'] as $fname) {
+                $attachmentReport['omitted'][] = ['filename' => $fname, 'reason' => 'unavailable'];
+            }
+            $attachmentReport['included'] = [];
+        }
         $this->notifyRequesterBells($ticket, $excludeUserId, 'ticket_requester_reply');
 
         // Notify internal members only when the comment is from a customer.
@@ -504,9 +555,10 @@ class EmailService
      * @param string $htmlBody
      * @param string $textBody
      * @param int|null $ticketId Optional ticket ID for ticket-related emails (enables Reply-To with plus addressing)
+     * @param list<array{filename: string, mime: string, data: string}> $attachments Comment-bound files (FM-03 bundle items)
      * @return bool
      */
-    private function sendEmail(string $to, string $toName, string $subject, string $htmlBody, string $textBody, ?int $ticketId = null, ?string $customerEmail = null): bool
+    private function sendEmail(string $to, string $toName, string $subject, string $htmlBody, string $textBody, ?int $ticketId = null, ?string $customerEmail = null, array $attachments = []): bool
     {
         // Validate email address
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -539,10 +591,28 @@ class EmailService
         if ($this->inboundSmtp !== null && $this->inboundSmtp->mailboxSmtpActive()) {
             try {
                 $replyTo = $this->buildReplyToAddress($ticketId, $customerEmail);
-                $this->inboundSmtp->send($to, $toName, $subject, $textBody, $htmlBody, $replyTo, [], $threadMsgId, $threadAnchor);
+                $this->inboundSmtp->send($to, $toName, $subject, $textBody, $htmlBody, $replyTo, [], $threadMsgId, $threadAnchor, $attachments);
                 $this->logger->info('Email sent via mailbox SMTP to: ' . $this->logAddress($to));
                 return true;
             } catch (\Throwable $e) {
+                if ($attachments !== []) {
+                    // FM-05: today's guaranteed notification must not die to a
+                    // size/format rejection — retry exactly once without files.
+                    $this->attachmentsStrippedByRetry = true;
+                    $this->logger->warning('attachment_retry_without_files', [
+                        'app' => 'ticketcheck',
+                        'to' => $this->logAddress($to),
+                        'attachments_count' => count($attachments),
+                        'exception' => $e,
+                    ]);
+                    try {
+                        $this->inboundSmtp->send($to, $toName, $subject, $textBody, $htmlBody, $replyTo, [], $threadMsgId, $threadAnchor, []);
+                        $this->logger->info('Email sent via mailbox SMTP to: ' . $this->logAddress($to));
+                        return true;
+                    } catch (\Throwable $e2) {
+                        $e = $e2;
+                    }
+                }
                 $this->logger->error('Mailbox SMTP send failed to ' . $this->logAddress($to) . ': ' . $e->getMessage(), [
                     'exception' => $e,
                     'to' => $this->logAddress($to),
@@ -552,7 +622,9 @@ class EmailService
             }
         }
 
-        try {
+        // Build-and-send is a closure so the attachment retry can produce a
+        // fresh, unpoisoned message — a half-built IMessage may be unsendable.
+        $attempt = function (array $items) use ($to, $toName, $subject, $htmlBody, $textBody, $ticketId, $customerEmail, $threadMsgId, $threadAnchor): void {
             $message = $this->mailer->createMessage();
             $message->setSubject($subject);
             $message->setTo([$to => $this->emailHeaderSanitizer->sanitizeWithDefault($toName, '')]);
@@ -595,10 +667,38 @@ class EmailService
                 }
             }
 
+            foreach ($items as $item) {
+                $message->attach($this->mailer->createAttachment(
+                    (string)$item['data'],
+                    (string)$item['filename'],
+                    (string)$item['mime']
+                ));
+            }
+
             $this->mailer->send($message);
+        };
+
+        try {
+            try {
+                $attempt($attachments);
+            } catch (\Throwable $e) {
+                if ($attachments === []) {
+                    throw $e;
+                }
+                // FM-05: exactly one retry without files so a format/size
+                // rejection never costs the guaranteed comment notification.
+                $this->attachmentsStrippedByRetry = true;
+                $this->logger->warning('attachment_retry_without_files', [
+                    'app' => 'ticketcheck',
+                    'to' => $this->logAddress($to),
+                    'attachments_count' => count($attachments),
+                    'exception' => $e,
+                ]);
+                $attempt([]);
+            }
             $this->logger->info('Email sent successfully to: ' . $this->logAddress($to));
             return true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->logger->error('Failed to send email to ' . $this->logAddress($to) . ': ' . $e->getMessage(), [
                 'exception' => $e,
                 'to' => $this->logAddress($to),
@@ -618,6 +718,59 @@ class EmailService
         $atPos = strrpos($e, '@');
         $domain = $atPos !== false ? substr($e, $atPos + 1) : '';
         return substr(hash('sha256', $e), 0, 12) . ($domain !== '' ? '@' . $domain : '');
+    }
+
+    /**
+     * FM-08: policy field for the structured customer_mail log line.
+     */
+    private function attachmentPolicy(): string
+    {
+        if ($this->mailAttachments === null) {
+            return 'disabled';
+        }
+        return $this->mailAttachments->policyEnabled() ? 'enabled' : 'disabled';
+    }
+
+    /**
+     * FM-05: one list line for mailed files + one omission line for files
+     * left behind, rendered above the ticket CTA (the recovery path).
+     * Empty bundle → empty string → byte-identical legacy body (AC-5).
+     *
+     * @param array{items: list<array{filename: string}>, omitted: list<array{filename: string}>} $bundle
+     */
+    private function renderMailAttachmentNoticeHtml(array $bundle): string
+    {
+        $html = '';
+        if ($bundle['items'] !== []) {
+            $names = implode(', ', array_map(static fn (array $i): string => $i['filename'], $bundle['items']));
+            $html .= '<div class="tc-attachment-note"><strong>'
+                . htmlspecialchars($this->getL()->t('email_attachments_included', [$names]))
+                . '</strong></div>';
+        }
+        if ($bundle['omitted'] !== []) {
+            $names = implode(', ', array_map(static fn (array $o): string => $o['filename'], $bundle['omitted']));
+            $html .= '<div class="tc-attachment-note"><strong>'
+                . htmlspecialchars($this->getL()->t('email_attachments_omitted', [$names]))
+                . '</strong></div>';
+        }
+        return $html;
+    }
+
+    /**
+     * @param array{items: list<array{filename: string}>, omitted: list<array{filename: string}>} $bundle
+     */
+    private function renderMailAttachmentNoticeText(array $bundle): string
+    {
+        $lines = '';
+        if ($bundle['items'] !== []) {
+            $names = implode(', ', array_map(static fn (array $i): string => $i['filename'], $bundle['items']));
+            $lines .= $this->getL()->t('email_attachments_included', [$names]) . "\n";
+        }
+        if ($bundle['omitted'] !== []) {
+            $names = implode(', ', array_map(static fn (array $o): string => $o['filename'], $bundle['omitted']));
+            $lines .= $this->getL()->t('email_attachments_omitted', [$names]) . "\n";
+        }
+        return $lines === '' ? '' : $lines . "\n";
     }
 
     /**
@@ -1358,7 +1511,7 @@ class EmailService
      *
      * @param string|null $notificationType One of EmailPreferencesService::PREF_GUEST_* for per-user opt-in check
      */
-    private function sendToGuestRecipients(Ticket $ticket, ?string $excludeUserId, ?string $notificationType, callable $composeContent, ?string $authorEmail = null): bool
+    private function sendToGuestRecipients(Ticket $ticket, ?string $excludeUserId, ?string $notificationType, callable $composeContent, ?string $authorEmail = null, ?array $mailExtras = null): bool
     {
         $projectId = $ticket->getProjectId();
         $sentAny = false;
@@ -1425,7 +1578,7 @@ class EmailService
                 }
 
                 $payload = $this->withUserLanguage($guestUserId, fn () => $composeContent('guest'));
-                if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail())) {
+                if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail(), $payload['attachments'] ?? [])) {
                     $sentAny = true;
                     $sentCount++;
                 }
@@ -1455,7 +1608,7 @@ class EmailService
                         $this->recordSuppression($suppressed, self::REASON_PREF_OFF, $creatorUid, $ticket);
                     } else {
                         $payload = $this->withUserLanguage($creatorUid, fn () => $composeContent('guest'));
-                        if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail())) {
+                        if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail(), $payload['attachments'] ?? [])) {
                             $sentAny = true;
                             $sentCount++;
                         }
@@ -1497,7 +1650,7 @@ class EmailService
             }
             $name = $user->getDisplayName() ?: $uid;
             $payload = $this->withUserLanguage($uid, fn () => $composeContent('guest'));
-            if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail())) {
+            if ($this->sendEmail($email, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail(), $payload['attachments'] ?? [])) {
                 $sentAny = true;
                 $sentCount++;
             }
@@ -1513,6 +1666,8 @@ class EmailService
 
         // US-06 AC-1: one structured info line per resolution — never the
         // address verbatim (NN-06), only uids / hashed candidate keys.
+        // FM-08: attachment stats ride the same line — counts/bytes only,
+        // never filenames, addresses or contents.
         $this->logger->info('ticketcheck.customer_mail', [
             'app' => 'ticketcheck',
             'ticket_id' => $ticket->getId(),
@@ -1520,6 +1675,12 @@ class EmailService
             'evaluated' => $evaluated,
             'sent' => $sentCount,
             'suppressed' => $suppressed,
+            'attachments' => $mailExtras['attachments'] ?? [
+                'count' => 0,
+                'bytes' => 0,
+                'omitted_count' => 0,
+                'policy' => $this->attachmentPolicy(),
+            ],
         ]);
 
         return $sentAny;
@@ -1621,7 +1782,7 @@ class EmailService
         if ($name === '') {
             $name = $e;
         }
-        $sent = $this->sendEmail($e, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail());
+        $sent = $this->sendEmail($e, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail(), $payload['attachments'] ?? []);
 
         if (!$sent && $ledgerRowId !== null) {
             try {
@@ -2270,7 +2431,7 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderNewCommentEmail(Ticket $ticket, string $authorName, string $content, array $cta, ?string $projectName = null): string
+    private function renderNewCommentEmail(Ticket $ticket, string $authorName, string $content, array $cta, ?string $projectName = null, string $attachmentNotice = ''): string
     {
         return sprintf(
             '
@@ -2284,6 +2445,7 @@ class EmailService
         .header { background: #0082c9; color: white; padding: 20px; text-align: center; }
         .content { background: #f9f9f9; padding: 20px; border: 1px solid #ddd; }
         .comment-box { background: white; padding: 15px; margin: 15px 0; border-left: 4px solid #0082c9; }
+        .tc-attachment-note { margin: 10px 0; font-size: 13px; color: #555; }
         .button { display: inline-block; padding: 12px 24px; background: #0082c9; color: white; text-decoration: none; border-radius: 4px; margin: 15px 0; }
         .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
     </style>
@@ -2301,7 +2463,7 @@ class EmailService
                 <p><strong>%s</strong></p>
                 <p>%s</p>
             </div>
-            %s
+            %s%s
         </div>
         <div class="footer">
             <p>%s</p>
@@ -2316,6 +2478,7 @@ class EmailService
             $this->projectRowHtml($projectName),
             htmlspecialchars($this->getL()->t('email_comment_wrote', [$authorName])),
             nl2br(htmlspecialchars($content)),
+            $attachmentNotice,
             $cta['html'],
             htmlspecialchars($this->getL()->t('email_comment_footer'))
         );
@@ -2326,7 +2489,7 @@ class EmailService
      *
      * @param array{html: string, text: string} $cta
      */
-    private function renderNewCommentEmailText(Ticket $ticket, string $authorName, string $content, array $cta, ?string $projectName = null): string
+    private function renderNewCommentEmailText(Ticket $ticket, string $authorName, string $content, array $cta, ?string $projectName = null, string $attachmentNotice = ''): string
     {
         return sprintf(
             "%s\n\n" .
@@ -2334,6 +2497,7 @@ class EmailService
                 "%s" .
                 "%s\n" .
                 "%s\n\n" .
+                "%s" .
                 "%s\n\n" .
                 "%s",
             $this->getL()->t('email_ticket_created_hello', [$ticket->getCustomerName()]),
@@ -2341,6 +2505,7 @@ class EmailService
             $this->projectRowText($projectName),
             $this->getL()->t('email_comment_wrote', [$authorName]),
             $content,
+            $attachmentNotice,
             $cta['text'],
             $this->getL()->t('email_comment_footer')
         );

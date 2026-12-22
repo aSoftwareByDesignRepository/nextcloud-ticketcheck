@@ -123,6 +123,11 @@ final class CustomerPortalControllerAttachErrorCompensationTest extends TestCase
 			new GuestPasswordPolicyService(),
 			new PortalTicketListFilterService(),
 			new AttachmentDeliveryService($this->createMock(IConfig::class), new SafeFilenameService()),
+			commentAttachmentUploads: new \OCA\Ticketcheck\Service\CommentAttachmentUploadService(
+				$this->attachmentUploadService,
+				$this->ticketService,
+				$this->createMock(LoggerInterface::class),
+			),
 		);
 	}
 

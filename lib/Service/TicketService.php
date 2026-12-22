@@ -1151,7 +1151,8 @@ class TicketService
                 $content,
                 $actor[0],
                 $isCustomer,
-                $actor[2]
+                $actor[2],
+                (int)$comment->getId()
             );
         }
         return $comment;
@@ -1356,7 +1357,7 @@ class TicketService
                 // the sender (authorEmail == customer_email by authz rule).
                 // A recovered comment already notified on the earlier attempt.
                 if (!$recovered && $notifyTicket instanceof Ticket) {
-                    $this->notifier?->commentAdded($notifyTicket, $saved->getAuthorName(), $content, null, true, $authorEmail);
+                    $this->notifier?->commentAdded($notifyTicket, $saved->getAuthorName(), $content, null, true, $authorEmail, (int)$saved->getId());
                 }
                 return $saved;
             } catch (\InvalidArgumentException $e) {

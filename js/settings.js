@@ -136,6 +136,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const weeklyDigestEnabled = document.getElementById('weekly-digest-enabled');
         const inboundEmailEnabled = document.getElementById('inbound-email-enabled');
         const inboundEmailAddress = document.getElementById('inbound-email-address');
+        const emailAttachmentsMaxMib = document.getElementById('email-attachments-max-mib');
 
         function syncEmailDependentControls() {
             const globalEnabled = !!(emailEnabled && emailEnabled.checked);
@@ -148,9 +149,14 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             // FM-19 (#19): per-type global rows are disabled-only — never
             // force-unchecked, so checked state survives a master off/on cycle.
+            // email_attachments_enabled joins this list deliberately (FM-07):
+            // the same preserve-on-master-off contract applies.
             emailSettingsForm.querySelectorAll('[data-email-global-type]').forEach((el) => {
                 el.disabled = !globalEnabled;
             });
+            if (emailAttachmentsMaxMib) {
+                emailAttachmentsMaxMib.disabled = !globalEnabled;
+            }
             if (inboundEmailAddress) {
                 const inboundEnabled = globalEnabled && !!(inboundEmailEnabled && inboundEmailEnabled.checked);
                 inboundEmailAddress.disabled = !inboundEnabled;
@@ -188,6 +194,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 data[el.getAttribute('data-email-global-type')] = el.checked ? 'yes' : 'no';
             });
+            // FM-07: same absent-preserve — MiB field converts to bytes and
+            // is omitted while disabled so a master off/on keeps the value.
+            if (emailAttachmentsMaxMib && !emailAttachmentsMaxMib.disabled) {
+                const mib = parseFloat(String(emailAttachmentsMaxMib.value || '0').trim());
+                const mibSafe = Number.isFinite(mib) ? mib : 0;
+                data.email_attachments_max_total_bytes = String(Math.round(mibSafe * 1048576));
+            }
             if (data.inbound_email_enabled === 'yes' && !data.inbound_email_address) {
                 if (inboundEmailAddress) {
                     inboundEmailAddress.setCustomValidity(t('ticketcheck', 'inbound_email_address_required_when_enabled'));

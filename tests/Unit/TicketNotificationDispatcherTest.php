@@ -155,6 +155,34 @@ class TicketNotificationDispatcherTest extends TestCase
         $dispatcher->commentAdded($ticket, 'Agent', 'body', 'agent1', false, 'agent@example.com');
     }
 
+    public function testCommentAddedForwardsCommentIdAndReport(): void
+    {
+        // FM-05: deferred staff dispatch hands the comment id down and the
+        // mail-attachment honesty report back up to the reply response.
+        $ticket = $this->makeTicket();
+        $emailService = $this->createMock(EmailService::class);
+        $emailService->expects(self::once())
+            ->method('sendNewCommentNotification')
+            ->with($ticket, 'Agent', 'body', 'agent1', false, 'agent@example.com', 77)
+            ->willReturnCallback(
+                static function ($t, $a, $c, $e, $ic, $ae, $cid, &$report): bool {
+                    $report = ['included' => ['report.pdf'], 'omitted' => []];
+                    return true;
+                }
+            );
+
+        $dispatcher = new TicketNotificationDispatcher(
+            $emailService,
+            $this->createStub(IUserSession::class),
+            null,
+            $this->createStub(LoggerInterface::class),
+        );
+        $report = null;
+        $dispatcher->commentAdded($ticket, 'Agent', 'body', 'agent1', false, 'agent@example.com', 77, $report);
+
+        self::assertSame(['included' => ['report.pdf'], 'omitted' => []], $report);
+    }
+
     public function testCommentAddedFromCurrentActorResolvesSessionActor(): void
     {
         $ticket = $this->makeTicket();

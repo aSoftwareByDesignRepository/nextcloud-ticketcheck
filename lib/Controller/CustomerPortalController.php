@@ -146,6 +146,7 @@ class CustomerPortalController extends Controller
         ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentityService = null,
         ?\OCA\Ticketcheck\Service\RequestTemplateService $requestTemplates = null,
         ?\OCA\Ticketcheck\Service\LocaleFormatService $localeFormatSvc = null,
+        private readonly ?\OCA\Ticketcheck\Service\CommentAttachmentUploadService $commentAttachmentUploads = null,
     ) {
         $this->localeFormat = $localeFormatSvc;
         $this->requestTemplates = $requestTemplates;
@@ -1698,20 +1699,28 @@ class CustomerPortalController extends Controller
             // Customer mail normally fans out inside TicketService::addComment;
             // attachment-bearing replies defer it until compensation can no
             // longer remove the comment. Internal notes never trigger mail.
+            $attachmentReport = null;
             if ($pendingAttachmentCount > 0 || $stagedFiles !== []) {
                 $this->notificationDispatcher?->commentAddedFromCurrentActor(
                     $ticket,
                     (string)$commentObj->getAuthorName(),
                     trim($comment),
-                    true
+                    true,
+                    (int)$commentObj->getId(),
+                    $attachmentReport
                 );
             }
 
-            return new JSONResponse([
+            $payload = [
                 'success' => true,
                 'comment' => $commentObj,
                 'uploaded_files' => $uploadedFiles
-            ]);
+            ];
+            if ($attachmentReport !== null) {
+                $payload['mail_attachments'] = $attachmentReport;
+            }
+
+            return new JSONResponse($payload);
         } catch (\InvalidArgumentException $e) {
             if ($e->getMessage() === 'file_upload_failed_try_again') {
                 return new JSONResponse([
@@ -1759,83 +1768,20 @@ class CustomerPortalController extends Controller
      */
     private function handleMultipleReplyFileUploads(int $ticketId, int $commentId, int $expectedCount): array
     {
-        $uploadedFiles = [];
-        $files = $_FILES['attachments'];
-
-        if (!is_array($files['name'] ?? null)) {
+        // FM-06: shared with the staff reply — one persist implementation.
+        if ($this->commentAttachmentUploads === null) {
             throw new \InvalidArgumentException('file_upload_failed_try_again');
         }
-
-        try {
-            $fileCount = count($files['name']);
-            for ($i = 0; $i < $fileCount; $i++) {
-                if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                    continue;
-                }
-                try {
-                    $fileData = [
-                        'name' => $files['name'][$i],
-                        'type' => $files['type'][$i],
-                        'tmp_name' => $files['tmp_name'][$i],
-                        'error' => $files['error'][$i],
-                        'size' => $files['size'][$i]
-                    ];
-
-                    $validation = $this->validateGuestUploadedFile($fileData);
-                    if ($validation['success'] !== true) {
-                        throw new \InvalidArgumentException('file_upload_failed_try_again');
-                    }
-
-                    $mimeType = (string)($validation['mimeType'] ?? '');
-                    $originalName = (string)($validation['originalName'] ?? '');
-                    if ($mimeType === '' || $originalName === '') {
-                        throw new \InvalidArgumentException('file_upload_failed_try_again');
-                    }
-
-                    $attachment = $this->ticketService->addAttachmentFromUploadedFile(
-                        $ticketId,
-                        (string)$fileData['tmp_name'],
-                        $originalName,
-                        (int)$fileData['size'],
-                        $mimeType,
-                        $commentId,
-                        true,
-                        $this->buildPortalTicketAuthzAssert(),
-                        true
-                    );
-
-                    $uploadedFiles[] = [
-                        'id' => $attachment->getId(),
-                        'fileName' => $attachment->getFileName(),
-                        'fileSize' => $attachment->getFileSize(),
-                    ];
-                } catch (\InvalidArgumentException $e) {
-                    throw $e;
-                } catch (\Exception $e) {
-                    // Match portal create uploads: wrap Exception as upload failure, but let
-                    // Error bubble so the reply-level Throwable compensate can delete the comment.
-                    if ($this->isUniformTicketNotFound($e)) {
-                        throw $e;
-                    }
-                    $this->logger->warning('Portal reply attachment upload failed', [
-                        'ticket_id' => $ticketId,
-                        'comment_id' => $commentId,
-                        'file' => $files['name'][$i] ?? 'unknown',
-                        'exception' => $e,
-                    ]);
-                    throw new \InvalidArgumentException('file_upload_failed_try_again', 0, $e);
-                }
-            }
-
-            if (count($uploadedFiles) < $expectedCount) {
-                throw new \InvalidArgumentException('file_upload_failed_try_again');
-            }
-
-            return $uploadedFiles;
-        } catch (\Throwable $e) {
-            $this->compensateUploadedAttachments($ticketId, $uploadedFiles);
-            throw $e;
-        }
+        return $this->commentAttachmentUploads->persistPendingCommentUploads(
+            $ticketId,
+            $commentId,
+            $_FILES['attachments'] ?? [],
+            $expectedCount,
+            true,
+            $this->buildPortalTicketAuthzAssert(),
+            true,
+            [$this, 'isUniformTicketNotFound']
+        );
     }
 
     /**

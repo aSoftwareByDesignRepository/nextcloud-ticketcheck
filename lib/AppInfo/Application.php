@@ -410,7 +410,8 @@ class Application extends App implements IBootstrap
                 $c->get('PermissionService'),
                 $c->get(\OCA\Ticketcheck\Service\CompanionNotificationService::class),
                 $c->get(\OCA\Ticketcheck\Db\MailOutboxMapper::class),
-                $c->get(\OCA\Ticketcheck\Service\ExternalMailOptoutService::class)
+                $c->get(\OCA\Ticketcheck\Service\ExternalMailOptoutService::class),
+                $c->get(\OCA\Ticketcheck\Service\MailAttachmentService::class)
             );
         });
         $context->registerService(\OCA\Ticketcheck\Service\GuestInviteService::class, function ($c) {
