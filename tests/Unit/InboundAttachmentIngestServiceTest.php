@@ -7,6 +7,7 @@ namespace OCA\Ticketcheck\Tests\Unit;
 use OCA\Ticketcheck\Service\AttachmentUploadService;
 use OCA\Ticketcheck\Service\InboundAttachmentIngestService;
 use OCA\Ticketcheck\Service\TicketService;
+use OCA\Ticketcheck\Support\Mime\MimePart;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -21,15 +22,38 @@ class InboundAttachmentIngestServiceTest extends TestCase
 		);
 	}
 
-	private function part(array $overrides = []): array
+	private function part(array $overrides = []): MimePart
 	{
-		return array_merge([
+		$data = array_merge([
 			'partId' => '2',
 			'filename' => 'a.pdf',
 			'size' => 1000,
 			'encoding' => 'base64',
-			'inline' => false,
+			'disposition' => '',
+			'type' => 'application',
+			'subtype' => 'pdf',
+			'cid' => '',
 		], $overrides);
+
+		return new MimePart(
+			(string)$data['partId'],
+			(string)$data['type'],
+			(string)$data['subtype'],
+			MimePart::classify(
+				(string)$data['type'],
+				(string)$data['subtype'],
+				(string)$data['cid'],
+				(string)$data['disposition'],
+				(string)$data['filename'],
+			),
+			[],
+			(string)$data['cid'],
+			(string)$data['disposition'],
+			(string)$data['encoding'],
+			(int)$data['size'],
+			(string)$data['filename'],
+			'',
+		);
 	}
 
 	// ---------- planFetch ----------
@@ -77,7 +101,7 @@ class InboundAttachmentIngestServiceTest extends TestCase
 	{
 		// FM-02 AC-2: unnamed parts are ignored — never fetched under a
 		// synthetic `attachment-N.bin` name and never counted as rejections.
-		$plan = InboundAttachmentIngestService::planFetch([$this->part(['filename' => ''])]);
+		$plan = InboundAttachmentIngestService::planFetch([$this->part(['filename' => '', 'disposition' => 'attachment'])]);
 		self::assertSame([], $plan['fetch']);
 		self::assertSame([], $plan['rejected']);
 		self::assertSame([['partId' => '2', 'reason' => 'unnamed']], $plan['ignored']);
@@ -94,7 +118,7 @@ class InboundAttachmentIngestServiceTest extends TestCase
 	public function testPlanFetchIgnoredPartsDoNotConsumeCaps(): void
 	{
 		// Ignored leaves must not eat the part/message budgets for real files.
-		$parts = [$this->part(['partId' => '2', 'filename' => ''])];
+		$parts = [$this->part(['partId' => '2', 'filename' => '', 'disposition' => 'attachment'])];
 		for ($i = 0; $i < InboundAttachmentIngestService::MAX_PARTS; $i++) {
 			$parts[] = $this->part(['partId' => (string)($i + 3), 'filename' => "f{$i}.pdf"]);
 		}
@@ -107,6 +131,65 @@ class InboundAttachmentIngestServiceTest extends TestCase
 	{
 		$plan = InboundAttachmentIngestService::planFetch([$this->part(['filename' => '../../etc/passwd'])]);
 		self::assertSame('passwd', $plan['fetch'][0]['name']);
+	}
+
+	/** T-05: CRLF in a filename never reaches a fetch entry or a log. */
+	public function testPlanFetchStripsCrlfFromFilename(): void
+	{
+		$plan = InboundAttachmentIngestService::planFetch([
+			$this->part(['filename' => "evil\r\nX-Injected: 1.pdf"]),
+		]);
+		self::assertCount(1, $plan['fetch']);
+		self::assertStringNotContainsString("\r", $plan['fetch'][0]['name']);
+		self::assertStringNotContainsString("\n", $plan['fetch'][0]['name']);
+	}
+
+	/** US-02-AC1: 10 embedded images + 1 named PDF → fetch = [PDF]. */
+	public function testPlanFetchNeverFetchesEmbeddedImages(): void
+	{
+		$parts = [];
+		for ($i = 0; $i < 10; $i++) {
+			$parts[] = $this->part([
+				'partId' => (string)($i + 2),
+				'type' => 'image',
+				'subtype' => 'png',
+				'filename' => '',
+				'cid' => 'img' . $i . '@x',
+				'disposition' => 'inline',
+				'size' => 100,
+			]);
+		}
+		$parts[] = $this->part(['partId' => '12', 'filename' => 'beleg.pdf', 'size' => 1000]);
+
+		$plan = InboundAttachmentIngestService::planFetch($parts);
+		self::assertSame(['beleg.pdf'], array_map(static fn (array $f): string => $f['name'], $plan['fetch']));
+		self::assertSame('12', $plan['fetch'][0]['partId']);
+		self::assertSame([], $plan['ignored']);
+		self::assertSame([], $plan['rejected']);
+	}
+
+	/** US-02-AC4: a fetch failure is named and logged without content. */
+	public function testPrepareLogsFetchFailureContext(): void
+	{
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects(self::once())->method('warning')
+			->with('Inbound attachment fetch failed', self::callback(static function (array $ctx): bool {
+				return $ctx['uid'] === 7
+					&& $ctx['partId'] === '2'
+					&& $ctx['name'] === 'a.txt'
+					&& $ctx['declared_size'] === 10
+					&& !array_key_exists('body', $ctx);
+			}));
+		$svc = new InboundAttachmentIngestService(
+			$this->createMock(AttachmentUploadService::class),
+			$this->createMock(TicketService::class),
+			$logger,
+		);
+		$out = $svc->prepare(7, [
+			['partId' => '2', 'encoding' => 'base64', 'size' => 10, 'name' => 'a.txt', 'inline' => false],
+		], static fn () => null);
+		self::assertSame([], $out['valid']);
+		self::assertSame('fetch_failed', $out['rejected'][0]['reason']);
 	}
 
 	// ---------- decodeToTempFile ----------

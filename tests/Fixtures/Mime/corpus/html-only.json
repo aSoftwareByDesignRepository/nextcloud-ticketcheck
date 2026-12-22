@@ -1,0 +1,12 @@
+{
+  "shape": "html-only",
+  "source": "synthetic; modeled on issue #11 HTML-only mail",
+  "expectedBodyText": null,
+  "expectedBodyHtml": "<html><body><h1>Hilfe</h1><p>Mein Konto ist gesperrt.</p></body></html>",
+  "attachments": [],
+  "ignored": [],
+  "embeddedPartIds": [],
+  "calendarPartIds": [],
+  "forwardPartIds": [],
+  "knownQuirk": null
+}

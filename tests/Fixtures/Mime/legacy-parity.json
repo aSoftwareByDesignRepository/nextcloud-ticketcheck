@@ -1,0 +1,429 @@
+{
+    "capturedAt": "2026-12-22 pre-W2 tree (legacy walkers)",
+    "mailToText": {
+        "multipart-prefers-plain": {
+            "rawB64": "Q29udGVudC1UeXBlOiBtdWx0aXBhcnQvYWx0ZXJuYXRpdmU7IGJvdW5kYXJ5PWFiYw0KDQotLWFiYw0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiBxdW90ZWQtcHJpbnRhYmxlDQoNCkhhbGxvIEdyPUMzPUJDPUMzPTlGZQ0KLS1hYmMNCkNvbnRlbnQtVHlwZTogdGV4dC9odG1sOyBjaGFyc2V0PXV0Zi04DQoNCjxwPkhUTUwgdmVyc2lvbjwvcD4NCi0tYWJjLS0NCg==",
+            "expected": "Hallo Grüße"
+        },
+        "multipart-html-only": {
+            "rawB64": "Q29udGVudC1UeXBlOiBtdWx0aXBhcnQvYWx0ZXJuYXRpdmU7IGJvdW5kYXJ5PSJ4eXoiDQoNCi0teHl6DQpDb250ZW50LVR5cGU6IHRleHQvaHRtbDsgY2hhcnNldD1JU08tODg1OS0xNQ0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogOGJpdA0KDQo8cD5QcmVpcyCkPC9wPg0KLS14eXotLQ0K",
+            "expected": "<p>Preis €</p>\n"
+        },
+        "multipart-honors-part-charset": {
+            "rawB64": "Q29udGVudC1UeXBlOiBtdWx0aXBhcnQvbWl4ZWQ7IGJvdW5kYXJ5PXENCg0KLS1xDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9SVNPLTg4NTktMTUNCg0KS29zdGVuIKQNCi0tcQ0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGYNCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpZbWx1WVhKNUxYQmtaaTFpZVhSbGN3PT0NCi0tcS0tDQo=",
+            "expected": "Kosten €"
+        },
+        "plain-single-part": {
+            "rawB64": "c2ltcGxlIGJvZHk=",
+            "expected": "simple body"
+        },
+        "single-encoded-part": {
+            "rawB64": "Q29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiBiYXNlNjQNCg0KUjNMRHZNT2ZaU0U9DQo=",
+            "expected": "Grüße!"
+        },
+        "nested-mixed-alternative": {
+            "rawB64": "LS1fMDExX291dGVyDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9hbHRlcm5hdGl2ZTsgYm91bmRhcnk9Il8wMDBfaW5uZXIiDQoNCi0tXzAwMF9pbm5lcg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PSJ1dGYtOCINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpSR2xsY3lCcGMzUWdiV1ZwYmlCUWNtOWliR1Z0SU9LQWxDQmlhWFIwWlNCMWJTQlN3N3hqYTNKMVppND0NCi0tXzAwMF9pbm5lcg0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWw7IGNoYXJzZXQ9InV0Zi04Ig0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNClBIQStTRlJOVENCR1lYTnpkVzVuUEM5d1BnPT0NCi0tXzAwMF9pbm5lci0tDQotLV8wMTFfb3V0ZXINCkNvbnRlbnQtVHlwZTogYXBwbGljYXRpb24vcGRmOyBuYW1lPSJiZWxlZy5wZGYiDQpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiBiYXNlNjQNCkNvbnRlbnQtRGlzcG9zaXRpb246IGF0dGFjaG1lbnQ7IGZpbGVuYW1lPSJiZWxlZy5wZGYiDQoNCmNHUm1MV0o1ZEdWeg0KLS1fMDExX291dGVyLS0NCg==",
+            "expected": "Dies ist mein Problem — bitte um Rückruf."
+        },
+        "nested-after-attachment": {
+            "rawB64": "LS1vdXRlcg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGY7IG5hbWU9InNjYW4ucGRmIg0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQpDb250ZW50LURpc3Bvc2l0aW9uOiBhdHRhY2htZW50OyBmaWxlbmFtZT0ic2Nhbi5wZGYiDQoNClltbHVZWEo1TFhCa1pnPT0NCi0tb3V0ZXINCkNvbnRlbnQtVHlwZTogbXVsdGlwYXJ0L2FsdGVybmF0aXZlOyBib3VuZGFyeT1pbm5lcg0KDQotLWlubmVyDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9dXRmLTgNCg0KUsO8Y2tydWYgYml0dGUNCi0taW5uZXINCkNvbnRlbnQtVHlwZTogdGV4dC9odG1sOyBjaGFyc2V0PXV0Zi04DQoNCjxwPlLDvGNrcnVmIGJpdHRlPC9wPg0KLS1pbm5lci0tDQotLW91dGVyLS0NCg==",
+            "expected": "Rückruf bitte"
+        },
+        "related-wrapping-alternative": {
+            "rawB64": "LS1taXgNCkNvbnRlbnQtVHlwZTogbXVsdGlwYXJ0L3JlbGF0ZWQ7IGJvdW5kYXJ5PXJlbA0KDQotLXJlbA0KQ29udGVudC1UeXBlOiBtdWx0aXBhcnQvYWx0ZXJuYXRpdmU7IGJvdW5kYXJ5PWFsdA0KDQotLWFsdA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiBxdW90ZWQtcHJpbnRhYmxlDQoNClRpZWZlIEdyPUMzPUJDPUMzPTlGZQ0KLS1hbHQtLQ0KLS1yZWwNCkNvbnRlbnQtVHlwZTogaW1hZ2UvcG5nOyBuYW1lPSJsb2dvLnBuZyINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KQ29udGVudC1EaXNwb3NpdGlvbjogaW5saW5lOyBmaWxlbmFtZT0ibG9nby5wbmciDQoNCmNHNW4NCi0tcmVsLS0NCi0tbWl4LS0NCg==",
+            "expected": "Tiefe Grüße"
+        },
+        "embedded-rfc822": {
+            "rawB64": "LS1md2QNCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD11dGYtOA0KDQpTaWVoZSB1bnRlbi4NCi0tZndkDQpDb250ZW50LVR5cGU6IG1lc3NhZ2UvcmZjODIyDQoNCkZyb206IGt1bmRlQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBPcmlnaW5hbA0KQ29udGVudC1UeXBlOiBtdWx0aXBhcnQvYWx0ZXJuYXRpdmU7IGJvdW5kYXJ5PWVtDQoNCi0tZW0NCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD11dGYtOA0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNCmRYSnpjSExEdkc1bmJHbGphR1Z5SUZSbGVIUT0NCi0tZW0tLQ0KLS1md2QtLQ0K",
+            "expected": "Siehe unten."
+        },
+        "attached-text-file-not-body": {
+            "rawB64": "LS1tDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IG5hbWU9Im5vdGl6ZW4udHh0Ig0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQpDb250ZW50LURpc3Bvc2l0aW9uOiBhdHRhY2htZW50OyBmaWxlbmFtZT0ibm90aXplbi50eHQiDQoNClJFRlVSVWt0U1U1SVFVeFVJRTVKUTBoVUlFSlBSRms9DQotLW0NCkNvbnRlbnQtVHlwZTogbXVsdGlwYXJ0L2FsdGVybmF0aXZlOyBib3VuZGFyeT1hDQoNCi0tYQ0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQoNCmVjaHRlciBCb2R5DQotLWEtLQ0KLS1tLS0NCg==",
+            "expected": "echter Body"
+        },
+        "dashes-in-declared-text-stay-text": {
+            "rawB64": "Q29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQoNClplaWxlIGVpbnMKLS0gU2lnbmF0dXIgLS0KWmVpbGUgendlaQotLWVuZGUtLQo=",
+            "expected": "Zeile eins\n-- Signatur --\nZeile zwei\n--ende--"
+        },
+        "declared-boundary-missing": {
+            "rawB64": "Q29udGVudC1UeXBlOiBtdWx0aXBhcnQvbWl4ZWQ7IGJvdW5kYXJ5PW5ldmVyLXVzZWQNCg0KanVzdCB0ZXh0DQo=",
+            "expected": ""
+        }
+    },
+    "structure": {
+        "simple-text": {
+            "sexp": "(\"text\" \"plain\" (\"charset\" \"utf-8\") NIL NIL \"7BIT\" 1234 30)",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": {
+                        "charset": "utf-8"
+                    },
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 1234,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "multipart-attachment": {
+            "sexp": "((\"text\" \"plain\" (\"charset\" \"utf-8\") NIL NIL \"7BIT\" 100 5)(\"application\" \"pdf\" (\"name\" \"report.pdf\") NIL NIL \"base64\" 5000 NIL (\"attachment\" (\"filename\" \"report.pdf\")) NIL) \"mixed\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": {
+                        "charset": "utf-8"
+                    },
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 100,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "application",
+                    "subtype": "pdf",
+                    "attachment": true,
+                    "params": {
+                        "name": "report.pdf",
+                        "filename": "report.pdf"
+                    },
+                    "id": "",
+                    "encoding": "base64",
+                    "size": 5000,
+                    "filename": "report.pdf",
+                    "cid": "",
+                    "inline": false
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [
+                    {
+                        "partId": "2",
+                        "encoding": "base64",
+                        "size": 5000,
+                        "name": "report.pdf",
+                        "inline": false
+                    }
+                ],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "nested-multipart": {
+            "sexp": "(((\"text\" \"plain\" NIL NIL NIL \"7BIT\" 10 1)(\"text\" \"html\" NIL NIL NIL \"7BIT\" 20 1) \"alternative\")(\"image\" \"png\" NIL \"<cid1@x>\" NIL \"base64\" 3000 NIL (\"inline\" (\"filename\" \"logo.png\")) NIL) \"mixed\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1.1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 10,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "1.2",
+                    "type": "text",
+                    "subtype": "html",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 20,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "image",
+                    "subtype": "png",
+                    "attachment": false,
+                    "params": {
+                        "filename": "logo.png"
+                    },
+                    "id": "<cid1@x>",
+                    "encoding": "base64",
+                    "size": 3000,
+                    "filename": "logo.png",
+                    "cid": "cid1@x",
+                    "inline": true
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "signature-cid": {
+            "sexp": "((\"text\" \"html\" NIL NIL NIL \"7BIT\" 100 5)(\"image\" \"gif\" NIL \"<sig@x>\" NIL \"base64\" 800 NIL (\"inline\" NIL) NIL) \"related\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "html",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 100,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "image",
+                    "subtype": "gif",
+                    "attachment": false,
+                    "params": [],
+                    "id": "<sig@x>",
+                    "encoding": "base64",
+                    "size": 800,
+                    "filename": "",
+                    "cid": "sig@x",
+                    "inline": true
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "quoted-message": {
+            "sexp": "((\"text\" \"plain\" NIL NIL NIL \"7BIT\" 10 1)(\"message\" \"rfc822\" NIL NIL NIL \"7BIT\" 4200 NIL NIL NIL) \"mixed\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 10,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "message",
+                    "subtype": "rfc822",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 4200,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "mobile-inline-photo": {
+            "sexp": "((\"text\" \"plain\" NIL NIL NIL \"7BIT\" 10 1)(\"image\" \"jpeg\" (\"name\" \"photo.jpg\") NIL NIL \"base64\" 90000 NIL (\"inline\" (\"filename\" \"photo.jpg\")) NIL) \"related\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 10,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "image",
+                    "subtype": "jpeg",
+                    "attachment": true,
+                    "params": {
+                        "name": "photo.jpg",
+                        "filename": "photo.jpg"
+                    },
+                    "id": "",
+                    "encoding": "base64",
+                    "size": 90000,
+                    "filename": "photo.jpg",
+                    "cid": "",
+                    "inline": true
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [
+                    {
+                        "partId": "2",
+                        "encoding": "base64",
+                        "size": 90000,
+                        "name": "photo.jpg",
+                        "inline": true
+                    }
+                ],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "text-attachment": {
+            "sexp": "((\"text\" \"plain\" NIL NIL NIL \"7BIT\" 10 1)(\"text\" \"plain\" (\"name\" \"notes.txt\") NIL NIL \"7BIT\" 300 8 (\"attachment\" (\"filename\" \"notes.txt\")) NIL) \"mixed\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 10,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": true,
+                    "params": {
+                        "name": "notes.txt",
+                        "filename": "notes.txt"
+                    },
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 300,
+                    "filename": "notes.txt",
+                    "cid": "",
+                    "inline": false
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [
+                    {
+                        "partId": "2",
+                        "encoding": "7bit",
+                        "size": 300,
+                        "name": "notes.txt",
+                        "inline": false
+                    }
+                ],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "cid-attachment-disposition": {
+            "sexp": "((\"text\" \"html\" NIL NIL NIL \"7BIT\" 100 5)(\"application\" \"pdf\" (\"name\" \"doc.pdf\") \"<att@x>\" NIL \"base64\" 5000 NIL (\"attachment\" (\"filename\" \"doc.pdf\")) NIL) \"mixed\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "html",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 100,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "application",
+                    "subtype": "pdf",
+                    "attachment": true,
+                    "params": {
+                        "name": "doc.pdf",
+                        "filename": "doc.pdf"
+                    },
+                    "id": "<att@x>",
+                    "encoding": "base64",
+                    "size": 5000,
+                    "filename": "doc.pdf",
+                    "cid": "att@x",
+                    "inline": false
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [
+                    {
+                        "partId": "2",
+                        "encoding": "base64",
+                        "size": 5000,
+                        "name": "doc.pdf",
+                        "inline": false
+                    }
+                ],
+                "rejected": [],
+                "ignored": []
+            }
+        },
+        "unnamed-octet-stream": {
+            "sexp": "((\"text\" \"plain\" NIL NIL NIL \"7BIT\" 10 1)(\"application\" \"octet-stream\" NIL NIL NIL \"base64\" 42 NIL NIL NIL) \"mixed\")",
+            "legacyLeaves": [
+                {
+                    "partId": "1",
+                    "type": "text",
+                    "subtype": "plain",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "7bit",
+                    "size": 10,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                },
+                {
+                    "partId": "2",
+                    "type": "application",
+                    "subtype": "octet-stream",
+                    "attachment": false,
+                    "params": [],
+                    "id": "",
+                    "encoding": "base64",
+                    "size": 42,
+                    "filename": "",
+                    "cid": "",
+                    "inline": false
+                }
+            ],
+            "legacyPlan": {
+                "fetch": [],
+                "rejected": [],
+                "ignored": []
+            }
+        }
+    }
+}

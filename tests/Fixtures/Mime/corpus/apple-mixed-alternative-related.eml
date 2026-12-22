@@ -1,0 +1,42 @@
+From: Anna Beispiel <anna@example.com>
+To: support@example.com
+Subject: Rechnung unklar
+Date: Mon, 21 Dec 2026 09:15:00 +0100
+Message-ID: <apple-1@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="Apple-Mail-outer"
+
+This is a multi-part message in MIME format.
+--Apple-Mail-outer
+Content-Type: multipart/alternative; boundary="Apple-Mail-alt"
+
+--Apple-Mail-alt
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+Hallo Team,
+bitte um Rueckruf.
+--Apple-Mail-alt
+Content-Type: multipart/related; boundary="Apple-Mail-rel"
+
+--Apple-Mail-rel
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<html><body><p>Hallo Team,<br>bitte um Rueckruf.</p><img src="cid:bild@example"></body></html>
+--Apple-Mail-rel
+Content-Type: image/png; name="signatur.png"
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="signatur.png"
+Content-ID: <bild@example>
+
+iVBORw0KGgo=
+--Apple-Mail-rel--
+--Apple-Mail-alt--
+--Apple-Mail-outer
+Content-Type: application/pdf; name="beleg.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="beleg.pdf"
+
+JVBERi0xLjQK
+--Apple-Mail-outer--

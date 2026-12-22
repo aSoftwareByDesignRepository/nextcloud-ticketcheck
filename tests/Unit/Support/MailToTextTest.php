@@ -129,6 +129,16 @@ class MailToTextTest extends TestCase
 		self::assertSame('Hallo Grüße', MailToText::extractBestMimeText($mime));
 	}
 
+	/** US-01-AC2: an empty plain part must not shadow the HTML body. */
+	public function testExtractBestMimeTextEmptyPlainFallsBackToHtml(): void
+	{
+		$mime = "Content-Type: multipart/alternative; boundary=e\r\n\r\n"
+			. "--e\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\r\n"
+			. "--e\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
+			. "<p>nur html</p>\r\n--e--\r\n";
+		self::assertSame('<p>nur html</p>', trim(MailToText::extractBestMimeText($mime)));
+	}
+
 	public function testExtractBestMimeTextMultipartHtmlOnly(): void
 	{
 		$mime = "Content-Type: multipart/alternative; boundary=\"xyz\"\r\n\r\n"

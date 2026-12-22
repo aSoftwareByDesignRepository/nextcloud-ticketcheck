@@ -1,0 +1,19 @@
+{
+  "shape": "apple-mixed-alternative-related",
+  "source": "synthetic; modeled on the Apple Mail mixed→alternative→related report",
+  "expectedBodyText": "Hallo Team,\nbitte um Rueckruf.",
+  "expectedBodyHtml": "<html><body><p>Hallo Team,<br>bitte um Rueckruf.</p><img src=\"cid:bild@example\"></body></html>",
+  "attachments": [
+    {
+      "filename": "beleg.pdf",
+      "type": "application/pdf"
+    }
+  ],
+  "ignored": [],
+  "embeddedPartIds": [
+    "1.2.2"
+  ],
+  "calendarPartIds": [],
+  "forwardPartIds": [],
+  "knownQuirk": null
+}

@@ -1,0 +1,18 @@
+{
+  "shape": "forwarded-rfc822",
+  "source": "synthetic; modeled on a forwarded message/rfc822 with an inner PDF",
+  "expectedBodyText": "Siehe unten die Originalmail.",
+  "expectedBodyHtml": null,
+  "attachments": [],
+  "ignored": [],
+  "embeddedPartIds": [],
+  "calendarPartIds": [],
+  "forwardPartIds": [
+    "2"
+  ],
+  "knownQuirk": {
+    "id": "forward-inner-attachments-not-ingested",
+    "why": "message/rfc822 is one leaf; its inner attachment is not planned (Wave 0 parity)",
+    "backlog": "BQ-2"
+  }
+}

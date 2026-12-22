@@ -1,0 +1,35 @@
+From: Kunde Beispiel <kunde@example.com>
+To: support@example.com
+Subject: Antrag
+Date: Mon, 21 Dec 2026 10:00:00 +0100
+Message-ID: <outlook-1@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="----=_NextPart_outer"
+
+------=_NextPart_outer
+Content-Type: multipart/alternative; boundary="----=_NextPart_inner"
+
+------=_NextPart_inner
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+Qml0dGUgdW0gUsO8Y2tydWYsIG1laW4gQW50cmFnIGdlaHQgbmljaHQu
+------=_NextPart_inner
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+Qml0dGUgdW0gUsO8Y2tydWY8L3A+PC9ib2R5PjwvaHRtbD4=
+------=_NextPart_inner--
+------=_NextPart_outer
+Content-Type: application/pdf; name="angebot.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="angebot.pdf"
+
+JVBERi0xLjQK
+------=_NextPart_outer
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment
+
+AAECAw==
+------=_NextPart_outer--

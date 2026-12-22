@@ -1,0 +1,12 @@
+{
+  "shape": "windows-1250-qp",
+  "source": "synthetic; modeled on the windows-1250 quoted-printable e2e shape",
+  "expectedBodyText": "Zażółć gęślą jaźń",
+  "expectedBodyHtml": null,
+  "attachments": [],
+  "ignored": [],
+  "embeddedPartIds": [],
+  "calendarPartIds": [],
+  "forwardPartIds": [],
+  "knownQuirk": null
+}

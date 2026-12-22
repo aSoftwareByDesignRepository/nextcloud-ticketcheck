@@ -1,0 +1,18 @@
+{
+  "shape": "calendar-invite",
+  "source": "synthetic; modeled on a plain-text + text/calendar invitation",
+  "expectedBodyText": "Einladung: Team-Meeting am 12.01.2027.",
+  "expectedBodyHtml": null,
+  "attachments": [],
+  "ignored": [],
+  "embeddedPartIds": [],
+  "calendarPartIds": [
+    "2"
+  ],
+  "forwardPartIds": [],
+  "knownQuirk": {
+    "id": "calendar-not-body-or-file",
+    "why": "calendar leaves are neither body nor attachment (Wave 0 parity)",
+    "backlog": "BQ-2"
+  }
+}

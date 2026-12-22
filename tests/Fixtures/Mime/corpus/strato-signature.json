@@ -1,0 +1,17 @@
+{
+  "shape": "strato-signature",
+  "source": "synthetic; modeled on STRATO/GMX signature blocks (ISO-8859-1 quoted-printable)",
+  "expectedBodyText": "Hallo Support, mein Zugang funktioniert nicht.\n\n-- \nViele Grüße\nMax Mustermann",
+  "expectedBodyHtml": "<html><body><p>Hallo Support, mein Zugang funktioniert nicht.</p><div class=\"signature\">Viele Grüße<br>Max Mustermann</div></body></html>",
+  "attachments": [],
+  "ignored": [
+    {
+      "partId": "2",
+      "reason": "empty"
+    }
+  ],
+  "embeddedPartIds": [],
+  "calendarPartIds": [],
+  "forwardPartIds": [],
+  "knownQuirk": null
+}

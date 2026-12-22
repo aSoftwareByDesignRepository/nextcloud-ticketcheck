@@ -455,6 +455,50 @@ class InboundMailSyncServiceTest extends TestCase
 		fclose($serverEnd);
 	}
 
+	/**
+	 * SF-13-2: an undecodable body part is never stored as raw bytes. The
+	 * decode error is logged by reason and the message falls back to the
+	 * BODY[TEXT] extraction path.
+	 */
+	public function testUndecodableBodyPartFallsBackToText(): void
+	{
+		$header = "From: customer@example.com\r\nTo: support@example.com\r\nSubject: kaputt\r\nMessage-ID: <m10@x>\r\n\r\n";
+		$weird = 'raw-weird-bytes';
+		$mimeBody = "Content-Type: text/plain; charset=UTF-8\r\n\r\nFallback body\r\n";
+
+		$pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+		self::assertIsArray($pair);
+		[$clientEnd, $serverEnd] = $pair;
+		stream_set_blocking($clientEnd, true);
+		stream_set_timeout($clientEnd, 5);
+		fwrite($serverEnd,
+			"* 6 EXISTS\r\n* OK [UIDVALIDITY 42] ok\r\n* OK [UIDNEXT 52] ok\r\nT0001 OK SELECT\r\n"
+			. "* SEARCH 51\r\nT0002 OK SEARCH\r\n"
+			. '* 1 FETCH (UID 51 INTERNALDATE "10-Oct-2026 12:00:00 +0000" FLAGS () BODY[HEADER] {' . strlen($header) . "}\r\n"
+			. $header . ")\r\nT0003 OK FETCH\r\n"
+			. '* 1 FETCH (BODYSTRUCTURE ("TEXT" "PLAIN" NIL NIL NIL "X-WEIRD" ' . strlen($weird) . ' 1))' . "\r\nT0004 OK FETCH\r\n"
+			. '* 1 FETCH (BODY[1] {' . strlen($weird) . "}\r\n" . $weird . ")\r\nT0005 OK FETCH\r\n"
+			. '* 1 FETCH (BODY[TEXT] {' . strlen($mimeBody) . "}\r\n" . $mimeBody . ")\r\nT0006 OK FETCH\r\n"
+			. "T0007 OK STORE\r\n"
+		);
+		$client = ImapSyncClient::fromStream($clientEnd);
+
+		$this->processor->expects(self::once())
+			->method('processInboundMessage')
+			->with(
+				self::callback(fn (array $msg) =>
+					str_contains($msg['text'], 'Fallback body')
+					&& !str_contains($msg['text'], $weird)
+				),
+				self::anything(), self::anything(), self::anything(), self::anything()
+			)
+			->willReturn(['action' => InboundMessage::ACTION_TICKET_CREATED, 'ticket_id' => 7]);
+
+		$r = $this->service->sync(static fn (array $connect) => ['ok' => true, 'client' => $client]);
+		self::assertSame('ok', $r['status']);
+		fclose($serverEnd);
+	}
+
 	/** Retryable outcome: cursor must NOT advance past the blocked uid. */
 	public function testRetryableMessageHoldsCursor(): void
 	{

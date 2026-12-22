@@ -1,0 +1,32 @@
+From: Max Mustermann <max@example.com>
+To: support@example.com
+Subject: Zugang
+Date: Mon, 21 Dec 2026 12:00:00 +0100
+Message-ID: <strato-1@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="strato-mix"
+
+--strato-mix
+Content-Type: multipart/alternative; boundary="strato-alt"
+
+--strato-alt
+Content-Type: text/plain; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Hallo Support, mein Zugang funktioniert nicht.
+
+--=20
+Viele Gr=FC=DFe
+Max Mustermann
+--strato-alt
+Content-Type: text/html; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>Hallo Support, mein Zugang funktioniert nicht.</p><div class=
+=3D"signature">Viele Gr=FC=DFe<br>Max Mustermann</div></body></html>
+--strato-alt--
+--strato-mix
+Content-Type: text/plain; name="leer.txt"
+Content-Transfer-Encoding: 7bit
+
+--strato-mix--

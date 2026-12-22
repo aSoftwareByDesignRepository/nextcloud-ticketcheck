@@ -1,0 +1,22 @@
+{
+  "shape": "outlook-nested-inner-base64",
+  "source": "synthetic; modeled on issue #33 (Outlook nested multipart, inner base64)",
+  "expectedBodyText": "Bitte um Rückruf, mein Antrag geht nicht.",
+  "expectedBodyHtml": "<html><body><p>Bitte um Rückruf</p></body></html>",
+  "attachments": [
+    {
+      "filename": "angebot.pdf",
+      "type": "application/pdf"
+    }
+  ],
+  "ignored": [
+    {
+      "partId": "3",
+      "reason": "unnamed"
+    }
+  ],
+  "embeddedPartIds": [],
+  "calendarPartIds": [],
+  "forwardPartIds": [],
+  "knownQuirk": null
+}

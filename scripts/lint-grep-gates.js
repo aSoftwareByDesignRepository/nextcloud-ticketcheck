@@ -144,12 +144,94 @@ const gates = [
 		glob: '{templates,js}',
 		extraArgs: '--glob "!templates/common/portal-ticket-row.php"',
 	},
+	{
+		// W2 (FM-07): the typed MIME tree is the only classifier. A consumer
+		// that reads raw BODYSTRUCTURE-shaped keys re-opens the three-walker
+		// bug class this slice retires. Allowed patterns are named below with
+		// a written reason, never a blanket exemption.
+		name: 'no raw MIME part metadata outside the Mime namespace',
+		pattern: "\\$[A-Za-z_][A-Za-z0-9_]*\\[(?:'|\")(?:disposition|encoding|cid|params)(?:'|\")\\]",
+		glob: 'lib',
+		extraArgs: '--glob "!lib/Support/Mime/**" --glob "!lib/Support/ImapSyncClient.php"',
+		allow: [
+			{
+				file: 'lib/Service/InboundAttachmentIngestService.php',
+				match: "$part['encoding']",
+				reason: 'fetch-plan entry produced by planFetch, not BODYSTRUCTURE metadata',
+			},
+			{
+				file: 'lib/Middleware/AgentAuthMiddleware.php',
+				match: "$tool['params']",
+				reason: 'LLM tool schema, not a MIME part',
+			},
+		],
+	},
+	{
+		// W2 (FM-07): S-expression parsing stays in the IMAP protocol layer
+		// and its Mime adapter.
+		name: 'no BODYSTRUCTURE parsing outside the IMAP protocol layer / Mime namespace',
+		pattern: 'parseBodyStructure\\(',
+		glob: 'lib',
+		extraArgs: '--glob "!lib/Support/Mime/**" --glob "!lib/Support/ImapSyncClient.php"',
+	},
 ];
+
+function selfTest() {
+	const rawGate = gates.find((g) => g.name.startsWith('no raw MIME part metadata'));
+	const parseGate = gates.find((g) => g.name.startsWith('no BODYSTRUCTURE parsing'));
+	if (!rawGate || !parseGate) {
+		console.error('FAIL self-test: MIME gates missing');
+		return 1;
+	}
+	const rawPattern = new RegExp(rawGate.pattern);
+	const parsePattern = new RegExp(parseGate.pattern);
+	const violation = "$part['disposition'] === 'attachment';";
+	const clean = '$part->disposition();';
+	const parseViolation = 'ImapSyncClient::parseBodyStructure($sexp);';
+	if (!rawPattern.test(violation)) {
+		console.error('FAIL self-test: raw metadata violation not detected');
+		return 1;
+	}
+	if (rawPattern.test(clean)) {
+		console.error('FAIL self-test: clean typed access flagged');
+		return 1;
+	}
+	if (!parsePattern.test(parseViolation)) {
+		console.error('FAIL self-test: BODYSTRUCTURE parse violation not detected');
+		return 1;
+	}
+	if (parsePattern.test('$tree = MimeTree::fromStructureSexp($sexp);')) {
+		console.error('FAIL self-test: typed adapter call flagged');
+		return 1;
+	}
+	console.log('OK: gate self-test (violations detected, clean patterns pass)');
+	return 0;
+}
+
+if (process.argv.includes('--self-test')) {
+	process.exit(selfTest());
+}
 
 let failed = false;
 	for (const gate of gates) {
 	const extra = (gate.extraArgs ? gate.extraArgs + ' ' : '') + '--glob "!vendor/**"';
-	const hits = rg(gate.pattern, gate.glob, extra);
+	let hits = rg(gate.pattern, gate.glob, extra);
+	const allowed = [];
+	if (hits && gate.allow) {
+		const kept = [];
+		for (const line of hits.split('\n')) {
+			const entry = gate.allow.find((a) => line.startsWith(a.file + ':') && line.includes(a.match));
+			if (entry) {
+				allowed.push(`${entry.reason}\n    ${line}`);
+				continue;
+			}
+			kept.push(line);
+		}
+		hits = kept.join('\n');
+	}
+	for (const note of allowed) {
+		console.log(`ALLOWED: ${gate.name}\n  ${note}`);
+	}
 	if (hits) {
 		console.error(`FAIL: ${gate.name}\n${hits}\n`);
 		failed = true;

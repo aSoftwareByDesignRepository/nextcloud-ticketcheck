@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Service;
 
+use OCA\Ticketcheck\Support\Mime\MimePart;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -35,10 +36,14 @@ final class InboundAttachmentIngestService
 	}
 
 	/**
-	 * Plan which parts to fetch — pure decision over a flattened part list
+	 * Plan which parts to fetch — pure decision over typed MIME leaves
 	 * (unit tested without a socket).
 	 *
-	 * @param list<array{partId: string, size: int, filename: string, encoding?: string, inline?: bool}> $parts
+	 * Rules and their order are a security contract: sanitize filename →
+	 * unnamed ignored → size ≤ 0 ignored → base64 wire ×4/3 → MAX_PARTS →
+	 * 16 MiB part → 40 MiB message.
+	 *
+	 * @param list<MimePart> $parts
 	 * @return array{fetch: list<array{partId: string, encoding: string, size: int, name: string, inline: bool}>, rejected: list<array{name: string, reason: string}>, ignored: list<array{partId: string, reason: 'unnamed'|'empty'}>}
 	 */
 	public static function planFetch(array $parts): array
@@ -48,22 +53,28 @@ final class InboundAttachmentIngestService
 		$ignored = [];
 		$wireTotal = 0;
 		foreach ($parts as $part) {
-			$name = InboundMailClassifier::sanitizeFilename((string)($part['filename'] ?? ''));
-			$partId = (string)($part['partId'] ?? '');
+			if (!$part instanceof MimePart) {
+				throw new \InvalidArgumentException('planFetch expects MimePart leaves');
+			}
+			if (!$part->isFile()) {
+				continue;
+			}
+			$name = InboundMailClassifier::sanitizeFilename($part->filename());
+			$partId = $part->partId();
 			// Unnamed parts can never pass extension validation — fetching
 			// them only produced `attachment-N.bin (fetch_failed)` noise.
 			if ($name === '') {
 				$ignored[] = ['partId' => $partId, 'reason' => 'unnamed'];
 				continue;
 			}
-			$size = (int)($part['size'] ?? 0);
+			$size = $part->declaredSize();
 			if ($size <= 0) {
 				$ignored[] = ['partId' => $partId, 'reason' => 'empty'];
 				continue;
 			}
 			// BODYSTRUCTURE size is decoded octets; base64 parts travel ~4/3
 			// larger on the wire — the cap applies to what we'd fetch.
-			$wire = strtolower((string)($part['encoding'] ?? '')) === 'base64'
+			$wire = strtolower($part->encoding()) === 'base64'
 				? (int)ceil($size * 4 / 3)
 				: $size;
 			if (count($fetch) >= self::MAX_PARTS) {
@@ -80,11 +91,11 @@ final class InboundAttachmentIngestService
 			}
 			$wireTotal += $wire;
 			$fetch[] = [
-				'partId' => (string)$part['partId'],
-				'encoding' => (string)($part['encoding'] ?? ''),
+				'partId' => $partId,
+				'encoding' => $part->encoding(),
 				'size' => $size,
 				'name' => $name,
-				'inline' => !empty($part['inline']),
+				'inline' => $part->disposition() === 'inline',
 			];
 		}
 

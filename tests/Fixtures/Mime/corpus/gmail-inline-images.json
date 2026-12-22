@@ -1,0 +1,19 @@
+{
+  "shape": "gmail-inline-images",
+  "source": "synthetic; modeled on Gmail inline images",
+  "expectedBodyText": "Hallo, anbei das Bild.",
+  "expectedBodyHtml": "<div dir=\"ltr\">Hallo, anbei das Bild.<br><img src=\"cid:ii_abc@example\"></div>",
+  "attachments": [],
+  "ignored": [],
+  "embeddedPartIds": [
+    "2",
+    "3"
+  ],
+  "calendarPartIds": [],
+  "forwardPartIds": [],
+  "knownQuirk": {
+    "id": "cid-filename-never-file",
+    "why": "an inline image with CID and filename is body content, not a user file (Wave 0 parity)",
+    "backlog": "BQ-2"
+  }
+}

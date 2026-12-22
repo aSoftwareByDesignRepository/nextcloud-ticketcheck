@@ -83,130 +83,7 @@ class ImapSyncClientTest extends TestCase
 		fclose($f2['server']);
 	}
 
-	// ---------- parseBodyStructure / flattenParts (pure) ----------
-
-	public function testParseSimpleTextBodystructure(): void
-	{
-		$root = ImapSyncClient::parseBodyStructure('("text" "plain" ("charset" "utf-8") NIL NIL "7BIT" 1234 30)');
-		self::assertIsArray($root);
-		self::assertSame('text', strtolower((string)$root['type']));
-		$parts = ImapSyncClient::flattenParts($root);
-		// All leaves are emitted; the text body is not an attachment.
-		self::assertCount(1, $parts);
-		self::assertFalse($parts[0]['attachment']);
-		self::assertSame('1', $parts[0]['partId']);
-	}
-
-	public function testParseMultipartWithAttachment(): void
-	{
-		$sexp = '(("text" "plain" ("charset" "utf-8") NIL NIL "7BIT" 100 5)'
-			. '("application" "pdf" ("name" "report.pdf") NIL NIL "base64" 5000 NIL ("attachment" ("filename" "report.pdf")) NIL)'
-			. ' "mixed")';
-		$root = ImapSyncClient::parseBodyStructure($sexp);
-		self::assertIsArray($root);
-		$parts = ImapSyncClient::flattenParts($root);
-		self::assertCount(2, $parts);
-		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		self::assertCount(1, $attachments);
-		self::assertSame('report.pdf', $attachments[0]['filename']);
-		self::assertSame(5000, $attachments[0]['size']);
-		self::assertSame('base64', $attachments[0]['encoding']);
-		self::assertSame('2', $attachments[0]['partId']);
-		self::assertFalse($attachments[0]['inline']);
-		// The text leaf is available for the body fetch at part id 1.
-		self::assertSame('plain', $parts[0]['subtype']);
-		self::assertSame('1', $parts[0]['partId']);
-	}
-
-	public function testFlattenNestedMultipartPartIds(): void
-	{
-		$sexp = '((("text" "plain" NIL NIL NIL "7BIT" 10 1)'
-			. '("text" "html" NIL NIL NIL "7BIT" 20 1) "alternative")'
-			. '("image" "png" NIL "<cid1@x>" NIL "base64" 3000 NIL ("inline" ("filename" "logo.png")) NIL)'
-			. ' "mixed")';
-		$root = ImapSyncClient::parseBodyStructure($sexp);
-		$parts = ImapSyncClient::flattenParts($root);
-		self::assertCount(3, $parts);
-		// Nested alternative parts get dotted ids; inline image is part 2.
-		self::assertSame('1.1', $parts[0]['partId']);
-		self::assertSame('1.2', $parts[1]['partId']);
-		$img = $parts[2];
-		self::assertSame('2', $img['partId']);
-		self::assertTrue($img['inline']);
-		self::assertSame('cid1@x', $img['cid']);
-		// FM-01: a CID-referenced inline image is body content (signature
-		// logo), not a fetchable attachment — even with a filename param.
-		self::assertFalse($img['attachment']);
-	}
-
-	public function testFlattenSignatureCidImageIsNotAttachment(): void
-	{
-		// Signature/tracking-pixel shape: CID + inline disposition, no name.
-		$sexp = '(("text" "html" NIL NIL NIL "7BIT" 100 5)'
-			. '("image" "gif" NIL "<sig@x>" NIL "base64" 800 NIL ("inline" NIL) NIL) "related")';
-		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
-		self::assertCount(2, $parts);
-		self::assertFalse($parts[1]['attachment']);
-		self::assertSame('sig@x', $parts[1]['cid']);
-	}
-
-	public function testFlattenQuotedMessagePartIsNotAttachment(): void
-	{
-		// message/rfc822 (quoted/forwarded mail) can never pass upload
-		// validation — must not reach planFetch at all.
-		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
-			. '("message" "rfc822" NIL NIL NIL "7BIT" 4200 NIL NIL NIL) "mixed")';
-		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
-		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		self::assertCount(0, $attachments);
-	}
-
-	public function testFlattenMobileInlinePhotoIsAttachment(): void
-	{
-		// Phone clients inline real photos: filename, inline disposition,
-		// no CID — still a user-meaningful file.
-		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
-			. '("image" "jpeg" ("name" "photo.jpg") NIL NIL "base64" 90000 NIL ("inline" ("filename" "photo.jpg")) NIL) "related")';
-		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
-		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		self::assertCount(1, $attachments);
-		self::assertSame('photo.jpg', $attachments[0]['filename']);
-		self::assertTrue($attachments[0]['inline']);
-	}
-
-	public function testFlattenTextAttachmentIsAttachment(): void
-	{
-		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
-			. '("text" "plain" ("name" "notes.txt") NIL NIL "7BIT" 300 8 ("attachment" ("filename" "notes.txt")) NIL) "mixed")';
-		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
-		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		self::assertCount(1, $attachments);
-		self::assertSame('notes.txt', $attachments[0]['filename']);
-	}
-
-	public function testFlattenCidWithAttachmentDispositionIsAttachment(): void
-	{
-		// Some clients stamp a CID even on real attachments — an explicit
-		// attachment disposition wins over the CID heuristic.
-		$sexp = '(("text" "html" NIL NIL NIL "7BIT" 100 5)'
-			. '("application" "pdf" ("name" "doc.pdf") "<att@x>" NIL "base64" 5000 NIL ("attachment" ("filename" "doc.pdf")) NIL) "mixed")';
-		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
-		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		self::assertCount(1, $attachments);
-		self::assertSame('doc.pdf', $attachments[0]['filename']);
-	}
-
-	public function testFlattenUnnamedPartWithoutDispositionIsNotAttachment(): void
-	{
-		$sexp = '(("text" "plain" NIL NIL NIL "7BIT" 10 1)'
-			. '("application" "octet-stream" NIL NIL NIL "base64" 42 NIL NIL NIL) "mixed")';
-		$parts = ImapSyncClient::flattenParts(ImapSyncClient::parseBodyStructure($sexp));
-		$attachments = array_values(array_filter($parts, static fn (array $p) => $p['attachment']));
-		// FM-01: unnamed part without attachment disposition — a placeholder,
-		// not a file. planFetch would only ignore it anyway.
-		self::assertCount(0, $attachments);
-		self::assertFalse($parts[1]['attachment']);
-	}
+	// ---------- parseBodyStructure (IMAP protocol layer) ----------
 
 	public function testParseBodyStructureGarbage(): void
 	{
@@ -217,18 +94,12 @@ class ImapSyncClientTest extends TestCase
 	public function testParseBodyStructureDeepNestingIsBounded(): void
 	{
 		// Attacker-shaped BODYSTRUCTURE: nesting far beyond the depth cap must
-		// terminate (no unbounded recursion / infinite consume loop) and never
-		// produce an unbounded part tree.
+		// terminate (no unbounded recursion / infinite consume loop).
 		$deep = str_repeat('(', 200) . '"text" "plain" NIL NIL NIL "7BIT" 10 1' . str_repeat(')', 200);
 		$start = microtime(true);
 		$root = ImapSyncClient::parseBodyStructure($deep);
 		self::assertLessThan(5.0, microtime(true) - $start);
-		self::assertLessThanOrEqual(64, count(ImapSyncClient::flattenParts($root)));
-	}
-
-	public function testFlattenNullRoot(): void
-	{
-		self::assertSame([], ImapSyncClient::flattenParts(null));
+		self::assertIsArray($root);
 	}
 
 	// ---------- connect(): SSRF gate + live dial ----------

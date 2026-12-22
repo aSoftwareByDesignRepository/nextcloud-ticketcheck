@@ -8,6 +8,8 @@ use OCA\Ticketcheck\Db\InboundMessage;
 use OCA\Ticketcheck\Support\ImapConnection;
 use OCA\Ticketcheck\Support\ImapSyncClient;
 use OCA\Ticketcheck\Support\MailToText;
+use OCA\Ticketcheck\Support\Mime\MimePart;
+use OCA\Ticketcheck\Support\Mime\MimeTree;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
@@ -268,12 +270,11 @@ final class InboundMailSyncService
 		$headers = $m['headers'];
 
 		try {
-			$parts = ImapSyncClient::flattenParts(
-				ImapSyncClient::parseBodyStructure((string)($client->fetchBodyStructure($uid) ?? ''))
-			);
-			$attachmentPlan = InboundAttachmentIngestService::planFetch(
-				array_values(array_filter($parts, static fn (array $p): bool => !empty($p['attachment'])))
-			);
+			// One typed tree per message: it is the only classification
+			// authority for the body, the attachment plan and the wire path.
+			$tree = MimeTree::fromStructureSexp((string)($client->fetchBodyStructure($uid) ?? ''));
+			$leaves = $tree->leaves();
+			$attachmentPlan = InboundAttachmentIngestService::planFetch($leaves);
 			if ($attachmentPlan['ignored'] !== []) {
 				$ignoredByReason = [];
 				foreach ($attachmentPlan['ignored'] as $ig) {
@@ -289,24 +290,31 @@ final class InboundMailSyncService
 				]);
 			}
 
-			// Body text: fetch the best text leaf, falling back to TEXT.
-			// Decode by the part's declared Content-Transfer-Encoding AND
-			// Content-Type charset — never by guessing at the payload shape.
-			// Attachment leaves (e.g. an attached .html file) are not body.
+			// Body text: fetch the first typed body leaf, falling back to
+			// TEXT. Decoding happens once per selected part through
+			// MimePart::decode (transfer encoding + declared charset).
 			$text = '';
 			$html = '';
-			foreach ($parts as $part) {
-				if (!empty($part['attachment'])) {
+			foreach ($leaves as $part) {
+				if ($part->error() !== null) {
 					continue;
 				}
-				$enc = strtolower((string)($part['encoding'] ?? ''));
-				$charset = (string)($part['params']['charset'] ?? '');
-				if (($part['type'] ?? '') === 'text' && ($part['subtype'] ?? '') === 'plain' && $text === '') {
-					$raw = (string)($client->fetchSection($uid, (string)$part['partId'], self::BODY_TEXT_MAX_BYTES) ?? '');
-					$text = MailToText::decodeTransfer($raw, $enc, $charset);
-				} elseif (($part['type'] ?? '') === 'text' && ($part['subtype'] ?? '') === 'html' && $html === '') {
-					$raw = (string)($client->fetchSection($uid, (string)$part['partId'], self::BODY_TEXT_MAX_BYTES) ?? '');
-					$html = MailToText::decodeTransfer($raw, $enc, $charset);
+				if ($part->isBodyText() && $text === '') {
+					$raw = (string)($client->fetchSection($uid, $part->partId(), self::BODY_TEXT_MAX_BYTES) ?? '');
+					$decoded = $part->decode($raw);
+					if ($decoded['error'] !== null) {
+						$this->logDecodeFailure($uid, $part, $decoded['error']);
+					} else {
+						$text = (string)$decoded['data'];
+					}
+				} elseif ($part->isBodyHtml() && $html === '') {
+					$raw = (string)($client->fetchSection($uid, $part->partId(), self::BODY_TEXT_MAX_BYTES) ?? '');
+					$decoded = $part->decode($raw);
+					if ($decoded['error'] !== null) {
+						$this->logDecodeFailure($uid, $part, $decoded['error']);
+					} else {
+						$html = (string)$decoded['data'];
+					}
 				}
 			}
 			if ($text === '' && $html === '') {
@@ -372,6 +380,20 @@ final class InboundMailSyncService
 			]);
 			return ['action' => InboundMessage::ACTION_ERROR_RETRYABLE];
 		}
+	}
+
+	/**
+	 * A body part that cannot be decoded is not used; the caller falls back
+	 * to BODY[TEXT] extraction. Part id + reason only, never content.
+	 */
+	private function logDecodeFailure(int $uid, MimePart $part, string $reason): void
+	{
+		$this->logger->debug('Inbound body part could not be decoded', [
+			'app' => 'ticketcheck',
+			'uid' => $uid,
+			'partId' => $part->partId(),
+			'reason' => $reason,
+		]);
 	}
 
 }
