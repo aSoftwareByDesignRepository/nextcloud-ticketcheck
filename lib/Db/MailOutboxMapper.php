@@ -375,6 +375,17 @@ class MailOutboxMapper extends QBMapper
         return is_int($id) ? $id : null;
     }
 
+    /** Rows of one template sent to one address since $since (OTP/device caps). */
+    public function countByTemplateForAddress(string $template, string $email, \DateTime $since): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->count('id'))->from($this->getTableName())
+            ->where($qb->expr()->eq('template', $qb->createNamedParameter($template)))
+            ->andWhere($qb->expr()->eq('to_email', $qb->createNamedParameter(strtolower(trim($email)))))
+            ->andWhere($qb->expr()->gte('created_at', $qb->createNamedParameter($since, 'datetime')));
+        return (int)$qb->executeQuery()->fetchOne();
+    }
+
     /** @param list<string> $excludeTemplates */
     public function countPending(array $excludeTemplates = []): int
     {

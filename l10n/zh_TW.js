@@ -3388,6 +3388,7 @@ OC.L10N.register(
 	"mail_status_review_link" : "Open review queue",
 	"mail_status_summary_heading" : "At a glance",
 	"settings_mail_status_lead" : "What the mail pipeline did recently: inbound rows and the outbox ledger, plus a redacted bundle for support.",
-	"privacy_notice_mail_copies" : "E-mails that already left the server (for example comment notifications) cannot be recalled; copies in recipients' mailboxes are outside this instance's control."
+	"privacy_notice_mail_copies" : "E-mails that already left the server (for example comment notifications) cannot be recalled; copies in recipients' mailboxes are outside this instance's control.",
+	"portal_new_device_body_suppressed" : "%s more sign-in attempts from new devices were suppressed today."
 	}
 );

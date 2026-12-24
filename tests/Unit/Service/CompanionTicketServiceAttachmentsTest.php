@@ -231,6 +231,24 @@ final class CompanionTicketServiceAttachmentsTest extends TestCase
 		self::assertSame($ticket->getUpdatedAt()->getTimestamp(), $result['ticket']['version']);
 	}
 
+	public function testUploadBoundToACommentForwardsTheCommentId(): void
+	{
+		// PM-11: a comment-bound upload passes the comment id into the same
+		// locked insert path that validates comment-belongs-to-ticket.
+		$ticket = self::makeTicket(1);
+		$this->allowView($ticket);
+		$this->permissions->method('canEditTicket')->willReturn(true);
+		$stored = self::makeAttachment(8, 77);
+		$this->ticketService->expects(self::once())
+			->method('addAttachmentFromUploadedFile')
+			->with(1, '/tmp/x', 'reply.png', 1024, 'image/png', 77, false, self::isInstanceOf(\Closure::class), false)
+			->willReturn($stored);
+
+		$result = $this->service->addUploadedAttachment(1, '/tmp/x', 'reply.png', 1024, 'image/png', 1782900000, 77);
+
+		self::assertSame(77, $result['attachment']['commentId']);
+	}
+
 	public function testUploadFailureMapsToValidationError(): void
 	{
 		$ticket = self::makeTicket(1);

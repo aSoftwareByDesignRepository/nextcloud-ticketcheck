@@ -34,6 +34,11 @@ class GuestMailOutboxService
     private const PER_EMAIL_HOURLY_CAP = 5;
     private const PENDING_CAP = 10000;
 
+    /** PM-10: sign-in-link resends per address per rolling hour. */
+    public const OTP_RESEND_HOURLY_CAP_DEFAULT = 3;
+    /** PM-10: new-device notices per identity per day. */
+    public const NEW_DEVICE_DAILY_CAP_DEFAULT = 2;
+
     public function __construct(
         private readonly MailOutboxMapper $outbox,
         private readonly PortalOtpMapper $otps,
@@ -88,6 +93,68 @@ class GuestMailOutboxService
             }
             throw $ex;
         }
+    }
+
+    /**
+     * PM-10: may this address receive another sign-in link this hour? The
+     * count is the durable outbox, so a rotated request or session cannot
+     * reset it. `0` disables the cap.
+     */
+    public function otpResendAllowed(string $email): bool
+    {
+        $cap = (int)$this->config->getAppValue(
+            'ticketcheck',
+            'portal_otp_resend_hourly_cap',
+            (string)self::OTP_RESEND_HOURLY_CAP_DEFAULT,
+        );
+        if ($cap <= 0) {
+            return true;
+        }
+
+        return $this->outbox->countByTemplateForAddress(self::TPL_OTP, $email, new \DateTime('-1 hour')) < $cap;
+    }
+
+    /**
+     * PM-10: new-device notice with a per-identity daily cap and a suppressed
+     * rollup - a rotated fingerprint (IP/user-agent) must not mail unbounded.
+     * The rollup count rides the next delivered notice, then resets.
+     */
+    public function enqueueNewDeviceNotice(
+        int $identityId,
+        string $email,
+        string $displayName,
+        string $locale,
+        string $fingerprint,
+    ): ?int {
+        $cap = (int)$this->config->getAppValue(
+            'ticketcheck',
+            'portal_new_device_daily_cap',
+            (string)self::NEW_DEVICE_DAILY_CAP_DEFAULT,
+        );
+        $rollupKey = 'newdev_suppressed:' . $identityId . ':' . (new \DateTime())->format('Ymd');
+        $suppressed = (int)$this->config->getAppValue('ticketcheck', $rollupKey, '0');
+        if ($cap > 0
+            && $this->outbox->countByTemplateForAddress(self::TPL_NEW_DEVICE, $email, new \DateTime('-1 day')) >= $cap
+        ) {
+            $this->config->setAppValue('ticketcheck', $rollupKey, (string)($suppressed + 1));
+            return null;
+        }
+        $id = $this->enqueue(
+            'newdev:' . $identityId . ':' . substr(hash('sha256', $fingerprint), 0, 40),
+            $email,
+            self::TPL_NEW_DEVICE,
+            [
+                'display_name' => $displayName,
+                'locale' => $locale,
+                'suppressed_count' => $suppressed,
+            ],
+            capped: false,
+        );
+        if ($id !== null && $suppressed > 0) {
+            $this->config->setAppValue('ticketcheck', $rollupKey, '0');
+        }
+
+        return $id;
     }
 
     /**
@@ -153,6 +220,11 @@ class GuestMailOutboxService
     /** @return array{0:string,1:string} */
     private function renderTemplate(string $template, array $payload, \OCP\IL10N $l): array
     {
+        $suppressed = (int)($payload['suppressed_count'] ?? 0);
+        $suppressedLine = $suppressed > 0
+            ? "\n\n" . $l->t('portal_new_device_body_suppressed', [(string)$suppressed])
+            : '';
+
         return match ($template) {
             self::TPL_OTP => [
                 $l->t('portal_otp_subject'),

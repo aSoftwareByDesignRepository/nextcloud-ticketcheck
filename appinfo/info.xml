@@ -21,6 +21,7 @@
 	<summary lang="ru">Служба поддержки с гостевым порталом: заявки, канбан, предупреждения SLA, база знаний и связь по e-mail в вашем Nextcloud</summary>
 	<summary lang="zh-hans">带访客门户的客服台：工单、看板、SLA 告警、知识库与双向邮件，尽在您的 Nextcloud</summary>
 	<summary lang="zh-hant">附訪客入口的服務台：工單、看板、SLA 警示、知識庫與雙向郵件，盡在您的 Nextcloud。</summary>
+	<summary lang="pt-br">Helpdesk com portal de convidados: chamados, Kanban, alertas de SLA, base de conhecimento e e-mail bidirecional no Nextcloud</summary>
 	<description><![CDATA[# TicketCheck: the helpdesk that lives where your data does
 
 Run full customer support inside your own Nextcloud. Tickets carry priorities, categories and assignments. A Kanban board shows the queue. SLA clocks raise breach alerts and escalations. A searchable knowledge base answers repeat questions. Guests sign in to a portal without a Nextcloud account.
@@ -586,6 +587,42 @@ TicketCheck (финансируемый проект NEXTICK) финансиру
 - PHP 8.2–8.5
 - MySQL/MariaDB или PostgreSQL
 ]]></description>
+	<description lang="pt-br"><![CDATA[# TicketCheck: o helpdesk que fica junto aos seus dados
+
+Faça o atendimento completo aos clientes dentro do seu próprio Nextcloud. Os chamados têm prioridade, categoria e responsável. Um quadro Kanban mostra a fila. Relógios de SLA disparam alertas de estouro e escalonamentos. Uma base de conhecimento pesquisável responde às perguntas que se repetem. Os convidados entram em um portal sem precisar de conta no Nextcloud.
+
+Não há cobrança por atendente. Nenhum intermediário SaaS participa. As conversas de suporte ficam no seu servidor.
+
+## Por que as equipes escolhem o TicketCheck
+
+- **Tudo em uma fila**: visões de lista e Kanban, filtros rápidos, ações em lote, anexos com visualização de imagens
+- **Um portal que o convidado usa de verdade**: o cliente recebe um acesso restrito ao helpdesk. Ele abre chamados, acompanha o andamento e consulta a base de conhecimento. Nada além disso fica acessível.
+- **Relógios de SLA que valem algo**: metas por projeto, alertas de estouro e escalonamentos antes que os prazos sejam perdidos
+- **E-mail nos dois sentidos**: a mensagem recebida vira chamado por IMAP. Respostas e um resumo diário saem por SMTP.
+- **Base de conhecimento que reduz chamados**: artigos em texto rico, organizados por categoria e ligados no portal
+- **Feito para vários clientes**: cada projeto mantém separados os chamados, os contatos e os usuários do portal de um cliente
+- **Números quando necessário**: gráficos e exportação em CSV
+- **Interface em 13 idiomas**
+
+## Limites bem definidos
+
+- O e-mail de entrada é consultado em intervalos. Não há envio em tempo real.
+- Os registros de auditoria só permitem acréscimo.
+- Bancos de dados declarados: MySQL/MariaDB e PostgreSQL.
+
+## Comentários são bem-vindos
+
+Encontrou algo áspero ou faltando? Abra uma issue no GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/issues) ou escreva para info@software-by-design.de. Os relatos de helpdesks reais orientam o que será feito em seguida.
+
+## Financiamento
+
+O TicketCheck (projeto de fomento NEXTICK) recebe financiamento do Ministério Federal de Pesquisa, Tecnologia e Espaço da Alemanha (BMFTR) por meio do programa Prototype Fund (https://www.prototypefund.de/), na modalidade "Software Sprint" (2ª rodada), de junho a novembro de 2026 (Förderkennzeichen: 16IS26S24). O código-fonte completo é publicado como software livre e de código aberto sob a licença AGPL-3.0-or-later.
+
+## Requisitos
+
+- Nextcloud 32 a 35
+- PHP 8.2 a 8.5
+- MySQL/MariaDB ou PostgreSQL]]></description>
 
 	<version>2.10.0</version>
 	<licence>agpl</licence>
@@ -608,11 +645,11 @@ TicketCheck (финансируемый проект NEXTICK) финансиру
 	<screenshot small-thumbnail="https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/main/screenshots/appstore/06.png">https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-ticketcheck/main/screenshots/appstore/06.png</screenshot>
 	<dependencies>
 		<!-- NC 33.0.3: major 33; includes all 33.x patches. Same through max-version 37. -->
-		<nextcloud min-version="32" max-version="35"/>
-		<!-- Must live under <dependencies>: MigrationService only reads these for migration naming checks -->
 		<database>mysql</database>
+		<!-- Must live under <dependencies>: MigrationService only reads these for migration naming checks -->
 		<database>pgsql</database>
-	</dependencies>
+	<nextcloud min-version="32" max-version="35"/>
+		</dependencies>
 
 	<background-jobs>
 		<job>OCA\Ticketcheck\BackgroundJob\NotificationJob</job>
@@ -630,41 +667,28 @@ TicketCheck (финансируемый проект NEXTICK) финансиру
 		<job>OCA\Ticketcheck\BackgroundJob\ExternalMailDigestJob</job>
 	</background-jobs>
 
-	<keywords>
-		<keyword>helpdesk</keyword>
-		<keyword>support</keyword>
-		<keyword>ticketing</keyword>
-		<keyword>customer service</keyword>
-		<keyword>ticket system</keyword>
-		<keyword>issue tracking</keyword>
-		<keyword>guest access</keyword>
-		
-		<keyword>knowledge base</keyword>
-		<keyword>SLA</keyword>
-	</keywords>
-
-	<settings>
-		<personal>OCA\Ticketcheck\Settings\PersonalSettings</personal>
-	</settings>
-
-	<activity>
-		<providers>
-			<provider>OCA\Ticketcheck\Activity\Provider</provider>
-		</providers>
-	</activity>
-
-	<release>
-		<databases>
-			<database>mysql</database>
-			<database>pgsql</database>
-		</databases>
-		<php min-version="8.2" max-version="8.5"/>
-		<platforms>
-			<platform>linux</platform>
-			<platform>mac</platform>
-			<platform>windows</platform>
-		</platforms>
-	</release>	<commands>
+	<repair-steps>
+		<pre-migration>
+			<step>OCA\Ticketcheck\Repair\VerifyDeployedTree</step>
+			<step>OCA\Ticketcheck\Repair\BackupBeforeUpdate</step>
+		</pre-migration>
+<post-migration>
+			<step>OCA\Ticketcheck\Repair\EnsureTicketcheckSchema</step>
+			<step>OCA\Ticketcheck\Repair\CleanupDanglingMergeShells</step>
+			<step>OCA\Ticketcheck\Repair\EnforceGuestMigrationGate</step>
+			<step>OCA\Ticketcheck\Repair\UnpinLegacyGuestPins</step>
+			<step>OCA\Ticketcheck\Repair\EnsureAgentTables</step>
+		</post-migration>
+		<install>
+			<step>OCA\Ticketcheck\Repair\EnsureTicketcheckSchema</step>
+			<step>OCA\Ticketcheck\Repair\EnsureAgentTables</step>
+		</install>
+		<uninstall>
+			<step>OCA\Ticketcheck\Repair\UninstallDropTables</step>
+			<step>OCA\Ticketcheck\Repair\UninstallAgentTables</step>
+		</uninstall>
+		</repair-steps>
+<commands>
 		<command>OCA\Ticketcheck\Command\UpgradeBackupCommand</command>
 		<command>OCA\Ticketcheck\Command\GuestsMigrateCommand</command>
 		<command>OCA\Ticketcheck\Command\GuestsRollbackCommand</command>
@@ -676,27 +700,14 @@ TicketCheck (финансируемый проект NEXTICK) финансиру
 		<command>OCA\Ticketcheck\Command\AttachmentsSweepCommand</command>
 	</commands>
 
-	<repair-steps>
-		<install>
-			<step>OCA\Ticketcheck\Repair\EnsureTicketcheckSchema</step>
-			<step>OCA\Ticketcheck\Repair\EnsureAgentTables</step>
-		</install>
-		<post-migration>
-			<step>OCA\Ticketcheck\Repair\EnsureTicketcheckSchema</step>
-			<step>OCA\Ticketcheck\Repair\CleanupDanglingMergeShells</step>
-			<step>OCA\Ticketcheck\Repair\EnforceGuestMigrationGate</step>
-			<step>OCA\Ticketcheck\Repair\UnpinLegacyGuestPins</step>
-			<step>OCA\Ticketcheck\Repair\EnsureAgentTables</step>
-		</post-migration>
-		<uninstall>
-			<step>OCA\Ticketcheck\Repair\UninstallDropTables</step>
-			<step>OCA\Ticketcheck\Repair\UninstallAgentTables</step>
-		</uninstall>
-		<pre-migration>
-			<step>OCA\Ticketcheck\Repair\VerifyDeployedTree</step>
-			<step>OCA\Ticketcheck\Repair\BackupBeforeUpdate</step>
-		</pre-migration>
-</repair-steps>
-</info>
+	<settings>
+		<personal>OCA\Ticketcheck\Settings\PersonalSettings</personal>
+	</settings>
 
+	<activity>
+		<providers>
+			<provider>OCA\Ticketcheck\Activity\Provider</provider>
+		</providers>
+	</activity>
 
+	</info>

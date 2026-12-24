@@ -311,6 +311,9 @@ class CompanionController extends Controller
 				return $this->error('invalid_attachment', Http::STATUS_UNPROCESSABLE_ENTITY);
 			}
 
+			// PM-11: files may be bound to an existing comment; the comment-
+			// belongs-to-ticket check runs in the same locked unit as the insert.
+			$commentIdRaw = (int)$this->request->getParam('commentId', 0);
 			$result = $this->tickets->addUploadedAttachment(
 				$id,
 				(string)$file['tmp_name'],
@@ -318,6 +321,7 @@ class CompanionController extends Controller
 				(int)$file['size'],
 				$mimeType,
 				$this->requireVersion(),
+				$commentIdRaw > 0 ? $commentIdRaw : null,
 			);
 			return new JSONResponse(['ok' => true] + $result, Http::STATUS_CREATED);
 		} catch (CompanionNotFoundException $e) {

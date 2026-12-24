@@ -22,7 +22,7 @@ use Psr\Log\LoggerInterface;
 
 final class GuestMailOutboxServiceTest extends TestCase
 {
-    private function svc(MailOutboxMapper $mapper): GuestMailOutboxService
+    private function svc(MailOutboxMapper $mapper, ?\OCP\IConfig $config = null): GuestMailOutboxService
     {
         return new GuestMailOutboxService(
             $mapper,
@@ -31,8 +31,85 @@ final class GuestMailOutboxServiceTest extends TestCase
             $this->createMock(IFactory::class),
             $this->createMock(IDBConnection::class),
             $this->createMock(LoggerInterface::class),
-            $this->createMock(\OCP\IConfig::class),
+            $config ?? $this->createMock(\OCP\IConfig::class),
         );
+    }
+
+    /** @param array<string,string> $store */
+    private function configStore(array &$store): \OCP\IConfig
+    {
+        $config = $this->createMock(\OCP\IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $default = '') use (&$store): string {
+                return $store[$key] ?? $default;
+            }
+        );
+        $config->method('setAppValue')->willReturnCallback(
+            static function (string $app, string $key, string $value) use (&$store): void {
+                $store[$key] = $value;
+            }
+        );
+        return $config;
+    }
+
+    public function testOtpResendAllowedAtTheHourlyCap(): void
+    {
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->method('countByTemplateForAddress')->willReturnCallback(
+            static fn (string $t, string $e, \DateTime $since): int => $e === 'capped@b.co' ? 3 : 2
+        );
+        $store = [];
+        $svc = $this->svc($mapper, $this->configStore($store));
+        self::assertFalse($svc->otpResendAllowed('capped@b.co'), 'third resend: no more this hour');
+        self::assertTrue($svc->otpResendAllowed('ok@b.co'), 'under the cap');
+    }
+
+    public function testOtpResendCapZeroDisablesTheLimit(): void
+    {
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->expects($this->never())->method('countByTemplateForAddress');
+        $store = ['portal_otp_resend_hourly_cap' => '0'];
+        self::assertTrue($this->svc($mapper, $this->configStore($store))->otpResendAllowed('a@b.co'));
+    }
+
+    public function testNewDeviceNoticeCapIncrementsTheRollupAndResetsOnDelivery(): void
+    {
+        // PM-10-AC3: 20 rotated fingerprints in a day deliver 2, the rest roll up.
+        $store = [];
+        $inserts = 0;
+        $sentToday = 0;
+        $payloads = [];
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->method('countByTemplateForAddress')->willReturnCallback(
+            static function (string $template, string $email, \DateTime $since) use (&$sentToday): int {
+                return $sentToday;
+            }
+        );
+        $mapper->method('findByIdempotencyKey')->willReturn(null);
+        $mapper->method('insert')->willReturnCallback(function (MailOutbox $row) use (&$inserts, &$sentToday, &$payloads): MailOutbox {
+            $inserts++;
+            $sentToday++;
+            $payloads[] = json_decode((string)$row->getPayload(), true);
+            $row->setId(100 + $inserts);
+            return $row;
+        });
+        $svc = $this->svc($mapper, $this->configStore($store));
+        $rollupKey = 'newdev_suppressed:7:' . (new \DateTime())->format('Ymd');
+
+        for ($i = 0; $i < 20; $i++) {
+            $svc->enqueueNewDeviceNotice(7, 'g@b.co', 'Guest', 'en', 'fp-' . $i);
+        }
+
+        self::assertSame(2, $inserts, 'only two notices delivered');
+        self::assertSame('18', $store[$rollupKey] ?? null, 'the rolled-up count');
+        self::assertSame(0, $payloads[0]['suppressed_count'] ?? null);
+        self::assertSame(0, $payloads[1]['suppressed_count'] ?? null);
+
+        // Next day's budget: the rollup rides the next delivered notice, then resets.
+        $sentToday = 0;
+        $svc->enqueueNewDeviceNotice(7, 'g@b.co', 'Guest', 'en', 'fp-next-day');
+        self::assertSame(18, $payloads[2]['suppressed_count'] ?? null);
+        self::assertSame('0', $store[$rollupKey] ?? null);
     }
 
     public function testEnqueueIsIdempotentOnKey(): void

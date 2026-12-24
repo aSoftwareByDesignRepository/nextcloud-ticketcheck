@@ -156,13 +156,8 @@ class PortalAuthController extends Controller
             'locale' => (string)($identity->getLocale() ?? ''),
         ], capped: true);
         $this->audit->log(PortalActorResolver::actorForIdentity((int)$identity->getId()), 'otp_send', null, []);
-        // OTP latency is login latency — drain after the response is staged.
-        register_shutdown_function(function (): void {
-            try {
-                $this->outbox->drainDue(10);
-            } catch (\Throwable) {
-            }
-        });
+        // OTP latency is login latency — drain only after the response.
+        $this->drainOutboxAfterResponse();
         return $resp;
     }
 
@@ -318,6 +313,12 @@ class PortalAuthController extends Controller
             return new JSONResponse(['ok' => false, 'error' => ['code' => 'PORTAL_ACCESS_OFF']], 403);
         }
         $email = (string)$identity->getEmail();
+        // PM-10: a rotated request/session must not mint unlimited links. Over
+        // budget is a no-op with the uniform response (no oracle).
+        if (!$this->outbox->otpResendAllowed($email)) {
+            $this->audit->log(PortalActorResolver::actorForIdentity((int)$identity->getId()), 'otp_resend_capped', null, []);
+            return new JSONResponse(['sent' => true], 202);
+        }
         $ip = (string)($this->request->getRemoteAddress() ?: 'unknown');
         [$code, $magic, $otpId] = $this->otp->issue($email, (int)$identity->getId(), $ip);
         $this->outbox->enqueue('otp:' . $otpId, $email, GuestMailOutboxService::TPL_OTP, [
@@ -325,13 +326,27 @@ class PortalAuthController extends Controller
             'magic_url' => $this->urlGenerator->linkToRouteAbsolute('ticketcheck.portalAuth.magic', ['token' => $magic]),
             'locale' => (string)($identity->getLocale() ?? ''),
         ], capped: false);
-        register_shutdown_function(function (): void {
+        $this->drainOutboxAfterResponse();
+        return new JSONResponse(['sent' => true], 202);
+    }
+
+    /**
+     * PM-10: never send mail inside the request lifecycle. The response is
+     * flushed first when the SAPI can; otherwise the outbox cron job is the
+     * guaranteed drain and this hook only shortens the latency.
+     */
+    private function drainOutboxAfterResponse(int $limit = 10): void
+    {
+        $outbox = $this->outbox;
+        register_shutdown_function(static function () use ($outbox, $limit): void {
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
             try {
-                $this->outbox->drainDue(10);
+                $outbox->drainDue($limit);
             } catch (\Throwable) {
             }
         });
-        return new JSONResponse(['sent' => true], 202);
     }
 
     /**
@@ -390,11 +405,14 @@ class PortalAuthController extends Controller
         $this->identities->touchLogin($identityId, new \DateTime());
         $this->audit->log(PortalActorResolver::actorForIdentity($identityId), 'session_created', null, ['via' => $via]);
         if (!$known) {
-            $this->outbox->enqueue('newdev:' . $identityId . ':' . substr(hash('sha256', $ip . '|' . $ua), 0, 40),
-                (string)$identity->getEmail(), GuestMailOutboxService::TPL_NEW_DEVICE, [
-                    'display_name' => (string)$identity->getDisplayName(),
-                    'locale' => (string)($identity->getLocale() ?? ''),
-                ], capped: false);
+            // PM-10: capped per identity/day with a suppressed rollup.
+            $this->outbox->enqueueNewDeviceNotice(
+                $identityId,
+                (string)$identity->getEmail(),
+                (string)$identity->getDisplayName(),
+                (string)($identity->getLocale() ?? ''),
+                $ip . '|' . $ua,
+            );
         }
         $resp->addCookie(PortalSessionService::COOKIE, $token,
             new \DateTime('+' . $this->authConfig->sessionDays() . ' days'), 'lax');

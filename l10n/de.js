@@ -3388,6 +3388,7 @@ OC.L10N.register(
 	"mail_status_review_link" : "Prüfliste öffnen",
 	"mail_status_summary_heading" : "Auf einen Blick",
 	"settings_mail_status_lead" : "Was die Mail-Pipeline zuletzt getan hat: eingehende Zeilen und das Ausgangs-Ledger, dazu ein redigiertes Bündel für den Support.",
-	"privacy_notice_mail_copies" : "Bereits versendete E-Mails (zum Beispiel Benachrichtigungen zu Kommentaren) können nicht zurückgeholt werden; Kopien in den Postfächern der Empfänger liegen außerhalb des Einflusses dieser Instanz."
+	"privacy_notice_mail_copies" : "Bereits versendete E-Mails (zum Beispiel Benachrichtigungen zu Kommentaren) können nicht zurückgeholt werden; Kopien in den Postfächern der Empfänger liegen außerhalb des Einflusses dieser Instanz.",
+	"portal_new_device_body_suppressed" : "%s weitere Anmeldeversuche von neuen Geräten wurden heute unterdrückt."
 	}
 );

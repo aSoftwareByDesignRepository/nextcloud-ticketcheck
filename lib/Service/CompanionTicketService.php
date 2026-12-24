@@ -707,6 +707,7 @@ class CompanionTicketService
 		int $fileSize,
 		string $mimeType,
 		int $version,
+		?int $commentId = null,
 	): array {
 		$this->requireEditableTicket($id);
 
@@ -717,7 +718,7 @@ class CompanionTicketService
 				$originalName,
 				$fileSize,
 				$mimeType,
-				null,
+				$commentId,
 				false,
 				function (Ticket $t) use ($version): void {
 					$this->assertCanEdit($t);

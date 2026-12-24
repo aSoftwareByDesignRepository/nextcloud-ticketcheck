@@ -298,6 +298,64 @@ class PortalAuthDoorTest extends TestCase
 		);
 	}
 
+	private function doorOnController(?GuestMailOutboxService $outbox = null, ?GuestAuditMapper $audit = null): PortalAuthController
+	{
+		$permissions = $this->createMock(PermissionService::class);
+		$permissions->method('externalCustomerAccessEnabled')->willReturn(true);
+		return new PortalAuthController(
+			'ticketcheck',
+			$this->request,
+			$this->otp,
+			$this->sessions,
+			$this->actors,
+			$this->identities,
+			$outbox ?? $this->outbox,
+			$this->authConfig,
+			$audit ?? $this->audit,
+			$this->urlGenerator,
+			$this->l10nFactory,
+			$this->throttler,
+			$this->portalPages,
+			null,
+			$permissions,
+		);
+	}
+
+	// ---------- PM-10 OTP hardening ----------
+
+	public function testResendMagicOverBudgetIsANoOp(): void
+	{
+		$this->actors->method('currentIdentity')->willReturn($this->activeIdentity());
+		$outbox = $this->createMock(GuestMailOutboxService::class);
+		$outbox->method('otpResendAllowed')->willReturn(false);
+		$outbox->expects(self::never())->method('enqueue');
+		$this->otp->expects(self::never())->method('issue');
+		$audit = $this->createMock(GuestAuditMapper::class);
+		$audit->expects(self::once())->method('log')
+			->with('portal:42', 'otp_resend_capped', null, [])
+			->willReturn(new GuestAudit());
+
+		$resp = $this->doorOnController($outbox, $audit)->resendMagic();
+
+		// Uniform answer: the caller cannot tell a capped resend from a send.
+		self::assertSame(202, $resp->getStatus());
+		self::assertSame(['sent' => true], $resp->getData());
+	}
+
+	public function testOtpPathsNeverDrainTheOutboxSynchronously(): void
+	{
+		$this->actors->method('currentIdentity')->willReturn($this->activeIdentity());
+		$outbox = $this->createMock(GuestMailOutboxService::class);
+		$outbox->method('otpResendAllowed')->willReturn(true);
+		$outbox->expects(self::never())->method('drainDue');
+		$controller = $this->doorOnController($outbox);
+
+		$controller->sendOtp();
+		$controller->resendMagic();
+		// The drain is registered for after the response (shutdown), never inline.
+		self::addToAssertionCount(1);
+	}
+
 	public function testSignInUnavailableWhenDoorOff(): void
 	{
 		// The sign-in page is login() (GET); signIn() is the session list for
