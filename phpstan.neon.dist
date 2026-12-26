@@ -9,7 +9,8 @@ parameters:
     scanFiles:
         - stubs/nextcloud-internal.php
     excludePaths:
-        - lib/Migration
+        - lib/Migration (?)
+        - lib/Vendor (?)
         - stubs
     ignoreErrors:
         # Nextcloud response generics (S/T/H) provide little value here and

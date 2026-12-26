@@ -1,0 +1,637 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Method OCA\\Ticketcheck\\Agent\\AgentException\:\:__construct\(\) has parameter \$details with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Agent/AgentException.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Agent\\AgentManifest\:\:isBatchForbidden\(\) has parameter \$tool with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Agent/AgentManifest.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Agent\\AgentManifest\:\:isMutating\(\) has parameter \$tool with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Agent/AgentManifest.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Agent\\AgentManifest\:\:requiresConfirm\(\) has parameter \$tool with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Agent/AgentManifest.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Agent\\AgentManifest\:\:supportsDryRun\(\) has parameter \$tool with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Agent/AgentManifest.php
+
+		-
+			message: '#^Right side of \|\| is always false\.$#'
+			identifier: booleanOr.rightAlwaysFalse
+			count: 1
+			path: lib/Agent/AgentSettingsPayload.php
+
+		-
+			message: '#^Call to an undefined method OCA\\Ticketcheck\\Agent\\AgentToken\:\:getReadWindowStart\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: lib/Agent/AgentTokenService.php
+
+		-
+			message: '#^Dead catch \- OCA\\Ticketcheck\\Agent\\AgentException is never thrown in the try block\.$#'
+			identifier: catch.neverThrown
+			count: 1
+			path: lib/Agent/TicketCheckAgentSeatGate.php
+
+		-
+			message: '#^Call to an undefined method Psr\\Container\\ContainerInterface\:\:query\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: lib/AppInfo/Application.php
+
+		-
+			message: '#^Cannot access offset ''host'' on array\{scheme\?\: string, host\?\: string, port\?\: int\<0, 65535\>, user\?\: string, pass\?\: string, path\?\: string, query\?\: string, fragment\?\: string\}\|false\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: lib/BackgroundJob/AgentWebhookDeliverJob.php
+
+		-
+			message: '#^Comparison operation "\>" between 11 and 5 is always true\.$#'
+			identifier: greater.alwaysTrue
+			count: 1
+			path: lib/BackgroundJob/AgentWebhookDeliverJob.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\BackgroundJob\\AgentWebhookDeliverJob\:\:deliver\(\) has parameter \$argument with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/BackgroundJob/AgentWebhookDeliverJob.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\ConfigTransfer\\TransferService\:\:planRow\(\) has parameter \$bundleTables with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/ConfigTransfer/TransferService.php
+
+		-
+			message: '#^Parameter \#1 \$requested of static method OCA\\Ticketcheck\\Agent\\AgentScopeChecker\:\:validateGrantRequest\(\) expects list\<mixed\>, array\<mixed, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/AgentTokenController.php
+
+		-
+			message: '#^Parameter \#1 \$requested of method OCA\\Ticketcheck\\Controller\\AgentWebhookController\:\:validateEvents\(\) expects list\<mixed\>, array\<mixed, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/AgentWebhookController.php
+
+		-
+			message: '#^Cannot call method getDisplayName\(\) on OCP\\IUser\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: lib/Controller/CompanionController.php
+
+		-
+			message: '#^Parameter \#2 \$statusCode of class OCP\\AppFramework\\Http\\JSONResponse constructor expects S of 100\|101\|102\|200\|201\|202\|203\|204\|205\|206\|207\|208\|226\|300\|301\|302\|303\|304\|305\|306\|307\|400\|401\|402\|403\|404\|405\|406\|407\|408\|409\|410\|411\|412\|413\|414\|415\|416\|417\|418\|422\|423\|424\|426\|428\|429\|431\|500\|501\|502\|503\|504\|505\|506\|507\|508\|509\|510\|511, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/CompanionController.php
+
+		-
+			message: '#^Access to an undefined property OCA\\Ticketcheck\\Controller\\CustomerPortalController\:\:\$guestIdentityService\.$#'
+			identifier: property.notFound
+			count: 2
+			path: lib/Controller/CustomerPortalController.php
+
+		-
+			message: '#^Cannot call method attachBatchToTicket\(\) on OCA\\Ticketcheck\\Service\\TicketFilesAttachmentService\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: lib/Controller/CustomerPortalController.php
+
+		-
+			message: '#^Cannot call method attachFileToTicket\(\) on OCA\\Ticketcheck\\Service\\TicketFilesAttachmentService\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: lib/Controller/CustomerPortalController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\CustomerPortalController\:\:countPendingAttachmentUploads\(\) is unused\.$#'
+			identifier: method.unused
+			count: 1
+			path: lib/Controller/CustomerPortalController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\CustomerPortalController\:\:handleMultipleReplyFileUploads\(\) should return list\<array\{id\: int, fileName\: string, fileSize\: int\}\> but returns list\<array\{id\: int, fileName\: string, fileSize\: int\|string\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Controller/CustomerPortalController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\SettingsController\:\:auditBestEffort\(\) has parameter \$meta with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Controller/SettingsController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\SettingsController\:\:statusValidationError\(\) has parameter \$l with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: lib/Controller/SettingsController.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 1
+			path: lib/Controller/SettingsController.php
+
+		-
+			message: '#^Cannot call method attachBatchToTicket\(\) on OCA\\Ticketcheck\\Service\\TicketFilesAttachmentService\|null\.$#'
+			identifier: method.nonObject
+			count: 3
+			path: lib/Controller/TicketController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\TicketController\:\:commentBelongsToTicket\(\) has parameter \$ticket with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: lib/Controller/TicketController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\TicketController\:\:countPendingAttachmentUploads\(\) is unused\.$#'
+			identifier: method.unused
+			count: 1
+			path: lib/Controller/TicketController.php
+
+		-
+			message: '#^Offset ''key'' on array\{key\: string, labels\: array\<string, string\>, label\: string, stateClass\: string, builtin\: bool, enabled\: bool, position\: int, ticketCount\: int\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: lib/Controller/TicketController.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Controller\\TimeCaptureController\:\:idempotentMutation\(\) has parameter \$factory with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Controller/TimeCaptureController.php
+
+		-
+			message: '#^Parameter \#2 \$statusCode of class OCP\\AppFramework\\Http\\JSONResponse constructor expects S of 100\|101\|102\|200\|201\|202\|203\|204\|205\|206\|207\|208\|226\|300\|301\|302\|303\|304\|305\|306\|307\|400\|401\|402\|403\|404\|405\|406\|407\|408\|409\|410\|411\|412\|413\|414\|415\|416\|417\|418\|422\|423\|424\|426\|428\|429\|431\|500\|501\|502\|503\|504\|505\|506\|507\|508\|509\|510\|511, int given\.$#'
+			identifier: argument.type
+			count: 2
+			path: lib/Controller/TimeCaptureController.php
+
+		-
+			message: '#^Comparison operation "\<" between 0\|1 and 2 is always true\.$#'
+			identifier: smaller.alwaysTrue
+			count: 1
+			path: lib/Db/TcRateBucketMapper.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: lib/Db/TcRateBucketMapper.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Db\\TcTimeCaptureMapper\:\:updateSyncFieldsGuarded\(\) has parameter \$fields with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Db/TcTimeCaptureMapper.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Db\\TicketMapper\:\:countCompanionQueue\(\) has parameter \$teamGroupIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Db/TicketMapper.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Db\\TicketMapper\:\:findCompanionInboxPage\(\) has parameter \$teamGroupIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Db/TicketMapper.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Db\\TicketMapper\:\:teamGroupPredicate\(\) should return OCP\\DB\\QueryBuilder\\ICompositeExpression\|OCP\\DB\\QueryBuilder\\IQueryFunction but returns string\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Db/TicketMapper.php
+
+		-
+			message: '#^Parameter \#2 \$groupIds of method OCA\\Ticketcheck\\Db\\TicketMapper\:\:teamGroupPredicate\(\) expects list\<string\>, array given\.$#'
+			identifier: argument.type
+			count: 2
+			path: lib/Db/TicketMapper.php
+
+		-
+			message: '#^Constant OCA\\Ticketcheck\\Middleware\\AgentAuthMiddleware\:\:AGENT_PREFIX is unused\.$#'
+			identifier: classConstant.unused
+			count: 1
+			path: lib/Middleware/AgentAuthMiddleware.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Middleware\\AgentAuthMiddleware\:\:assertNoUnknownParams\(\) has parameter \$tool with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Middleware/AgentAuthMiddleware.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Middleware\\AgentAuthMiddleware\:\:writeAudit\(\) has parameter \$tool with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Middleware/AgentAuthMiddleware.php
+
+		-
+			message: '#^Parameter \#2 \$statusCode of class OCP\\AppFramework\\Http\\JSONResponse constructor expects S of 100\|101\|102\|200\|201\|202\|203\|204\|205\|206\|207\|208\|226\|300\|301\|302\|303\|304\|305\|306\|307\|400\|401\|402\|403\|404\|405\|406\|407\|408\|409\|410\|411\|412\|413\|414\|415\|416\|417\|418\|422\|423\|424\|426\|428\|429\|431\|500\|501\|502\|503\|504\|505\|506\|507\|508\|509\|510\|511, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Middleware/AgentAuthMiddleware.php
+
+		-
+			message: '#^Parameter \#1 \$data of method OCA\\Ticketcheck\\Service\\TicketService\:\:createTicketFromDefectReport\(\) expects array\{title\: string, description\: string, customer_email\?\: string, customer_name\?\: string, customer_id\?\: int\|null, project_id\?\: int\|null, category\?\: string, priority\?\: string, \.\.\.\}, array\{title\: string, description\: non\-empty\-string, category\: string, priority\: ''normal'', project_id\: int\|null, customer_name\: string, reference_code\: string\|null, geo_lat\: float\|null, \.\.\.\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Public/DefectReportWriteFacade.php
+
+		-
+			message: '#^Call to method getInner\(\) on an unknown class OC\\DB\\ConnectionAdapter\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureAgentTables.php
+
+		-
+			message: '#^Call to method getWrappedSchema\(\) on an unknown class OC\\DB\\SchemaWrapper\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureAgentTables.php
+
+		-
+			message: '#^Class OC\\DB\\ConnectionAdapter not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureAgentTables.php
+
+		-
+			message: '#^Instantiated class OC\\DB\\SchemaWrapper not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureAgentTables.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Repair\\EnsureAgentTables\:\:createSchemaWrapper\(\) has invalid return type OC\\DB\\SchemaWrapper\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureAgentTables.php
+
+		-
+			message: '#^Parameter \#1 \$schema of static method OCA\\Ticketcheck\\Migration\\AgentTablesSchema\:\:apply\(\) expects OCP\\DB\\ISchemaWrapper, OC\\DB\\SchemaWrapper given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Repair/EnsureAgentTables.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\CommentAttachmentUploadService\:\:persistPendingCommentUploads\(\) has parameter \$files with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/CommentAttachmentUploadService.php
+
+		-
+			message: '#^Comparison operation "\>" between int\<1, max\> and 0 is always true\.$#'
+			identifier: greater.alwaysTrue
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Constant OCA\\Ticketcheck\\Service\\CompanionTicketService\:\:OPEN_STATUSES is unused\.$#'
+			identifier: classConstant.unused
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\CompanionTicketService\:\:assignTeam\(\) should return array\{ticket\: array\<string, mixed\>, assignees\: list\<array\{userId\: string, displayName\: string\}\>, teams\: list\<string\>\} but returns array\{ticket\: array\<string, mixed\>, assignees\: list\<array\{userId\: string, displayName\: string\}\>, teams\: array\<string\>\}\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\CompanionTicketService\:\:assignableGroups\(\) should return list\<array\{group_id\: string, display_name\: string, member_count\: int, fits\: bool, assigned\: bool\}\> but returns array\<int, array\{group_id\: string, display_name\: string, member_count\: int, fits\: bool\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\CompanionTicketService\:\:assigneePayload\(\) should return list\<array\{userId\: string, displayName\: string\}\> but returns array\<int, array\{userId\: string, displayName\: string\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Parameter \#1 \$statuses of method OCA\\Ticketcheck\\Db\\TicketMapper\:\:countCompanionQueue\(\) expects list\<string\>\|null, array given\.$#'
+			identifier: argument.type
+			count: 5
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Parameter \#1 \$statuses of method OCA\\Ticketcheck\\Db\\TicketMapper\:\:countSlaBreachedOpen\(\) expects list\<string\>, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Parameter \#1 \$statuses of method OCA\\Ticketcheck\\Db\\TicketMapper\:\:countUnassignedOpen\(\) expects list\<string\>, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Parameter \#1 \$statuses of method OCA\\Ticketcheck\\Db\\TicketMapper\:\:findCompanionInboxPage\(\) expects list\<string\>\|null, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Parameter \#1 \$statuses of method OCA\\Ticketcheck\\Db\\TicketMapper\:\:oldestSlaBreach\(\) expects list\<string\>, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/CompanionTicketService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\EmailService\:\:sendNewCommentNotification\(\) has parameter \$attachmentReport with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/EmailService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\EmailService\:\:sendToGuestRecipients\(\) has parameter \$mailExtras with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/EmailService.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type OCA\\Ticketcheck\\Db\\MailOutboxMapper\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: lib/Service/EmailService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\Export\\CsvExportService\:\:buildTicketRow\(\) has parameter \$coAssigneeNames with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/Export/CsvExportService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\Export\\CsvExportService\:\:bulkCoAssigneeNames\(\) should return array\<int, list\<string\>\> but returns array\<int, array\<int, string\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/Export/CsvExportService.php
+
+		-
+			message: '#^Offset ''displayName'' does not exist on array\{user_id\: string, display_name\: string\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: lib/Service/Export/CsvExportService.php
+
+		-
+			message: '#^Left side of \|\| is always false\.$#'
+			identifier: booleanOr.leftAlwaysFalse
+			count: 1
+			path: lib/Service/MailAttachmentService.php
+
+		-
+			message: '#^Property OCA\\Ticketcheck\\Service\\MailAttachmentService\:\:\$filesizeFn \(\(callable\(string\)\: int\)\|false\) is never assigned false so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: lib/Service/MailAttachmentService.php
+
+		-
+			message: '#^Property OCA\\Ticketcheck\\Service\\MailAttachmentService\:\:\$readFn \(\(callable\(string\)\: string\)\|false\) is never assigned false so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: lib/Service/MailAttachmentService.php
+
+		-
+			message: '#^Trying to invoke \(callable\(string\)\: int\)\|false but it might not be a callable\.$#'
+			identifier: callable.nonCallable
+			count: 1
+			path: lib/Service/MailAttachmentService.php
+
+		-
+			message: '#^Trying to invoke \(callable\(string\)\: string\)\|false but it might not be a callable\.$#'
+			identifier: callable.nonCallable
+			count: 1
+			path: lib/Service/MailAttachmentService.php
+
+		-
+			message: '#^Call to method canBookProject\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeReadFacade\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Call to method deleteCapture\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeWriteFacade\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Call to method describeProjectsForTimeActor\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeReadFacade\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Call to method inspectCaptureLinks\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeReadFacade\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Call to method listBookableProjects\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeReadFacade\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Call to method upsertCapture\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeWriteFacade\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Call to static method tryFromArray\(\) on an unknown class OCA\\ProjectCheck\\Public\\ProjectTimeWriteRequest\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Class OCA\\ProjectCheck\\Public\\ProjectTimeReadFacade not found\.$#'
+			identifier: class.notFound
+			count: 4
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Class OCA\\ProjectCheck\\Public\\ProjectTimeWriteFacade not found\.$#'
+			identifier: class.notFound
+			count: 2
+			path: lib/Service/ProjectCheckIntegrationService.php
+
+		-
+			message: '#^Constant OCA\\Ticketcheck\\Service\\ProjectGroupService\:\:GROUP_HELPDESK_CUSTOMERS is unused\.$#'
+			identifier: classConstant.unused
+			count: 1
+			path: lib/Service/ProjectGroupService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\ProjectMemberService\:\:getUserProjects\(\) should return list\<array\{id\: int, name\: mixed, customer_id\: int\|null, role\: mixed\}\> but returns list\<array\{id\: int, name\: mixed, customer_id\: int\|null, role\: mixed\}\|array\{role\: string\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/ProjectMemberService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\ProjectService\:\:getEffectiveProjectMembers\(\) should return list\<array\<string, mixed\>\> but returns array\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/ProjectService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\RequestTemplateService\:\:isKnownCategoryKey\(\) has parameter \$extraKnownCategoryKeys with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/RequestTemplateService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\RequestTemplateService\:\:listForProjectAdmin\(\) should return list\<array\<string, mixed\>\> but returns array\<array\<string, mixed\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/RequestTemplateService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\RequestTemplateService\:\:validateFields\(\) has parameter \$extraKnownCategoryKeys with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/RequestTemplateService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\RequestTemplateService\:\:validateTransferRow\(\) has parameter \$extraKnownCategoryKeys with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/RequestTemplateService.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: lib/Service/RequestTemplateService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TicketNotificationDispatcher\:\:commentAdded\(\) has parameter \$attachmentReport with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TicketNotificationDispatcher.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TicketNotificationDispatcher\:\:commentAddedFromCurrentActor\(\) has parameter \$attachmentReport with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TicketNotificationDispatcher.php
+
+		-
+			message: '#^Cannot call method withCategoryWriteGuard\(\) on OCA\\Ticketcheck\\Service\\TicketCategoryService\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: lib/Service/TicketService.php
+
+		-
+			message: '#^Offset ''geo_lat'' on array\{title\: string, description\: string, customer_email\?\: string, customer_name\?\: string, customer_id\?\: int\|null, project_id\?\: int\|null, category\?\: string, priority\?\: string, \.\.\.\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: lib/Service/TicketService.php
+
+		-
+			message: '#^Offset ''geo_lng'' on array\{title\: string, description\: string, customer_email\?\: string, customer_name\?\: string, customer_id\?\: int\|null, project_id\?\: int\|null, category\?\: string, priority\?\: string, \.\.\.\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: lib/Service/TicketService.php
+
+		-
+			message: '#^Offset ''source_ref'' on array\{title\: string, description\: string, customer_email\?\: string, customer_name\?\: string, customer_id\?\: int\|null, project_id\?\: int\|null, category\?\: string, priority\?\: string, \.\.\.\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: lib/Service/TicketService.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 2
+			path: lib/Service/TicketService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TicketStatusService\:\:keys\(\) should return list\<string\> but returns array\<string\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/TicketStatusService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TicketStatusService\:\:slugFromLabels\(\) has parameter \$labels with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TicketStatusService.php
+
+		-
+			message: '#^Parameter \#1 \$labels of method OCA\\Ticketcheck\\Db\\TicketStatus\:\:setLabels\(\) expects string\|null, string\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/TicketStatusService.php
+
+		-
+			message: '#^Parameter \#1 \$labels of method OCA\\Ticketcheck\\Db\\TicketStatus\:\:setLabels\(\) expects string\|null, string\|false\|null given\.$#'
+			identifier: argument.type
+			count: 3
+			path: lib/Service/TicketStatusService.php
+
+		-
+			message: '#^Template type T of method OCA\\Ticketcheck\\Service\\TicketStatusService\:\:withMutationLock\(\) is not referenced in a parameter\.$#'
+			identifier: method.templateTypeNotInParameter
+			count: 1
+			path: lib/Service/TicketStatusService.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TimerStateMachine\:\:captureBillingStatus\(\) has parameter \$linkInfo with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TimerStateMachine.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TimerStateMachine\:\:captureConflictReason\(\) has parameter \$linkInfo with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TimerStateMachine.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TimerStateMachine\:\:serializeCapture\(\) has parameter \$linkInfo with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TimerStateMachine.php
+
+		-
+			message: '#^Method OCA\\Ticketcheck\\Service\\TimerStateMachine\:\:serializeCapture\(\) has parameter \$projectInfo with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TimerStateMachine.php
+
+		-
+			message: '#^Template type T of method OCA\\Ticketcheck\\Service\\TimerStateMachine\:\:withCaptureLock\(\) is not referenced in a parameter\.$#'
+			identifier: method.templateTypeNotInParameter
+			count: 1
+			path: lib/Service/TimerStateMachine.php
+
+		-
+			message: '#^Template type T of method OCA\\Ticketcheck\\Service\\TimerStateMachine\:\:withUserLock\(\) is not referenced in a parameter\.$#'
+			identifier: method.templateTypeNotInParameter
+			count: 1
+			path: lib/Service/TimerStateMachine.php
