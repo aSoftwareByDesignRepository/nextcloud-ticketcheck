@@ -305,7 +305,7 @@ if (!is_string($i18nJson)) {
 	<?php endif; ?>
 
 	<?php if (!$hasLicense): ?>
-	<aside class="tc-license-callout tc-license-callout--info tc-license-no-key-callout" role="region" aria-labelledby="tc-license-no-key-title">
+	<aside class="tc-license-callout tc-license-callout--info tc-license-no-key-callout" role="status" aria-live="polite" aria-labelledby="tc-license-no-key-title">
 		<div class="tc-license-callout__body">
 			<h2 id="tc-license-no-key-title" class="tc-license-callout__title"><?php p($l->t('No license yet')); ?></h2>
 			<p class="tc-license-callout__text"><?php p($l->t('Paste your %1$s license key below to unlock %2$s. The web app stays free.', [$productCode, $companionText])); ?></p>
@@ -437,7 +437,7 @@ if (!is_string($i18nJson)) {
 				</div>
 			</dl>
 			<?php if ($expiresSoon && $isActive): ?>
-			<aside class="tc-license-callout tc-license-callout--warning tc-license-expiry-callout" role="note">
+			<aside class="tc-license-callout tc-license-callout--warning tc-license-expiry-callout" role="alert">
 				<div class="tc-license-callout__body">
 					<p class="tc-license-callout__title"><?php p($l->t('License expires soon')); ?></p>
 					<p class="tc-license-callout__text"><?php p($l->t('Your license expires within 30 days. Contact your vendor to renew.')); ?></p>
