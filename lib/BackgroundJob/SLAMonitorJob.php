@@ -13,6 +13,7 @@ namespace OCA\Ticketcheck\BackgroundJob;
 
 use OCA\Ticketcheck\Db\CommentMapper;
 use OCA\Ticketcheck\Db\Ticket;
+use OCA\Ticketcheck\Db\TicketAssigneeMapper;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Service\AttachmentCleanupService;
 use OCA\Ticketcheck\Service\EmailPreferencesService;
@@ -62,6 +63,7 @@ class SLAMonitorJob extends TimedJob
     private AttachmentCleanupService $attachmentCleanupService;
     private TicketService $ticketService;
     private KnowledgeBaseService $knowledgeBaseService;
+    private ?TicketAssigneeMapper $assigneeMapper;
 
     public function __construct(
         ITimeFactory $time,
@@ -78,7 +80,7 @@ class SLAMonitorJob extends TimedJob
         AttachmentCleanupService $attachmentCleanupService,
         TicketService $ticketService,
         KnowledgeBaseService $knowledgeBaseService,
-        ?\OCA\Ticketcheck\Db\TicketAssigneeMapper $assigneeMapper = null,
+        ?TicketAssigneeMapper $assigneeMapper = null,
     ) {
         parent::__construct($time);
         $this->ticketMapper = $ticketMapper;
