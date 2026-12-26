@@ -27,10 +27,19 @@ command -v maestro >/dev/null || die "maestro CLI missing"
 [[ -n "$DEVICE" ]] || die "Set TICKETCHECK_MAESTRO_DEVICE / ANDROID_SERIAL"
 
 mint_app_password() {
+# argus SF-01: revoke app-passwords minted by this run
+__apx_ids() { docker compose -f /home/alex/Development/nextcloud-dev/nextcloud/docker-compose.yml exec -T -u www-data nextcloud php occ user:auth-tokens:list "$1" 2>/dev/null | sed -n 's/^| *\([0-9][0-9]*\) *|.*/\1/p'; }
+__APX_PRE="$(for u in admin; do __apx_ids "$u"; done)"
+__apx_clean() { for u in admin; do for id in $(__apx_ids "$u"); do echo "$__APX_PRE" | grep -qx "$id" || docker compose -f /home/alex/Development/nextcloud-dev/nextcloud/docker-compose.yml exec -T -u www-data nextcloud php occ user:auth-tokens:delete "$u" "$id" >/dev/null 2>&1; done; done; }
+trap '__apx_clean; rm -f "${FLOW:-}"' EXIT
+
   export OC_PASS="$E2E_PASSWORD"
   docker compose -f "$COMPOSE_FILE" exec -T -e OC_PASS nextcloud \
     php occ user:resetpassword --password-from-env "$E2E_USER" >/dev/null
   docker compose -f "$COMPOSE_FILE" exec -T -e OC_PASS nextcloud bash -lc \
+
+
+
     "php occ user:auth-tokens:add -n --password-from-env --name=xlayer-${RUN_ID} ${E2E_USER} 2>&1" \
     | sed -n '/app password:/{n;p;}' | tr -d '\r '
 }
@@ -39,7 +48,6 @@ log "RUN_ID=$RUN_ID device=$DEVICE"
 
 BODY="Atlas cross-layer ${RUN_ID}"
 FLOW="$(mktemp /tmp/companion-smoke-runid.XXXXXX.yaml)"
-trap 'rm -f "$FLOW"' EXIT
 cat >"$FLOW" <<YAML
 appId: de.softwarebydesign.ticketcheck
 ---
