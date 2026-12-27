@@ -58,7 +58,7 @@ $mutations = [
 		// !== → ===: OTP mails (the only ones that may never drop) get
 		// capped by the queue while notices flow freely.
 		'file' => 'lib/Service/GuestMailOutboxService.php',
-		'from' => 'if ($template !== self::TPL_OTP && $this->outbox->countPending() >= self::PENDING_CAP) {',
+		'from' => 'if ($template !== self::TPL_OTP && $this->outbox->countPending([CustomerMailOutboxService::TEMPLATE]) >= self::PENDING_CAP) {',
 		'to'   => 'if ($template === self::TPL_OTP && $this->outbox->countPending() >= self::PENDING_CAP) {',
 		'kill' => 'php',
 	],

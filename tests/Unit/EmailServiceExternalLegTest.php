@@ -10,6 +10,7 @@ use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
 use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\EmailService;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCP\IConfig;
@@ -33,6 +34,14 @@ use Psr\Log\LoggerInterface;
  */
 class EmailServiceExternalLegTest extends TestCase
 {
+    private function allowMailBudget(): OutboundMailBudgetService
+    {
+        $budget = $this->createMock(OutboundMailBudgetService::class);
+        $budget->method('reserve')->willReturn('ombe:allow');
+        $budget->method('verifyQueued')->willReturn(true);
+        return $budget;
+    }
+
     /** @var list<string> */
     private array $sentTo = [];
     private IMailer $mailer;
@@ -140,6 +149,7 @@ class EmailServiceExternalLegTest extends TestCase
             $permissions,  // permissionService
             null,          // companionNotify
             $outbox,       // mailOutboxMapper
+            outboundMailBudget: $this->allowMailBudget(),
         );
     }
 

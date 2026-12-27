@@ -103,8 +103,8 @@ $mutations = [
 	[
 		'name' => 'internal_comment_dispatches',
 		'source' => $ts,
-		'from' => "        if (!\$isInternal && \$notifyTicket instanceof Ticket) {",
-		'to' => "        if (\$notifyTicket instanceof Ticket) {",
+		'from' => "        if (!\$deferNotification && !\$isInternal && \$notifyTicket instanceof Ticket) {",
+		'to' => "        if (!\$deferNotification && \$notifyTicket instanceof Ticket) {",
 	],
 ];
 

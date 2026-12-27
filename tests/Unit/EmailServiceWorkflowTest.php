@@ -17,6 +17,7 @@ use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\CustomerMailOutboxService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\MailAttachmentService;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCP\IConfig;
 use OCP\IGroupManager;
@@ -33,6 +34,14 @@ use Psr\Log\LoggerInterface;
 
 class EmailServiceWorkflowTest extends TestCase
 {
+    private function allowMailBudget(): OutboundMailBudgetService
+    {
+        $budget = $this->createMock(OutboundMailBudgetService::class);
+        $budget->method('reserve')->willReturn('ombe:allow');
+        $budget->method('verifyQueued')->willReturn(true);
+        return $budget;
+    }
+
     public function testSendDigestEmailRespectsGlobalEmailToggle(): void
     {
         $mailer = $this->createMock(IMailer::class);
@@ -308,7 +317,8 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer,
             $userManager,
             $groupManager,
-            null
+            null,
+            outboundMailBudget: $this->allowMailBudget()
         );
 
         $ticket = new Ticket();
@@ -443,7 +453,8 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer,
             $userManager,
             $this->createMock(IGroupManager::class),
-            null
+            null,
+            outboundMailBudget: $this->allowMailBudget()
         );
 
         $ticket = new Ticket();
@@ -536,7 +547,8 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer,
             $userManager,
             $groupManager,
-            null
+            null,
+            outboundMailBudget: $this->allowMailBudget()
         );
 
         $ticket = new Ticket();
@@ -642,7 +654,8 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer,
             $userManager,
             $groupManager,
-            null
+            null,
+            outboundMailBudget: $this->allowMailBudget()
         );
 
         $ticket = new Ticket();
@@ -1627,7 +1640,8 @@ class EmailServiceWorkflowTest extends TestCase
             $sanitizer,
             $this->createMock(IUserManager::class),
             $groupManager,
-            null
+            null,
+            outboundMailBudget: $this->allowMailBudget()
         );
 
         return [$service, $recorder];
@@ -1698,7 +1712,7 @@ class EmailServiceWorkflowTest extends TestCase
                 return $row;
             }
         );
-        $queue = new CustomerMailOutboxService($outbox, $this->createMock(IMailer::class), null, $this->createMock(LoggerInterface::class));
+        $queue = new CustomerMailOutboxService($outbox, $this->createMock(IMailer::class), null, $this->createMock(LoggerInterface::class), null, null, null, null, $this->allowMailBudget());
 
         [$guestProjectAccessMapper, $userManager] = $this->queueRecipients();
         $service = $this->buildService(
@@ -1718,7 +1732,7 @@ class EmailServiceWorkflowTest extends TestCase
 
         $outbox = $this->createMock(MailOutboxMapper::class);
         $outbox->expects(self::never())->method('insert');
-        $queue = new CustomerMailOutboxService($outbox, $this->createMock(IMailer::class), null, $this->createMock(LoggerInterface::class));
+        $queue = new CustomerMailOutboxService($outbox, $this->createMock(IMailer::class), null, $this->createMock(LoggerInterface::class), null, null, null, null, $this->allowMailBudget());
 
         [$guestProjectAccessMapper, $userManager] = $this->queueRecipients();
         $service = $this->buildService(
@@ -2250,7 +2264,8 @@ class EmailServiceWorkflowTest extends TestCase
             null,
             null,
             $mailAttachments,
-            $customerMailOutbox
+            $customerMailOutbox,
+            outboundMailBudget: $this->allowMailBudget()
         );
     }
 }

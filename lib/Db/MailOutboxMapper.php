@@ -409,7 +409,7 @@ class MailOutboxMapper extends QBMapper
     public function cancelPendingByKeyPrefix(string $prefix): int
     {
         $qb = $this->db->getQueryBuilder();
-        $qb->update($this->getTableName())
+        $qb->update('helpdesk_mail_outbox')
             ->set('status', $qb->createNamedParameter('cancelled'))
             ->where($qb->expr()->eq('status', $qb->createNamedParameter('pending')))
             ->andWhere($qb->expr()->like(
@@ -544,7 +544,7 @@ class MailOutboxMapper extends QBMapper
     public function markBounced(int $id, string $errorCode): void
     {
         $qb = $this->db->getQueryBuilder();
-        $qb->update($this->getTableName())
+        $qb->update('helpdesk_mail_outbox')
             ->set('status', $qb->createNamedParameter('bounced'))
             ->set('error_code', $qb->createNamedParameter($errorCode))
             ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))
@@ -564,7 +564,16 @@ class MailOutboxMapper extends QBMapper
         $row->setAttempts(0);
         $row->setErrorCode($detail !== '' ? substr($detail, 0, 64) : 'bounced');
         $row->setCreatedAt(new \DateTime());
-        $this->insert($row);
+        try {
+            $this->insert($row);
+        } catch (\OCP\DB\Exception $e) {
+            // Bounce bookkeeping is random-keyed and must never break the DSN
+            // path; a collision loses one ledger row rather than surfacing a
+            // raw database failure.
+            if ($e->getReason() !== \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                throw $e;
+            }
+        }
     }
 
     public function countBouncedForAddress(string $email): int
@@ -601,4 +610,165 @@ class MailOutboxMapper extends QBMapper
         $qb->select('*')->from($this->getTableName())->orderBy('id', 'ASC');
         return $this->findEntities($qb);
     }
+
+    /** Whether the underlying connection is inside a transaction. */
+    public function inTransaction(): bool
+    {
+        return $this->db->inTransaction();
+    }
+
+    public function beginTransaction(): void
+    {
+        $this->db->beginTransaction();
+    }
+
+    public function commit(): void
+    {
+        $this->db->commit();
+    }
+
+    public function rollBack(): void
+    {
+        $this->db->rollBack();
+    }
+
+    /**
+     * Insert one exact outbound-mail edge reservation unless its deterministic
+     * key already exists. Returns true only for the racer that created the row.
+     */
+    public function insertOutboundBudgetEvent(string $key, string $payload, string $now): bool
+    {
+        return $this->db->insertIgnoreConflict($this->getTableName(), [
+            'idempotency_key' => $key,
+            'to_email' => '-',
+            'template' => 'outbound_mail_event',
+            'payload' => $payload,
+            'status' => 'sent',
+            'attempts' => 1,
+            'sent_at' => null,
+            'created_at' => $now,
+        ]) === 1;
+    }
+
+    /**
+     * Atomically consume one exact-edge reservation immediately before SMTP.
+     * The row remains as the durable dedupe fence, but only the first worker
+     * can move it out of the unconsumed state. A definite pre-dispatch SMTP
+     * failure deletes the row through release(), so a later honest retry can
+     * reserve and consume it again; a crash or bookkeeping failure after the
+     * SMTP side effect can never reuse it for a duplicate send.
+     */
+    public function consumeOutboundBudgetEvent(string $key): bool
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update('helpdesk_mail_outbox')
+            ->set('sent_at', $qb->createNamedParameter(new \DateTime(), 'datetime'))
+            ->where($qb->expr()->eq('idempotency_key', $qb->createNamedParameter($key)))
+            ->andWhere($qb->expr()->eq('template', $qb->createNamedParameter('outbound_mail_event')))
+            ->andWhere($qb->expr()->isNull('sent_at'));
+        return $qb->executeStatement() === 1;
+    }
+
+    /**
+     * Increment one outbound budget counter only while below its limit.
+     * `attempts` is the durable count for these `outbound_mail_budget` rows;
+     * the conditional predicate is the atomic cap fence on every supported DB.
+     */
+    public function incrementOutboundBudgetCounterWithinLimit(string $key, string $payload, int $limit, string $now): bool
+    {
+        $incrementExisting = function () use ($key, $limit, $now): bool {
+            $qb = $this->db->getQueryBuilder();
+            $qb->update('helpdesk_mail_outbox')
+                ->set('attempts', $qb->createFunction('attempts + 1'))
+                ->set('sent_at', $qb->createNamedParameter($now))
+                ->where($qb->expr()->eq('idempotency_key', $qb->createNamedParameter($key)))
+                ->andWhere($qb->expr()->eq('template', $qb->createNamedParameter('outbound_mail_budget')))
+                ->andWhere($qb->expr()->lt('attempts', $qb->createNamedParameter($limit, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+            return $qb->executeStatement() === 1;
+        };
+
+        if ($incrementExisting()) {
+            return true;
+        }
+        $inserted = $this->db->insertIgnoreConflict($this->getTableName(), [
+            'idempotency_key' => $key,
+            'to_email' => '-',
+            'template' => 'outbound_mail_budget',
+            'payload' => $payload,
+            'status' => 'sent',
+            'attempts' => 1,
+            'sent_at' => $now,
+            'created_at' => $now,
+        ]);
+        if ($inserted === 1) {
+            return true;
+        }
+        // A concurrent creator won the insert race; retry the conditional
+        // increment once against the now-visible row.
+        return $incrementExisting();
+    }
+
+    /** Return one counter slot after a definite SMTP failure (never below zero). */
+    public function decrementOutboundBudgetCounter(string $key): void
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update('helpdesk_mail_outbox')
+            ->set('attempts', $qb->createFunction('attempts - 1'))
+            ->where($qb->expr()->eq('idempotency_key', $qb->createNamedParameter($key)))
+            ->andWhere($qb->expr()->eq('template', $qb->createNamedParameter('outbound_mail_budget')))
+            ->andWhere($qb->expr()->gt('attempts', $qb->createNamedParameter(0, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+        $qb->executeStatement();
+    }
+
+    /**
+     * Delete one exact-edge reservation row; deliberately refuses non-guard keys.
+     * Returns true only for the racer that actually removed the row — release
+     * uses this as the atomic exactly-once fence for counter refunds.
+     */
+    public function deleteOutboundBudgetEvent(string $key): bool
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete($this->getTableName())
+            ->where($qb->expr()->eq('idempotency_key', $qb->createNamedParameter($key)))
+            ->andWhere($qb->expr()->eq('template', $qb->createNamedParameter('outbound_mail_event')));
+        return $qb->executeStatement() === 1;
+    }
+
+    /** @return list<MailOutbox> */
+    public function findPendingByKeyPrefix(string $prefix): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')->from($this->getTableName())
+            ->where($qb->expr()->eq('status', $qb->createNamedParameter('pending')))
+            ->andWhere($qb->expr()->like('idempotency_key', $qb->createNamedParameter($prefix . '%')));
+        return $this->findEntities($qb);
+    }
+
+    /**
+     * Re-key a terminally failed customer-mail row so its deterministic edge
+     * key no longer blocks an explicit later retry, while preserving the row
+     * itself as audit/retention evidence.
+     */
+    public function rekeyTerminalCustomerRow(int $id, string $replacementKey): bool
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update('helpdesk_mail_outbox')
+            ->set('idempotency_key', $qb->createNamedParameter($replacementKey))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))
+            ->andWhere($qb->expr()->eq('template', $qb->createNamedParameter('customer_mail')))
+            ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('failed')));
+        try {
+            return $qb->executeStatement() === 1;
+        } catch (\OCP\DB\Exception $e) {
+            // Re-keying is terminal-row bookkeeping after the unique key has
+            // already done its delivery-dedupe job. A random replacement-key
+            // collision leaves the failed row under its old key instead of
+            // turning janitorial mail metadata into a workflow error.
+            if ($e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                return false;
+            }
+            throw $e;
+        }
+    }
+
 }

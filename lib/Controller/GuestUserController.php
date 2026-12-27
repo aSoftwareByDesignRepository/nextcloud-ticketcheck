@@ -14,6 +14,8 @@ use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCA\Ticketcheck\Service\TicketWorkflowLock;
+use OCA\Ticketcheck\Support\Mail\InstanceMailerTransport;
+use OCA\Ticketcheck\Support\Mail\TicketMail;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -58,6 +60,7 @@ class GuestUserController extends Controller
     private ?\OCA\Ticketcheck\Service\GuestIdentityService $guestIdentities;
     private ?\OCA\Ticketcheck\Service\PortalOtpService $portalOtp;
     private ?\OCA\Ticketcheck\Service\GuestMailOutboxService $mailOutbox;
+    private ?\OCA\Ticketcheck\Service\OutboundMailBudgetService $outboundMailBudget;
     private \OCA\Ticketcheck\Service\GuestVisibilityDiagnosticService $guestVisibility;
 
     public function __construct(
@@ -85,7 +88,9 @@ class GuestUserController extends Controller
         ?\OCA\Ticketcheck\Service\PortalOtpService $portalOtp = null,
         ?\OCA\Ticketcheck\Service\GuestMailOutboxService $mailOutbox = null,
         ?\OCA\Ticketcheck\Service\GuestVisibilityDiagnosticService $guestVisibility = null,
+        ?\OCA\Ticketcheck\Service\OutboundMailBudgetService $outboundMailBudget = null,
     ) {
+        $this->outboundMailBudget = $outboundMailBudget;
         parent::__construct($appName, $request);
         $this->guestAuthConfig = $guestAuthConfig;
         $this->guestIdentities = $guestIdentities;
@@ -679,6 +684,24 @@ class GuestUserController extends Controller
     }
 
     /**
+     * Authenticated actor dimension for staff-triggered legacy guest mail.
+     * Anonymous/foreground-system cases are classified explicitly rather than
+     * becoming an unguarded exemption.
+     */
+    private function currentMailActorKey(): string
+    {
+        try {
+            $actor = $this->permissionService->getCurrentUserId();
+            if (is_string($actor) && trim($actor) !== '') {
+                return 'actor:' . trim($actor);
+            }
+        } catch (\Throwable) {
+            // Actor-resolution failure must not widen the guard into an exemption.
+        }
+        return 'system:unauthenticated';
+    }
+
+    /**
      * Send welcome email to new guest user.
      *
      * @param array<int> $projectIds
@@ -688,7 +711,6 @@ class GuestUserController extends Controller
     {
         try {
             $mailer = $this->mailer;
-            $message = $mailer->createMessage();
             $config = $this->config;
             $inviteLanguage = $this->resolveInviterLanguage();
             $l = $this->l10nFactory->get('ticketcheck', $inviteLanguage);
@@ -772,15 +794,35 @@ class GuestUserController extends Controller
             $fromEmail = $config->getSystemValue('mail_from_address', 'ticketcheck');
             $fromDomain = $config->getSystemValue('mail_domain', 'localhost');
 
-            $message->setTo([$email => $displayName]);
-            $message->setSubject($subject);
-            $message->setHtmlBody($htmlBody);
-            $message->setPlainBody($textBody);
-            $message->setFrom([$fromEmail . '@' . $fromDomain => $fromName]);
+            if ($this->outboundMailBudget === null) {
+                $this->logger->warning('guest welcome mail suppressed: durable outbound mail guard unavailable');
+                return false;
+            }
+            $mail = new TicketMail(
+                [$email => $displayName],
+                [],
+                $subject,
+                $textBody,
+                $htmlBody,
+                [],
+                [
+                    'autoSubmitted' => 'auto-generated',
+                    'xAutoResponseSuppress' => 'All',
+                ],
+                $fromEmail . '@' . $fromDomain,
+                $fromName,
+                [
+                    'kind' => 'guest_welcome',
+                    'actor' => $this->currentMailActorKey(),
+                    // No explicit dedupe key: the credential-bearing body hash is
+                    // the exact edge, so a changed password remains deliverable
+                    // while an exact repeat collapses before SMTP.
+                    'entityType' => 'guest_account',
+                    'entityId' => null,
+                ],
+            );
 
-            $mailer->send($message);
-
-            return true;
+            return (new InstanceMailerTransport($mailer, $this->outboundMailBudget))->send($mail);
         } catch (\Throwable $e) {
             // The guest account exists either way — callers must surface the
             // delivery failure so admins know the invite never reached the guest.
@@ -811,7 +853,6 @@ class GuestUserController extends Controller
     {
         try {
             $mailer = $this->mailer;
-            $message = $mailer->createMessage();
             $config = $this->config;
             $l = $this->l10nFactory->get('ticketcheck', $this->resolveInviterLanguage());
 
@@ -867,15 +908,35 @@ class GuestUserController extends Controller
             $fromEmail = $config->getSystemValue('mail_from_address', 'ticketcheck');
             $fromDomain = $config->getSystemValue('mail_domain', 'localhost');
 
-            $message->setTo([$email => $displayName]);
-            $message->setSubject($subject);
-            $message->setHtmlBody($htmlBody);
-            $message->setPlainBody($textBody);
-            $message->setFrom([$fromEmail . '@' . $fromDomain => $fromName]);
+            if ($this->outboundMailBudget === null) {
+                $this->logger->warning('guest password-reset mail suppressed: durable outbound mail guard unavailable');
+                return false;
+            }
+            $mail = new TicketMail(
+                [$email => $displayName],
+                [],
+                $subject,
+                $textBody,
+                $htmlBody,
+                [],
+                [
+                    'autoSubmitted' => 'auto-generated',
+                    'xAutoResponseSuppress' => 'All',
+                ],
+                $fromEmail . '@' . $fromDomain,
+                $fromName,
+                [
+                    'kind' => 'guest_password_reset',
+                    'actor' => $this->currentMailActorKey(),
+                    // The body contains the newly generated password. Its exact
+                    // content hash is the edge: a second distinct reset remains
+                    // deliverable, while a retry of the same edge cannot fan out.
+                    'entityType' => 'guest_account',
+                    'entityId' => null,
+                ],
+            );
 
-            $mailer->send($message);
-
-            return true;
+            return (new InstanceMailerTransport($mailer, $this->outboundMailBudget))->send($mail);
         } catch (\Throwable $e) {
             // The password was changed either way — callers must surface the
             // delivery failure so admins know the new credentials never arrived.

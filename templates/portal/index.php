@@ -160,7 +160,8 @@ $todayHuman = $localeFormat !== null
                                 <select id="filter-category" class="helpdesk-form-control portal-filter-select portal-filter-select--category">
                                     <option value=""><?php p($l->t('all_categories')); ?></option>
                                     <?php foreach ((array)($_['categories'] ?? []) as $category): ?>
-                                        <option value="<?php p($category['key']); ?>"><?php p($category['label']); ?></option>
+                                        <?php $categoryEnabled = !array_key_exists('enabled', $category) || !empty($category['enabled']); ?>
+                                        <option value="<?php p($category['key']); ?>"><?php p($category['label']); ?><?php if (!$categoryEnabled) p(' (' . $l->t('disabled') . ')'); ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>

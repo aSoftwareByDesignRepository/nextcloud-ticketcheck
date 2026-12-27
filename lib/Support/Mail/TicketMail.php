@@ -36,10 +36,23 @@ final class TicketMail
 	public readonly string $fromName;
 
 	/**
+	 * Workflow-classified durable-mail-guard context. `dedupeKey` is stable
+	 * across transport-level attachment retries; when a caller does not supply
+	 * one, the recipient-visible subject/body/attachment content is hashed
+	 * here. Recipient identity
+	 * is deliberately not stored on the shared envelope — the transport that
+	 * knows the concrete recipient derives that dimension.
+	 *
+	 * @var array{kind:string,actor:string,dedupeKey:string,entityType:string,entityId:?int,reservationToken?:string}
+	 */
+	public readonly array $budget;
+
+	/**
 	 * @param array<string,string> $to address => display name
 	 * @param array<string,string> $cc address => display name
 	 * @param list<array{filename?: string, mime?: string, data?: string}> $attachments
 	 * @param array{messageId?: string, references?: string, autoSubmitted?: string, xAutoResponseSuppress?: string, replyTo?: string} $headers
+	 * @param array{kind?:string,actor?:string,dedupeKey?:string,entityType?:string,entityId?:?int,reservationToken?:string} $budget
 	 */
 	public function __construct(
 		array $to,
@@ -51,6 +64,7 @@ final class TicketMail
 		array $headers,
 		string $from,
 		string $fromName,
+		array $budget = [],
 	) {
 		$this->to = self::normalizeAddresses($to);
 		$this->cc = self::normalizeAddresses($cc);
@@ -67,6 +81,16 @@ final class TicketMail
 		];
 		$this->from = trim(self::oneLine($from));
 		$this->fromName = self::oneLine($fromName);
+		$this->budget = self::normalizeBudget($budget, self::logicalContentHash(
+			$this->subject,
+			$this->textBody,
+			$this->htmlBody,
+			$this->attachments,
+			$this->cc,
+			$this->from,
+			$this->fromName,
+			$this->headers['replyTo'],
+		));
 	}
 
 	/**
@@ -85,6 +109,7 @@ final class TicketMail
 			$this->headers,
 			$this->from,
 			$this->fromName,
+			$this->budget,
 		);
 	}
 
@@ -106,6 +131,66 @@ final class TicketMail
 			+ $attachmentBytes
 			+ 512 * count($this->attachments)
 			+ 1024;
+	}
+
+
+	/**
+	 * @param array{kind?:string,actor?:string,dedupeKey?:string,entityType?:string,entityId?:?int,reservationToken?:string} $budget
+	 * @return array{kind:string,actor:string,dedupeKey:string,entityType:string,entityId:?int,reservationToken?:string}
+	 */
+	private static function normalizeBudget(array $budget, string $fallbackDedupeKey): array
+	{
+		$entityId = null;
+		if (isset($budget['entityId'])) {
+			$candidate = (int)$budget['entityId'];
+			$entityId = $candidate > 0 ? $candidate : null;
+		}
+		$dedupeKey = trim((string)($budget['dedupeKey'] ?? ''));
+		$out = [
+			'kind' => mb_substr(trim((string)($budget['kind'] ?? '')) !== '' ? trim((string)$budget['kind']) : 'unclassified', 0, 64),
+			'actor' => mb_substr(trim((string)($budget['actor'] ?? '')) !== '' ? trim((string)$budget['actor']) : 'system:unauthenticated', 0, 191),
+			'dedupeKey' => $dedupeKey !== '' ? mb_substr($dedupeKey, 0, 128) : $fallbackDedupeKey,
+			'entityType' => mb_substr(trim((string)($budget['entityType'] ?? '')) !== '' ? trim((string)$budget['entityType']) : '-', 0, 32),
+			'entityId' => $entityId,
+		];
+		$reservationToken = trim((string)($budget['reservationToken'] ?? ''));
+		if ($reservationToken !== '') {
+			$out['reservationToken'] = mb_substr($reservationToken, 0, 64);
+		}
+		return $out;
+	}
+
+	/**
+	 * Stable recipient-visible logical-edge hash. Attachment bytes and names are
+	 * part of the edge, while attachment order is not; withoutAttachments()
+	 * carries the already-normalized budget forward, so the transport-level
+	 * no-files retry still collapses onto the same logical mail.
+	 *
+	 * @param list<array{filename: string, mime: string, data: string}> $attachments
+	 * @param array<string,string> $cc
+	 */
+	private static function logicalContentHash(string $subject, string $textBody, string $htmlBody, array $attachments, array $cc, string $from, string $fromName, string $replyTo): string
+	{
+		$attachmentHashes = [];
+		foreach ($attachments as $attachment) {
+			$attachmentHashes[] = hash('sha256', $attachment['filename'] . "\x1f" . $attachment['mime'] . "\x1f" . hash('sha256', $attachment['data']));
+		}
+		sort($attachmentHashes, SORT_STRING);
+		$ccKeys = [];
+		foreach ($cc as $address => $name) {
+			$ccKeys[] = strtolower((string)$address) . "\x1f" . (string)$name;
+		}
+		sort($ccKeys, SORT_STRING);
+		return hash('sha256', implode("\x1f", [
+			$subject,
+			$textBody,
+			$htmlBody,
+			implode("\x1e", $attachmentHashes),
+			implode("\x1e", $ccKeys),
+			strtolower($from),
+			$fromName,
+			strtolower($replyTo),
+		]));
 	}
 
 	/** @param array<string,string> $addresses */

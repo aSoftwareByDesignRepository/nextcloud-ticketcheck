@@ -58,6 +58,7 @@ class EmailService
     private ?ExternalMailOptoutService $optout;
     private ?MailAttachmentService $mailAttachments;
     private ?CustomerMailOutboxService $customerMailOutbox;
+    private ?OutboundMailBudgetService $outboundMailBudget;
 
     /** Set while an automated notification is composing (PM-07, BQ-W4-1). */
     private bool $queueAutomatedMail = false;
@@ -115,7 +116,8 @@ class EmailService
         ?MailOutboxMapper $mailOutboxMapper = null,
         ?\OCA\Ticketcheck\Service\ExternalMailOptoutService $optout = null,
         ?MailAttachmentService $mailAttachments = null,
-        ?CustomerMailOutboxService $customerMailOutbox = null
+        ?CustomerMailOutboxService $customerMailOutbox = null,
+        ?OutboundMailBudgetService $outboundMailBudget = null
     ) {
         $this->mailAttachments = $mailAttachments;
         $this->customerMailOutbox = $customerMailOutbox;
@@ -138,6 +140,8 @@ class EmailService
         $this->groupManager = $groupManager;
         $this->watcherMapper = $watcherMapper;
         $this->inboundSmtp = $inboundSmtp;
+        $this->outboundMailBudget = $outboundMailBudget
+            ?? ($mailOutboxMapper !== null ? new OutboundMailBudgetService($mailOutboxMapper, $logger) : null);
     }
     
     /**
@@ -648,21 +652,39 @@ class EmailService
                 $this->config->getAppValue($this->appName, 'email_from_name', 'Helpdesk'),
                 'Helpdesk'
             ),
+            budget: [
+                'kind' => $this->currentMailEvent,
+                'actor' => $this->currentMailActorKey(),
+                // No explicit dedupe key: TicketMail hashes the recipient-visible
+                // subject/body/attachment content after envelope normalization.
+                'entityType' => $ticketId !== null && $ticketId > 0 ? 'ticket' : '-',
+                'entityId' => $ticketId !== null && $ticketId > 0 ? $ticketId : null,
+            ],
         );
 
         // Automated customer mail leaves the request through the durable
-        // outbox (PM-07). A queue failure degrades to today's synchronous
-        // send - mail must never fail the mutation (NN-03).
+        // outbox (PM-07). Enqueue performs the same durable reservation as the
+        // transport; a duplicate/over-budget/unavailable guard suppresses only
+        // the mail leg and must never fall back to an unguarded synchronous send.
         if ($this->queueAutomatedMail && $this->customerMailOutbox !== null) {
             try {
-                $this->customerMailOutbox->enqueue($mail, $ticketId, $this->currentMailEvent);
-                $this->logger->info('Email queued for delivery to: ' . $this->logAddress($to));
-                return true;
+                $queuedRowId = $this->customerMailOutbox->enqueue($mail, $ticketId, $this->currentMailEvent);
+                if ($queuedRowId !== null) {
+                    $this->logger->info('Email queued for delivery to: ' . $this->logAddress($to));
+                    return true;
+                }
+                $this->logger->info('ticketcheck.customer_mail_outbox: mail suppressed before enqueue', [
+                    'app' => 'ticketcheck',
+                    'ticket_id' => $ticketId,
+                    'event' => $this->currentMailEvent,
+                ]);
+                return false;
             } catch (\Throwable $e) {
-                $this->logger->warning('ticketcheck.customer_mail_outbox: enqueue failed - sending synchronously', [
+                $this->logger->warning('ticketcheck.customer_mail_outbox: enqueue failed - mail suppressed fail-closed', [
                     'app' => 'ticketcheck',
                     'exception' => $e,
                 ]);
+                return false;
             }
         }
 
@@ -674,10 +696,18 @@ class EmailService
         // explicit SMTP config and send_via_smtp is on, outbound goes through
         // that mailbox. Fails closed: an explicit but broken SMTP config must
         // NOT silently fall back to the instance mailer.
+        if ($this->outboundMailBudget === null) {
+            $this->logger->warning('ticketcheck.mail_budget: durable guard unavailable; suppressing mail', [
+                'app' => 'ticketcheck',
+                'ticket_id' => $ticketId,
+                'event' => $this->currentMailEvent,
+            ]);
+            return false;
+        }
         $mailboxTransport = $this->inboundSmtp !== null && $this->inboundSmtp->mailboxSmtpActive();
         $transport = $mailboxTransport
-            ? new MailboxSmtpTransport($this->inboundSmtp)
-            : new InstanceMailerTransport($this->mailer);
+            ? new MailboxSmtpTransport($this->inboundSmtp, $this->outboundMailBudget)
+            : new InstanceMailerTransport($this->mailer, $this->outboundMailBudget);
 
         $this->logger->debug('ticketcheck.mail_envelope', [
             'app' => 'ticketcheck',
@@ -687,8 +717,9 @@ class EmailService
         ]);
 
         try {
+            $delivered = false;
             try {
-                $transport->send($mail);
+                $delivered = $transport->send($mail);
             } catch (\Throwable $e) {
                 if ($mail->attachments === []) {
                     throw $e;
@@ -702,7 +733,15 @@ class EmailService
                     'attachments_count' => count($mail->attachments),
                     'exception' => $e,
                 ]);
-                $transport->send($mail->withoutAttachments());
+                $delivered = $transport->send($mail->withoutAttachments());
+            }
+            if (!$delivered) {
+                $this->logger->info('ticketcheck.mail_budget: mail suppressed before SMTP', [
+                    'app' => 'ticketcheck',
+                    'ticket_id' => $ticketId,
+                    'event' => $this->currentMailEvent,
+                ]);
+                return false;
             }
             $this->logger->info(($mailboxTransport ? 'Email sent via mailbox SMTP to: ' : 'Email sent successfully to: ') . $this->logAddress($to));
             return true;
@@ -714,6 +753,24 @@ class EmailService
             ]);
             return false;
         }
+    }
+
+    /**
+     * Canonical actor dimension for outbound mail. Authenticated web/portal
+     * actors come from the single actor authority; cron, inbound-mail and
+     * anonymous system paths are explicitly classified rather than exempted.
+     */
+    private function currentMailActorKey(): string
+    {
+        try {
+            $actor = $this->actorResolver?->currentActor();
+            if (is_string($actor) && trim($actor) !== '') {
+                return 'actor:' . trim($actor);
+            }
+        } catch (\Throwable) {
+            // Actor resolution failure must not widen the guard into an exemption.
+        }
+        return 'system:unauthenticated';
     }
 
     /**

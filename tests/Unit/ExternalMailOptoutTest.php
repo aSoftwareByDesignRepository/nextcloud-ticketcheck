@@ -13,6 +13,7 @@ use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\ExternalMailOptoutService;
 use OCA\Ticketcheck\Service\GuestLayoutParamsProvider;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IAppConfig;
@@ -35,6 +36,14 @@ use Test\TestCase;
  */
 final class ExternalMailOptoutTest extends TestCase
 {
+    private function allowMailBudget(): OutboundMailBudgetService
+    {
+        $budget = $this->createMock(OutboundMailBudgetService::class);
+        $budget->method('reserve')->willReturn('ombe:allow');
+        $budget->method('verifyQueued')->willReturn(true);
+        return $budget;
+    }
+
     private array $store = [];
     private array $sentTo = [];
 
@@ -373,6 +382,7 @@ final class ExternalMailOptoutTest extends TestCase
             null, null, null, null, null,
             $outbox,
             $optout,
+            outboundMailBudget: $this->allowMailBudget(),
         );
     }
 }
