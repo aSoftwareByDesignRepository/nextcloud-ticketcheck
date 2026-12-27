@@ -69,5 +69,16 @@ ensure_user tkcagentreq 'TKC Agent Requester' 'TkC_AgentReq_E2e_2026!'
 add_to helpdesk_agents tkcagentreq
 add_to helpdesk_requesters tkcagentreq
 
+# Project-only staff persona. Membership is intentionally granted by specs
+# into disposable projects; do not hardcode mutable project ids here. This
+# entry exists so password drift has one canonical reseed/reset path.
+ensure_user tc_projectmember_e2e 'TC Project Member E2E' 'TkC_ProjectMember_E2e_2026!'
+
+# Pure requester persona kept free of direct project grants for blocked/empty
+# intake cells. Stateful specs may temporarily unlink helpdesk_requesters and
+# must restore those links byte-identically.
+ensure_user e2e_requesterempty 'E2E Requester Empty' 'TkC_RequesterEmpty_E2e_2026!'
+add_to helpdesk_requesters e2e_requesterempty
+
 echo "seed-ticketcheck-e2e-users: ok"
 php occ user:info tkcdual | sed -n '1,12p'
