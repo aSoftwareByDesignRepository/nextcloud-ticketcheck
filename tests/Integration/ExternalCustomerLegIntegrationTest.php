@@ -12,6 +12,7 @@ use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\InboundEmailService;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Service\ReplyTokenService;
 use OCA\Ticketcheck\Service\TicketService;
 use OCP\IAppConfig;
@@ -58,6 +59,8 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 	/** @var list<string> */
 	private array $recipientEmails = [];
 
+	private int $outboundGuardMaxId = 0;
+
 	private const CONFIG_KEYS = [
 		'inbound_imap_address',
 		'inbound_imap_enabled',
@@ -86,6 +89,17 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$this->appConfig = \OC::$server->get(IAppConfig::class);
 		$this->users = \OC::$server->get(IUserManager::class);
 		$this->db = \OC::$server->get(IDBConnection::class);
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->max('id'))
+			->from('helpdesk_mail_outbox')
+			->where($qb->expr()->in('template', $qb->createNamedParameter([
+				OutboundMailBudgetService::EVENT_TEMPLATE,
+				OutboundMailBudgetService::BUDGET_TEMPLATE,
+			], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)));
+		$result = $qb->executeQuery();
+		$this->outboundGuardMaxId = (int)$result->fetchOne();
+		$result->closeCursor();
 
 		foreach (self::CONFIG_KEYS as $key) {
 			$this->savedConfig[$key] = $this->appConfig->getValueString('ticketcheck', $key, '', lazy: true);
@@ -150,6 +164,17 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 					->executeStatement();
 			} catch (\Throwable) {
 			}
+		}
+		try {
+			$qb = $this->db->getQueryBuilder();
+			$qb->delete('helpdesk_mail_outbox')
+				->where($qb->expr()->in('template', $qb->createNamedParameter([
+					OutboundMailBudgetService::EVENT_TEMPLATE,
+					OutboundMailBudgetService::BUDGET_TEMPLATE,
+				], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+				->andWhere($qb->expr()->gt('id', $qb->createNamedParameter($this->outboundGuardMaxId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+				->executeStatement();
+		} catch (\Throwable) {
 		}
 		parent::tearDown();
 	}
