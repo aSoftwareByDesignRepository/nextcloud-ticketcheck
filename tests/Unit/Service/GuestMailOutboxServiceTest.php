@@ -176,6 +176,88 @@ final class GuestMailOutboxServiceTest extends TestCase
         self::assertSame('0', $store[$rollupKey] ?? null);
     }
 
+    public function testNewDeviceRollupIsRenderedInTheDeliveredNotice(): void
+    {
+        $dedupeKey = hash('sha256', GuestMailOutboxService::TPL_NEW_DEVICE . "\x1f" . 'newdev:7:test-device');
+        $budget = [
+            'kind' => 'guest_new_device',
+            'actor' => 'system:unauthenticated',
+            'dedupeKey' => $dedupeKey,
+            'entityType' => 'guest_identity',
+            'entityId' => 7,
+        ];
+        $budget['reservationToken'] = self::tokenFor(
+            $budget['kind'],
+            $budget['actor'],
+            'a@b.co',
+            $budget['dedupeKey'],
+            $budget['entityType'],
+            $budget['entityId'],
+        );
+        $row = new MailOutbox();
+        $row->setId(93);
+        $row->setToEmail('a@b.co');
+        $row->setTemplate(GuestMailOutboxService::TPL_NEW_DEVICE);
+        $row->setPayload(json_encode([
+            'display_name' => 'Guest',
+            'locale' => 'en',
+            'suppressed_count' => 3,
+            'budget' => $budget,
+        ]) ?: '{}');
+        $row->setAttempts(0);
+        $row->setStatus('pending');
+
+        $l = $this->createMock(\OCP\IL10N::class);
+        $l->method('t')->willReturnCallback(
+            static function (string $text, array $parameters = []): string {
+                if ($text === 'portal_new_device_body_suppressed') {
+                    $text = 'Additional new-device notifications were not sent today: %s.';
+                }
+                if ($text === 'portal_new_device_body_outro') {
+                    $text = 'If this was not you, contact your helpdesk administrator immediately.';
+                }
+                return $parameters === [] ? $text : vsprintf($text, $parameters);
+            }
+        );
+        $l10n = $this->createMock(IFactory::class);
+        $l10n->method('get')->willReturn($l);
+        $body = null;
+        $message = $this->createMock(\OCP\Mail\IMessage::class);
+        $message->method('setPlainBody')->willReturnCallback(
+            static function (string $text) use (&$body, $message): \OCP\Mail\IMessage {
+                $body = $text;
+                return $message;
+            }
+        );
+        $mapper = $this->createMock(MailOutboxMapper::class);
+        $mapper->method('dueBatch')->willReturn([$row]);
+        $mapper->method('claim')->willReturn(true);
+        $mapper->expects($this->once())->method('markSent')->with(93, 1);
+        $mailer = $this->createMock(IMailer::class);
+        $mailer->method('createMessage')->willReturn($message);
+        $mailer->expects($this->once())->method('send');
+        $svc = new GuestMailOutboxService(
+            $mapper,
+            $this->createMock(PortalOtpMapper::class),
+            $mailer,
+            $l10n,
+            $this->createMock(IDBConnection::class),
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCP\IConfig::class),
+            $this->allowMailBudget(),
+        );
+
+        self::assertSame(1, $svc->drainDue()['sent']);
+        self::assertIsString($body);
+        self::assertStringContainsString('Additional new-device notifications were not sent today: 3.', $body);
+        self::assertStringContainsString('If this was not you, contact your helpdesk administrator immediately.', $body);
+        self::assertStringNotContainsString('sign-in attempts', $body);
+        self::assertLessThan(
+            strpos($body, 'If this was not you, contact your helpdesk administrator immediately.'),
+            strpos($body, 'Additional new-device notifications were not sent today: 3.'),
+        );
+    }
+
     public function testEnqueueIsIdempotentOnKey(): void
     {
         $existing = new MailOutbox();

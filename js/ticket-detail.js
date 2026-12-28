@@ -751,8 +751,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (omittedNames !== '') {
                         successMsg += ' ' + tSafe(
                             'reply_files_not_emailed',
-                            'Note: ' + omittedNames + ' was not sent by e-mail and is available in the ticket.',
-                            [omittedNames]
+                            'Note: The e-mail did not include ' + omittedNames + '. The content is available in the ticket.',
+                            { files: omittedNames }
                         );
                     }
                 }

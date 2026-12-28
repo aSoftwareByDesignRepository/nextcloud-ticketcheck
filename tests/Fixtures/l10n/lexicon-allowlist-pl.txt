@@ -53,3 +53,9 @@ requesters # proper — literal group id helpdesk_requesters
 php # proper — PHP runtime name
 projectcheck # proper — sibling product name
 mib # abbrev — IEC mebibyte unit
+
+# 2026-12-27 server catalog-quality lane — exact protocol vocabulary in the
+# relay/DMARC settings copy. These are technical names, not donor-language
+# prose.
+dmarc # abbrev — DMARC protocol name
+results # proper — exact Authentication-Results header token

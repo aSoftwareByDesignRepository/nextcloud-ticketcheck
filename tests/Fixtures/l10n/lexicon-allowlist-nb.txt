@@ -74,3 +74,23 @@ php # proper — PHP runtime name
 projectcheck # proper — sibling product name
 mib # abbrev — IEC mebibyte unit
 tilgangstoken # shared — tilgang+token compound (access token)
+
+# 2026-12-27 server catalog-quality lane — reviewed target-language and
+# protocol terms introduced/confirmed by the mail-status/relay catalog repair.
+# The exact Authentication-Results header and DMARC protocol name must stay
+# verbatim. Deaktiverer is correct Bokmål present tense, not Danish bleed.
+dmarc # abbrev — DMARC protocol name
+authentication # proper — exact Authentication-Results header token
+results # proper — exact Authentication-Results header token
+hash # loanword — IT hash value
+deaktiverer # shared — correct Bokmål present tense of deaktivere
+tilgangstokenet # shared — tilgang+token definite compound
+relaylisten # shared — relay+liste definite compound
+utboks # shared — ut+boks compound (outbox)
+utboksfeil # shared — utboks+feil compound
+utboksjournalen # shared — utboks+journal definite compound
+gjennomgangskø # shared — gjennomgang+kø compound
+ticketchecks # proper — TicketCheck genitive
+nextclouds # proper — Nextcloud genitive
+relayoppføringer # shared — relay+oppføring plural compound
+utboksloggen # shared — utboks+logg definite compound

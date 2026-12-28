@@ -434,7 +434,7 @@ class GuestMailOutboxService
     {
         $suppressed = (int)($payload['suppressed_count'] ?? 0);
         $suppressedLine = $suppressed > 0
-            ? "\n\n" . $l->t('portal_new_device_body_suppressed', [(string)$suppressed])
+            ? $l->t('portal_new_device_body_suppressed', [(string)$suppressed])
             : '';
 
         return match ($template) {
@@ -469,8 +469,9 @@ class GuestMailOutboxService
             ],
             self::TPL_NEW_DEVICE => [
                 $l->t('portal_new_device_subject'),
-                sprintf("%s\n\n%s",
+                sprintf("%s%s\n\n%s",
                     $l->t('portal_new_device_body_intro', [(string)($payload['display_name'] ?? '')]),
+                    $suppressedLine !== '' ? "\n\n" . $suppressedLine : '',
                     $l->t('portal_new_device_body_outro')),
             ],
             self::TPL_EMAIL_CHANGED => [
