@@ -20980,6 +20980,73 @@ textarea {
    (shell_wrapper_shrink_bottom_gap). */
 #app-content-wrapper { flex-shrink: 0; }
 
+/* Mail diagnostics events (PM-08): narrow table containers use the family
+   tc-table--cards contract — one labelled card per event row, no horizontal
+   scroll trap. Wide desktop containers keep normal table semantics. */
+#app-content.tc-app--settings #mail-status-events.tc-table--cards th,
+#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+	/* NC core tables inherit white-space:nowrap; diagnostic machine codes
+	   and ATOM timestamps must wrap instead of widening the desktop table. */
+	white-space: normal;
+}
+#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+	overflow-wrap: anywhere;
+}
+/* The navigation-reduced card width — not the bare viewport — decides whether
+   seven diagnostic columns are readable. This is the family container-query
+   pattern for dense tables: below 768px of actual table space the rows stay
+   as labelled cards; genuinely wide desktop containers keep table semantics. */
+#app-content.tc-app--settings #mail-status-events-card .helpdesk-card__body {
+	min-width: 0;
+	container-type: inline-size;
+	container-name: tc-mail-status-events;
+}
+@container tc-mail-status-events (width < 768px) {
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards,
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards tbody,
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards tr,
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards tbody tr {
+		display: grid;
+		gap: var(--tc-space-1, 4px);
+		padding: var(--tc-space-3, 12px) var(--tc-space-4, 16px);
+		margin-bottom: var(--tc-space-3, 12px);
+		border: 1px solid var(--color-border-dark, var(--tc-border));
+		border-radius: var(--tc-radius-md, 8px);
+		background: var(--color-main-background, var(--tc-bg-card));
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+		min-width: 0;
+		padding: 0;
+		border: 0;
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards td[data-cell]::before {
+		content: attr(data-cell);
+		display: block;
+		margin-bottom: 2px;
+		font-size: var(--tc-fs-xs, 0.75rem);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--color-text-maxcontrast, var(--tc-muted));
+	}
+}
+
 /* Mail diagnostics bundle (PM-08): long redacted JSON must scroll, not widen the page. */
 .tc-mail-status-bundle {
 	max-height: 24rem;

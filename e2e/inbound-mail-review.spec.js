@@ -90,7 +90,7 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     await page.waitForLoadState('domcontentloaded');
     const card = page.locator('#tc-imap-status-card');
     await expect(card).toBeVisible();
-    const facts = page.locator('.tc-imap-status-facts');
+    const facts = card.locator('.tc-imap-status-facts');
     await expect(facts).toBeVisible();
     // SPEC §10 bounding-box proof (strengthened 2026-12-10 review fix —
     // previously this test asserted visibility only): the card and facts
@@ -100,8 +100,8 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     expect(cardBox).not.toBeNull();
     expect(cardBox.x).toBeGreaterThanOrEqual(0);
     expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(320);
-    const dtBox = await page.locator('.tc-imap-status-facts dt').first().boundingBox();
-    const ddBox = await page.locator('.tc-imap-status-facts dd').first().boundingBox();
+    const dtBox = await facts.locator('dt').first().boundingBox();
+    const ddBox = await facts.locator('dd').first().boundingBox();
     expect(dtBox).not.toBeNull();
     expect(ddBox).not.toBeNull();
     const overlaps =
@@ -128,8 +128,9 @@ test.describe('TicketCheck inbound-mail review queue', () => {
     expect(cardBox).not.toBeNull();
     expect(cardBox.x).toBeGreaterThanOrEqual(0);
     expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(600);
-    const dtBox = await page.locator('.tc-imap-status-facts dt').first().boundingBox();
-    const ddBox = await page.locator('.tc-imap-status-facts dd').first().boundingBox();
+    const facts = card.locator('.tc-imap-status-facts');
+    const dtBox = await facts.locator('dt').first().boundingBox();
+    const ddBox = await facts.locator('dd').first().boundingBox();
     expect(dtBox).not.toBeNull();
     expect(ddBox).not.toBeNull();
     const overlaps =

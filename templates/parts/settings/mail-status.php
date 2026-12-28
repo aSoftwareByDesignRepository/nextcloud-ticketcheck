@@ -40,13 +40,13 @@ $tcNotRecorded = '—';
 		</div>
 	</div>
 
-	<div class="helpdesk-card">
+	<div class="helpdesk-card" id="mail-status-events-card">
 		<div class="helpdesk-card__body">
 			<h3 class="helpdesk-card__title"><?php p($l->t('mail_status_events_heading', [(string)(int)($tcMailStatus['limit'] ?? 50)])); ?></h3>
 			<?php if ($tcMailEvents === []): ?>
 				<p class="helpdesk-text-muted" id="mail-status-empty"><?php p($l->t('mail_status_events_empty')); ?></p>
 			<?php else: ?>
-				<table class="grid" id="mail-status-events">
+				<table class="helpdesk-table tc-table--cards" id="mail-status-events">
 					<thead>
 						<tr>
 							<th scope="col"><?php p($l->t('mail_status_col_direction')); ?></th>
@@ -61,19 +61,19 @@ $tcNotRecorded = '—';
 					<tbody>
 						<?php foreach ($tcMailEvents as $tcEvent): ?>
 							<tr>
-								<td><?php p((string)($tcEvent['direction'] ?? '')); ?></td>
-								<td><?php p((string)($tcEvent['event'] ?? '')); ?></td>
-								<td><?php p((string)($tcEvent['transport'] ?? '')); ?></td>
-								<td><code><?php p((string)($tcEvent['reason'] ?? '')); ?></code></td>
-								<td><code><?php p((string)($tcEvent['recipient'] ?? '')); ?></code></td>
-								<td>
+								<td data-cell="<?php p($l->t('mail_status_col_direction')); ?>"><?php p((string)($tcEvent['direction'] ?? '')); ?></td>
+								<td data-cell="<?php p($l->t('mail_status_col_event')); ?>"><?php p((string)($tcEvent['event'] ?? '')); ?></td>
+								<td data-cell="<?php p($l->t('mail_status_col_transport')); ?>"><?php p((string)($tcEvent['transport'] ?? '')); ?></td>
+								<td data-cell="<?php p($l->t('mail_status_col_reason')); ?>"><code><?php p((string)($tcEvent['reason'] ?? '')); ?></code></td>
+								<td data-cell="<?php p($l->t('mail_status_col_recipient')); ?>"><code><?php p((string)($tcEvent['recipient'] ?? '')); ?></code></td>
+								<td data-cell="<?php p($l->t('mail_status_col_attachments')); ?>">
 									<?php
 									$tcCount = $tcEvent['attachments_count'] ?? null;
 									$tcBytes = $tcEvent['attachments_bytes'] ?? null;
 									p($tcCount === null ? $tcNotRecorded : ((string)(int)$tcCount . ' / ' . (string)(int)$tcBytes . ' B'));
 									?>
 								</td>
-								<td><?php p((string)($tcEvent['timestamp'] ?? '')); ?></td>
+								<td data-cell="<?php p($l->t('mail_status_col_time')); ?>"><?php p((string)($tcEvent['timestamp'] ?? '')); ?></td>
 							</tr>
 						<?php endforeach; ?>
 					</tbody>
