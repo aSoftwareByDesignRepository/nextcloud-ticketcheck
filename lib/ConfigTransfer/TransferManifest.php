@@ -66,6 +66,9 @@ final class TransferManifest extends AbstractTransferManifest
 			'guest_ticket_status_changed_email_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'guest_ticket_comment_email_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'external_customer_mail_enabled' => ['class' => 'plain', 'section' => 'email'],
+			// Numeric delivery-policy cap (0…1000), not runtime ledger state:
+			// target instances should inherit the administrator's policy.
+			'external_leg_global_hourly_cap' => ['class' => 'plain', 'section' => 'email'],
 			'max_attachment_size' => ['class' => 'plain', 'section' => 'email'],
 			'email_attachments_enabled' => ['class' => 'plain', 'section' => 'email'],
 			'email_attachments_max_total_bytes' => ['class' => 'plain', 'section' => 'email'],
@@ -99,6 +102,9 @@ final class TransferManifest extends AbstractTransferManifest
 			// ── inbound-mail behavioural policy (transfers); connection
 			// parameters stay instance-bound (env below) ──
 			'inbound_imap_process_backlog' => ['class' => 'plain', 'section' => 'inbound-mail'],
+			// Boolean routing policy only ("require a reply token"); no token
+			// or credential material is stored in this key, so plain is correct
+			// despite the secret-looking name.
 			'inbound_imap_require_reply_token' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_static_reply_to' => ['class' => 'plain', 'section' => 'inbound-mail'],
 			'inbound_imap_dsgvo_ack' => ['class' => 'plain', 'section' => 'inbound-mail'],

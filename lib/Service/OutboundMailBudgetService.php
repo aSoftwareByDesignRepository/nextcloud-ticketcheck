@@ -35,6 +35,21 @@ class OutboundMailBudgetService
 	public const MAX_PER_ACTOR_DAY = 250;
 	public const MAX_PER_ENTITY_DAY = 250;
 
+	/**
+	 * Account-less external customer mail has its own documented cap layers:
+	 * five sends per (ticket,address)/hour, an address-level cross-ticket cap,
+	 * opt-out suppression, and a digest boundary. Applying the generic
+	 * actor+recipient pair cap on top silently tightened that contract to
+	 * three sends/hour. These kinds therefore keep exact-edge dedupe and the
+	 * recipient/actor/entity outer budgets, but do not consume pair_hour.
+	 */
+	public const KIND_EXTERNAL_CUSTOMER_LEG = 'external_customer_leg';
+	public const KIND_EXTERNAL_CUSTOMER_DIGEST = 'external_customer_digest';
+	private const DOMAIN_CAPPED_EXTERNAL_KINDS = [
+		self::KIND_EXTERNAL_CUSTOMER_LEG,
+		self::KIND_EXTERNAL_CUSTOMER_DIGEST,
+	];
+
 	public const EVENT_KEY_PREFIX = 'ombe:';
 	public const BUDGET_KEY_PREFIX = 'ombg:';
 	public const EVENT_TEMPLATE = 'outbound_mail_event';
@@ -108,7 +123,7 @@ class OutboundMailBudgetService
 		$now = gmdate('Y-m-d H:i:s');
 		$hourKey = gmdate('YmdH');
 		$dayKey = gmdate('Ymd');
-		$scopes = $this->scopes($actorKey, $recipientHash, $entityType, $entityId, $hourKey, $dayKey);
+		$scopes = $this->scopes($kind, $actorKey, $recipientHash, $entityType, $entityId, $hourKey, $dayKey);
 		$counterKeys = [];
 		foreach ($scopes as $scope) {
 			$counterKeys[] = self::budgetKeyForHash($this->scopeHash($scope));
@@ -292,7 +307,7 @@ class OutboundMailBudgetService
 	/**
 	 * @return list<array{dimension:string,window_kind:string,window_key:string,actor_key:string,recipient_hash:string,limit:int,entity_type:string,entity_id:?int}>
 	 */
-	private function scopes(string $actorKey, string $recipientHash, string $entityType, ?int $entityId, string $hourKey, string $dayKey): array
+	private function scopes(string $kind, string $actorKey, string $recipientHash, string $entityType, ?int $entityId, string $hourKey, string $dayKey): array
 	{
 		$scopes = [];
 		if ($entityType !== '' && $entityId !== null) {
@@ -307,16 +322,18 @@ class OutboundMailBudgetService
 				'entity_id' => $entityId,
 			];
 		}
-		$scopes[] = [
-			'dimension' => 'pair_hour',
-			'window_kind' => 'pair_hour',
-			'window_key' => $hourKey,
-			'actor_key' => $actorKey,
-			'recipient_hash' => $recipientHash,
-			'limit' => self::MAX_PER_ACTOR_RECIPIENT_HOUR,
-			'entity_type' => '-',
-			'entity_id' => null,
-		];
+		if (!in_array($kind, self::DOMAIN_CAPPED_EXTERNAL_KINDS, true)) {
+			$scopes[] = [
+				'dimension' => 'pair_hour',
+				'window_kind' => 'pair_hour',
+				'window_key' => $hourKey,
+				'actor_key' => $actorKey,
+				'recipient_hash' => $recipientHash,
+				'limit' => self::MAX_PER_ACTOR_RECIPIENT_HOUR,
+				'entity_type' => '-',
+				'entity_id' => null,
+			];
+		}
 		$scopes[] = [
 			'dimension' => 'recipient_hour',
 			'window_kind' => 'recipient_hour',

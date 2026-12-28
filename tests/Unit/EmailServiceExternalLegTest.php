@@ -73,6 +73,7 @@ class EmailServiceExternalLegTest extends TestCase
         ?PermissionService $permissions = null,
         ?IGroupManager $groupManager = null,
         ?IURLGenerator $urlGenerator = null,
+        ?OutboundMailBudgetService $mailBudget = null,
     ): EmailService {
         $this->sentTo = [];
 
@@ -149,7 +150,7 @@ class EmailServiceExternalLegTest extends TestCase
             $permissions,  // permissionService
             null,          // companionNotify
             $outbox,       // mailOutboxMapper
-            outboundMailBudget: $this->allowMailBudget(),
+            outboundMailBudget: $mailBudget ?? $this->allowMailBudget(),
         );
     }
 
@@ -170,6 +171,23 @@ class EmailServiceExternalLegTest extends TestCase
 
         self::assertTrue($result);
         self::assertSame(['ext@customer.de'], $this->sentTo);
+    }
+
+    public function testExternalLegUsesItsDomainCappedBudgetKind(): void
+    {
+        $budget = $this->createMock(OutboundMailBudgetService::class);
+        $budget->method('verifyQueued')->willReturn(true);
+        $kinds = [];
+        $budget->method('reserve')->willReturnCallback(
+            static function (string $kind, string $actorKey, string $recipientKey, string $dedupeKey, string $entityType = '', ?int $entityId = null) use (&$kinds): string {
+                $kinds[] = $kind;
+                return 'ombe:' . str_repeat('a', 56);
+            }
+        );
+
+        $service = $this->buildService([], [], [], null, null, null, null, null, $budget);
+        self::assertTrue($service->sendTicketCreatedNotification($this->makeTicket()));
+        self::assertSame([OutboundMailBudgetService::KIND_EXTERNAL_CUSTOMER_LEG], $kinds);
     }
 
     public function testProjectlessTicketStillSendsExternalLeg(): void

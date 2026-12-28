@@ -8,6 +8,7 @@ use OCA\Ticketcheck\Db\GuestIdentity;
 use OCA\Ticketcheck\Db\GuestIdentityMapper;
 use OCA\Ticketcheck\Db\GuestProjectAccessMapper;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
+use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Service\EmailService;
 use OCA\Ticketcheck\Service\InboundEmailService;
@@ -53,6 +54,9 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 	private array $identityIds = [];
 
 	private array $optoutKeys = [];
+
+	/** @var list<string> */
+	private array $recipientEmails = [];
 
 	private const CONFIG_KEYS = [
 		'inbound_imap_address',
@@ -134,12 +138,25 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 			} catch (\Throwable) {
 			}
 		}
+		foreach (array_unique($this->recipientEmails) as $email) {
+			try {
+				$recipientHash = hash('sha256', strtolower($email));
+				$qb = $this->db->getQueryBuilder();
+				$qb->delete('helpdesk_mail_outbox')
+					->where($qb->expr()->orX(
+						$qb->expr()->eq('to_email', $qb->createNamedParameter(strtolower($email))),
+						$qb->expr()->like('payload', $qb->createNamedParameter('%' . $recipientHash . '%')),
+					))
+					->executeStatement();
+			} catch (\Throwable) {
+			}
+		}
 		parent::tearDown();
 	}
 
 	public function testOptOutSuppressesExternalLegOnRealStore(): void
 	{
-		$ext = 'it-ext-optout@mailtest.de';
+		$ext = $this->mailtestAddress('ext-optout');
 		$ticket = $this->ticketService->createTicketFromEmail([
 			'title' => 'IT optout',
 			'description' => 'Body',
@@ -172,7 +189,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 	public function testInboundCreatedAccountlessCustomerReceivesTokenizedMail(): void
 	{
-		$ext = 'it-ext-inbound@mailtest.de';
+		$ext = $this->mailtestAddress('ext-inbound');
 		$ticket = $this->ticketService->createTicketFromEmail([
 			'title' => 'IT inbound create',
 			'description' => 'Body',
@@ -194,7 +211,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 	public function testLoopCloseExternalReplyLandsAsComment(): void
 	{
-		$ext = 'it-ext-loop@mailtest.de';
+		$ext = $this->mailtestAddress('ext-loop');
 		$ticket = $this->ticketService->createTicketFromEmail([
 			'title' => 'IT loop close',
 			'description' => 'Body',
@@ -222,18 +239,10 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 	public function testStaffCreatedTicketMailsExternalCustomer(): void
 	{
-		$ext = 'it-ext-staff@mailtest.de';
-		$ticket = $this->ticketService->createTicketFromEmail([
-			'title' => 'IT staff create',
-			'description' => 'Body',
-			'customer_email' => $ext,
-			'customer_name' => 'IT Staff',
-		]);
-		$this->ticketIds[] = (int)$ticket->getId();
+		$ext = $this->mailtestAddress('ext-staff');
 		// Staff provenance: creator is an ordinary staff uid — creator leg skips.
-		$ticket->setCreatedBy('admin');
-		$this->drainMailQueue();
-		$this->purgeMailhog();
+		$ticket = $this->insertTicketFixture($ext, 'admin');
+		$this->ticketIds[] = (int)$ticket->getId();
 
 		self::assertTrue($this->emailService->sendTicketCreatedNotification($ticket, 'staff@nc.local'));
 		$this->drainMailQueue();
@@ -242,7 +251,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 	public function testPartyGuestAccountClaimsAddressExactlyOnce(): void
 	{
-		$ext = 'it-ext-claim@mailtest.de';
+		$ext = $this->mailtestAddress('ext-claim');
 		$uid = 'it-guest-' . substr(bin2hex(random_bytes(4)), 0, 8);
 		$user = $this->users->createUser($uid, 'It!pass' . bin2hex(random_bytes(4)));
 		self::assertNotFalse($user);
@@ -250,31 +259,22 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$this->uids[] = $uid;
 		$this->access->grantAccess($uid, 777001, null, 'it-fixture');
 
-		$ticket = $this->ticketService->createTicketFromEmail([
-			'title' => 'IT claimed guest',
-			'description' => 'Body',
-			'customer_email' => $ext,
-			'customer_name' => 'IT Claim',
-		]);
+		$ticket = $this->insertTicketFixture($ext, 'admin', 777001);
 		$id = (int)$ticket->getId();
 		$this->ticketIds[] = $id;
-		$ticket->setProjectId(777001);
-		$this->drainMailQueue();
-		$this->purgeMailhog();
 
 		self::assertTrue($this->emailService->sendTicketCreatedNotification($ticket, 'staff@nc.local'));
 		$this->drainMailQueue();
-		// Account leg sent once; claimed → raw leg suppressed (NN-05). The
-		// only ledger row is the pre-project create mail; no new external
-		// send was ledgered after the account claimed the address.
+		// Account leg sent once; claimed → raw leg suppressed (NN-05). No
+		// external send may be ledgered after the account claims the address.
 		self::assertSame(1, $this->mailhogCount($ext));
-		self::assertSame(1, $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour')));
+		self::assertSame(0, $this->outbox->recentExternalLegCount($id, $ext, new \DateTime('-1 hour')));
 	}
 
 	public function testProjectlessPortalCreatorLegAndExternalLeg(): void
 	{
-		$creatorMail = 'it-portal-creator@mailtest.de';
-		$ext = 'it-ext-portal@mailtest.de';
+		$creatorMail = $this->mailtestAddress('portal-creator');
+		$ext = $this->mailtestAddress('ext-portal');
 		$identity = new GuestIdentity();
 		$identity->setEmail($creatorMail);
 		$identity->setDisplayName('Portal Creator');
@@ -284,16 +284,8 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 		$identity = $this->identities->insert($identity);
 		$this->identityIds[] = (int)$identity->getId();
 
-		$ticket = $this->ticketService->createTicketFromEmail([
-			'title' => 'IT portal creator',
-			'description' => 'Body',
-			'customer_email' => $ext,
-			'customer_name' => 'IT Portal',
-		]);
+		$ticket = $this->insertTicketFixture($ext, 'portal:' . $identity->getId());
 		$this->ticketIds[] = (int)$ticket->getId();
-		$ticket->setCreatedBy('portal:' . $identity->getId());
-		$this->drainMailQueue();
-		$this->purgeMailhog();
 
 		self::assertTrue($this->emailService->sendTicketCreatedNotification($ticket, 'staff@nc.local'));
 		$this->drainMailQueue();
@@ -306,7 +298,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 	public function testKillSwitchSuppressesExternalLeg(): void
 	{
 		$this->appConfig->setValueString('ticketcheck', 'external_customer_mail_enabled', 'no');
-		$ext = 'it-ext-off@mailtest.de';
+		$ext = $this->mailtestAddress('ext-off');
 		$ticket = $this->ticketService->createTicketFromEmail([
 			'title' => 'IT disabled',
 			'description' => 'Body',
@@ -320,7 +312,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 	public function testHourlyCapBoundsLedgerRowsAndDelivery(): void
 	{
-		$ext = 'it-ext-cap@mailtest.de';
+		$ext = $this->mailtestAddress('ext-cap');
 		$ticket = $this->ticketService->createTicketFromEmail([
 			'title' => 'IT cap',
 			'description' => 'Body',
@@ -340,7 +332,7 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 	public function testCappedDropsRecoverViaHourlyDigestJob(): void
 	{
-		$ext = 'it-ext-digest@mailtest.de';
+		$ext = $this->mailtestAddress('ext-digest');
 		$ticket = $this->ticketService->createTicketFromEmail([
 			'title' => 'IT digest',
 			'description' => 'Body',
@@ -367,6 +359,42 @@ final class ExternalCustomerLegIntegrationTest extends TestCase
 
 		$run->invoke($job, null);
 		self::assertSame(6, $this->mailhogCount($ext), 'second tick within the hour sends no second digest');
+	}
+
+	// ---------- fixture helpers ----------
+
+	/** Unique recipient per test invocation — budget rows are windowed and must never leak into a rerun. */
+	private function mailtestAddress(string $slug): string
+	{
+		$email = 'it-' . $slug . '-' . bin2hex(random_bytes(5)) . '@mailtest.de';
+		$this->recipientEmails[] = $email;
+		return $email;
+	}
+
+	/**
+	 * Direct fixture insert for recipient-shape tests. createTicketFromEmail()
+	 * intentionally sends its own created notification; re-calling the same
+	 * notification on that ticket is an exact duplicate under the durable mail
+	 * guard and cannot prove staff/portal recipient resolution.
+	 */
+	private function insertTicketFixture(string $customerEmail, string $createdBy, ?int $projectId = null): Ticket
+	{
+		$ticket = new Ticket();
+		$ticket->setTicketNumber('ITEXT-' . strtoupper(bin2hex(random_bytes(4))));
+		$ticket->setTitle('IT recipient shape');
+		$ticket->setDescription('Body');
+		$ticket->setCustomerEmail($customerEmail);
+		$ticket->setCustomerName('IT Customer');
+		$ticket->setProjectId($projectId);
+		$ticket->setCategory(Ticket::CATEGORY_GENERAL);
+		$ticket->setPriority(Ticket::PRIORITY_NORMAL);
+		$ticket->setStatus(Ticket::STATUS_NEW);
+		$ticket->setCreatedAt(new \DateTime());
+		$ticket->setUpdatedAt(new \DateTime());
+		$ticket->setCreatedBy($createdBy);
+		$ticket->setCreatedByGuest(false);
+		$ticket->setSenderUnverified(false);
+		return $this->ticketMapper->insert($ticket);
 	}
 
 	// ---------- MailHog helpers ----------

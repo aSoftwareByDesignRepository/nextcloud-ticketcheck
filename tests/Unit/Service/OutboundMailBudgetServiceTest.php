@@ -85,6 +85,30 @@ final class OutboundMailBudgetServiceTest extends TestCase
 		self::assertSame(['pair_hour', 'recipient_hour', 'actor_hour', 'actor_day'], $windows);
 	}
 
+	public function testExternalCustomerLegKeepsOuterBudgetsWithoutPairCap(): void
+	{
+		$outbox = $this->createMock(MailOutboxMapper::class);
+		$outbox->method('inTransaction')->willReturn(false);
+		$outbox->method('insertOutboundBudgetEvent')->willReturn(true);
+		$windows = [];
+		$outbox->expects(self::exactly(4))->method('incrementOutboundBudgetCounterWithinLimit')
+			->willReturnCallback(static function (string $key, string $payload) use (&$windows): bool {
+				$decoded = json_decode($payload, true);
+				$windows[] = $decoded['dimension'];
+				return true;
+			});
+
+		self::assertNotNull((new OutboundMailBudgetService($outbox))->reserve(
+			OutboundMailBudgetService::KIND_EXTERNAL_CUSTOMER_LEG,
+			'system:unauthenticated',
+			'customer@example.org',
+			'external-edge',
+			'ticket',
+			55,
+		));
+		self::assertSame(['entity_day', 'recipient_hour', 'actor_hour', 'actor_day'], $windows, 'the documented external-leg cap layers must not be tightened by the generic actor-recipient pair cap');
+	}
+
 	public function testExactDuplicateRollsBackBeforeAnyCounterSpend(): void
 	{
 		$outbox = $this->createMock(MailOutboxMapper::class);

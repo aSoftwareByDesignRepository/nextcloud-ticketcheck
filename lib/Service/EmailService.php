@@ -604,9 +604,10 @@ class EmailService
      * @param string $textBody
      * @param int|null $ticketId Optional ticket ID for ticket-related emails (enables Reply-To with plus addressing)
      * @param list<array{filename: string, mime: string, data: string}> $attachments Comment-bound files (FM-03 bundle items)
+     * @param string|null $budgetKind workflow classification for the durable mail guard; defaults to the current notification event
      * @return bool
      */
-    private function sendEmail(string $to, string $toName, string $subject, string $htmlBody, string $textBody, ?int $ticketId = null, ?string $customerEmail = null, array $attachments = []): bool
+    private function sendEmail(string $to, string $toName, string $subject, string $htmlBody, string $textBody, ?int $ticketId = null, ?string $customerEmail = null, array $attachments = [], ?string $budgetKind = null): bool
     {
         // Validate email address
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -653,7 +654,7 @@ class EmailService
                 'Helpdesk'
             ),
             budget: [
-                'kind' => $this->currentMailEvent,
+                'kind' => $budgetKind ?? $this->currentMailEvent,
                 'actor' => $this->currentMailActorKey(),
                 // No explicit dedupe key: TicketMail hashes the recipient-visible
                 // subject/body/attachment content after envelope normalization.
@@ -1861,7 +1862,17 @@ class EmailService
         if ($name === '') {
             $name = $e;
         }
-        $sent = $this->sendEmail($e, $name, (string)$payload['subject'], (string)$payload['htmlBody'], (string)$payload['textBody'], $ticket->getId(), $ticket->getCustomerEmail(), $payload['attachments'] ?? []);
+        $sent = $this->sendEmail(
+            $e,
+            $name,
+            (string)$payload['subject'],
+            (string)$payload['htmlBody'],
+            (string)$payload['textBody'],
+            $ticket->getId(),
+            $ticket->getCustomerEmail(),
+            $payload['attachments'] ?? [],
+            OutboundMailBudgetService::KIND_EXTERNAL_CUSTOMER_LEG,
+        );
 
         if (!$sent && $ledgerRowId !== null) {
             try {
@@ -2009,7 +2020,17 @@ class EmailService
         if ($name === '') {
             $name = $e;
         }
-        $sent = $this->sendEmail($e, $name, $subject, $htmlBody, $textBody, $ticket->getId(), $e);
+        $sent = $this->sendEmail(
+            $e,
+            $name,
+            $subject,
+            $htmlBody,
+            $textBody,
+            $ticket->getId(),
+            $e,
+            [],
+            OutboundMailBudgetService::KIND_EXTERNAL_CUSTOMER_DIGEST,
+        );
         if (!$sent && $ledgerRowId !== null) {
             try {
                 $this->mailOutboxMapper?->markExternalLegFailed($ledgerRowId);

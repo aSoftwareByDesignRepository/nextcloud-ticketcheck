@@ -74,6 +74,7 @@
 	"tc-guests-table__name": "name column marker on .helpdesk-table.tc-table",
 	"tc-identities-card": "row marker on .tc-card in the tc-list-cards mobile mirror; children styled via .tc-card-data__*",
 	"tc-identities-table": "table marker on .helpdesk-table.tc-table",
+	"tc-imap-relay-remove": "JS hook (relay row remove in settings-inbound-mail.js); styled via .helpdesk-btn--danger",
 	"tc-imap-routing-remove": "JS hook (row remove in settings-inbound-mail.js); styled via .helpdesk-btn--danger",
 	"tc-imap-routing-table": "table marker on .helpdesk-table; rows JS-rendered from template",
 	"tc-inbound-mail-review": "variant marker on styled tc-inbound-review",

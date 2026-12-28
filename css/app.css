@@ -10789,6 +10789,20 @@ body.guest-user .portal-ticket-survey-card .helpdesk-card__title , body#body-log
 .tc-shell--wide {
 	max-width: 100%;
 }
+/* Vertical rhythm for composed settings panels (shared transfer pack).
+   Mirrors the family page-stack recipe at this app's deliberate space-4
+   density; the direct-child reset also covers the legacy .tc-section margin. */
+#app-content.tc-app .tc-page-stack {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--tc-space-4);
+	width: 100%;
+	min-width: 0;
+}
+#app-content.tc-app .tc-page-stack > *:not(:modal) {
+	margin: 0;
+}
 #app-content.tc-app #tc-main-content.tc-main,
 .tc-main {
 	flex: 1 1 auto;
@@ -17518,6 +17532,106 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
 	gap: var(--tc-space-2, 0.5rem);
+}
+/* Hashed mail suppressions are destructive row choices: each row is a real
+   touch target with the hash kept wrappable instead of a bare checklist. */
+#app-content.tc-app--settings .tc-suppressed-list {
+	display: grid;
+	gap: var(--tc-space-2);
+	max-width: 52rem;
+	margin: var(--tc-space-2) 0 0;
+	padding: 0;
+	list-style: none;
+}
+#app-content.tc-app--settings .tc-suppressed-list li {
+	margin: 0;
+}
+#app-content.tc-app--settings .tc-suppressed-list label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tc-space-2) var(--tc-space-3);
+	min-height: var(--tc-touch-min);
+	padding: var(--tc-space-2) var(--tc-space-3);
+	border: 1px solid var(--tc-border);
+	border-radius: var(--tc-radius-md);
+	background: var(--tc-bg-card);
+	cursor: pointer;
+	box-sizing: border-box;
+}
+#app-content.tc-app--settings .tc-suppressed-list label:focus-within {
+	border-color: var(--color-primary-element);
+}
+#app-content.tc-app--settings .tc-suppressed-list input[type="checkbox"] {
+	flex: 0 0 auto;
+	accent-color: var(--color-primary-element);
+}
+#app-content.tc-app--settings .tc-suppressed-list input[type="checkbox"]:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+#app-content.tc-app--settings .tc-suppressed-list code {
+	flex: 1 1 14rem;
+	min-width: 0;
+	font-family: var(--tc-mono);
+	font-size: var(--tc-fs-sm);
+	overflow-wrap: anywhere;
+}
+/* Reply-routing help is operational guidance, not prose runoff: a compact
+   definition card with one scenario per row and wrappable envelope values. */
+#app-content.tc-app--settings .tc-imap-routing-help {
+	display: grid;
+	margin: var(--tc-space-2) 0 0;
+	padding: 0;
+	border: 1px solid var(--tc-border);
+	border-radius: var(--tc-radius-md);
+	background: var(--tc-bg-soft);
+	overflow: hidden;
+}
+#app-content.tc-app--settings .tc-imap-routing-help > div {
+	display: grid;
+	grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+	gap: var(--tc-space-1) var(--tc-space-4);
+	padding: var(--tc-space-3);
+	border-bottom: 1px solid var(--tc-border);
+}
+#app-content.tc-app--settings .tc-imap-routing-help > div:last-child {
+	border-bottom: 0;
+}
+#app-content.tc-app--settings .tc-imap-routing-help dt {
+	min-width: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+#app-content.tc-app--settings .tc-imap-routing-help dd {
+	min-width: 0;
+	margin: 0;
+	line-height: var(--tc-line-base);
+	overflow-wrap: anywhere;
+}
+#app-content.tc-app--settings .tc-imap-routing-help dd code {
+	display: inline-block;
+	max-width: 100%;
+	margin-inline-end: var(--tc-space-2);
+	padding: 0 var(--tc-space-1);
+	border-radius: var(--tc-radius-sm);
+	background: color-mix(in srgb, var(--color-main-background) 88%, var(--color-main-text) 12%);
+	font-family: var(--tc-mono);
+	font-size: var(--tc-fs-sm);
+	overflow-wrap: anywhere;
+}
+@media (max-width: 519.98px) {
+	#app-content.tc-app--settings .tc-imap-routing-help > div {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (min-width: 769px) {
+	#app-content.tc-app--settings .tc-imap-relay-table .tc-imap-relay-dmarc-cell {
+		text-align: center;
+	}
+	#app-content.tc-app--settings .tc-imap-relay-table .tc-imap-relay-dmarc-cell input[type="checkbox"] {
+		margin: 0;
+	}
 }
 /* Inbound-mail status facts — two-column definition list */
 #app-content.tc-app--settings .tc-imap-status-facts {

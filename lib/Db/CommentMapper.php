@@ -17,6 +17,12 @@ use OCP\IDBConnection;
 
 /**
  * Comment mapper
+ *
+ * unique-conflict:ok entity writes are caller-owned: the only writer that
+ * sets inbound_msg_hash is TicketService::addCommentFromEmail(), which catches
+ * REASON_UNIQUE_CONSTRAINT_VIOLATION and converges through findByInboundMsgHash().
+ * This mapper's own bulk UPDATE statements never SET the unique inbound_msg_hash
+ * column, so they cannot hit hd_cmt_inb_hash_ux.
  */
 class CommentMapper extends QBMapper
 {
