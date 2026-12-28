@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Tests\Integration;
 
+use OCA\Ticketcheck\Db\GuestIdentity;
+use OCA\Ticketcheck\Db\GuestIdentityMapper;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Db\TicketMapper;
@@ -39,6 +41,7 @@ final class OutboundMailBudgetIntegrationTest extends TestCase
 	private ?string $liveRecipient = null;
 	private ?int $liveTicketId = null;
 	private ?string $liveUserId = null;
+	private ?int $liveIdentityId = null;
 	/** @var list<string> */
 	private array $payloadMarkers = [];
 
@@ -91,6 +94,13 @@ final class OutboundMailBudgetIntegrationTest extends TestCase
 				try {
 					$user = \OCP\Server::get(IUserManager::class)->get($this->liveUserId);
 					$user?->delete();
+				} catch (\Throwable) {
+				}
+			}
+			if ($this->liveIdentityId !== null) {
+				try {
+					$identities = \OCP\Server::get(GuestIdentityMapper::class);
+					$identities->delete($identities->find($this->liveIdentityId));
 				} catch (\Throwable) {
 				}
 			}
@@ -264,6 +274,15 @@ final class OutboundMailBudgetIntegrationTest extends TestCase
 		$this->liveRecipient = $recipient;
 		$this->recipientHashes[] = hash('sha256', strtolower($recipient));
 
+		$identity = new GuestIdentity();
+		$identity->setEmail($recipient);
+		$identity->setDisplayName('Live Customer');
+		$identity->setStatus('active');
+		$identity->setCreatedAt(new \DateTime());
+		$identity->setCreatedBy('it-fixture');
+		$identity = \OCP\Server::get(GuestIdentityMapper::class)->insert($identity);
+		$this->liveIdentityId = (int)$identity->getId();
+
 		$ticket = new Ticket();
 		$ticket->setTicketNumber('LIVE-' . strtoupper(substr($this->actor, -8)));
 		$ticket->setTitle('Live outbound budget proof');
@@ -275,7 +294,9 @@ final class OutboundMailBudgetIntegrationTest extends TestCase
 		$ticket->setStatus(Ticket::STATUS_NEW);
 		$ticket->setCreatedAt(new \DateTime());
 		$ticket->setUpdatedAt(new \DateTime());
-		$ticket->setCreatedBy($uid);
+		// The recipient is a claimed portal creator, not the account-less raw
+		// customer leg: this end-to-end proof exercises the generic pair budget.
+		$ticket->setCreatedBy('portal:' . $identity->getId());
 		$ticket->setCreatedByGuest(false);
 		$ticket = \OCP\Server::get(TicketMapper::class)->insert($ticket);
 		$ticketId = (int)$ticket->getId();
