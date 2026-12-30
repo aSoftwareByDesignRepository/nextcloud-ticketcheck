@@ -15602,6 +15602,42 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 #app-content.tc-app--project-detail .tc-project-detail-ticket-card__actions {
 	margin-top: var(--tc-space-3);
 }
+/* #41: the recent-tickets table renders the shared staff tickets-table
+   partial with the full triage column set (requester/category/assignee).
+   The fixed-vocabulary columns need a readable floor; .tc-table-wrap owns
+   the horizontal scroll below it and the ≤640px rule swaps to cards. */
+#app-content.tc-app--project-detail table.tc-project-detail-tickets-table {
+	min-width: 62rem;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tc-space-1);
+	min-width: 0;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link,
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-text {
+	font-weight: 600;
+	color: var(--color-main-text, var(--tc-text));
+	text-decoration: none;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link:hover,
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link:focus-visible {
+	color: var(--tc-accent-ink, var(--color-primary-element, var(--tc-primary)));
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link:focus-visible {
+	outline: 2px solid var(--color-primary-element, var(--tc-primary));
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__assignee {
+	white-space: normal;
+	word-break: break-word;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__actions {
+	text-align: end;
+}
 #app-content.tc-app--project-detail .tc-project-detail-revoke-label {
 	margin-inline-start: var(--tc-space-2);
 }
@@ -16626,12 +16662,19 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 #app-content.tc-app .tc-kanban__status-select {
 	display: block;
 	-webkit-appearance: none;
+	-moz-appearance: none;
 	appearance: none;
 	width: auto;
 	min-width: 6.5rem;
 	max-width: 8.5rem;
 	min-height: var(--tc-touch-min, 44px);
 	margin: 0;
+	/* #43: core NC paints its own triangle via the `background` shorthand
+	   on select; appearance:none alone does not remove that background
+	   image in every engine. Longhand reset keeps the custom chevron span
+	   as the sole indicator. Do NOT use the bare `background:` shorthand
+	   here — select-chevron-contract fails it. */
+	background-image: none;
 	padding: 0.35rem 2rem 0.35rem 1.7rem;
 	border: 1px solid color-mix(in srgb, var(--tc-kanban-accent) 38%, var(--tc-border, var(--color-border)));
 	border-radius: var(--tc-radius-pill, 999px);
@@ -16642,6 +16685,10 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 	line-height: 1.2;
 	cursor: pointer;
 	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+/* Legacy Edge/IE native arrow (Chromium Edge ignores it, harmless). */
+#app-content.tc-app .tc-kanban__status-select::-ms-expand {
+	display: none;
 }
 #app-content.tc-app .tc-kanban__status-select:hover {
 	border-color: color-mix(in srgb, var(--tc-kanban-accent) 60%, var(--tc-border, var(--color-border)));
@@ -16726,6 +16773,190 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 @media (min-width: 1025px) {
 	#app-content.tc-app--tickets-kanban .tc-kanban {
 		min-width: 52rem;
+	}
+}
+
+/* ============================================================
+   #42 Collapsed Done rail (hide_done=1 + empty closed column)
+   The rail keeps the real [data-kanban-status] section, h2,
+   count node and [data-kanban-cards] list (all DnD/count hooks
+   survive); only presentation compacts. Desktop = slim vertical
+   rail in a flex row; <=1024px the rail stays inside the existing
+   grid as a compact cell; <=768px it becomes a full-width strip.
+   ============================================================ */
+#app-content.tc-app .tc-kanban__column--rail .tc-kanban__cards {
+	/* Drop listeners live on the column <section>; the JS rail
+	   branch removes the moved card instead of appending it here,
+	   so the list itself never needs to be visible. */
+	display: none;
+}
+#app-content.tc-app .tc-kanban__column--rail .tc-kanban__count {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.5rem;
+	padding: 0 0.4rem;
+	border-radius: var(--tc-radius-pill, 999px);
+	background-color: var(--tc-kanban-header-bg);
+	font-size: var(--tc-fs-xs, 0.75rem);
+	line-height: 1.5;
+}
+#app-content.tc-app .tc-kanban__rail-body {
+	display: flex;
+	align-items: center;
+	gap: var(--tc-space-2);
+	padding: var(--tc-space-2) var(--tc-space-3);
+}
+#app-content.tc-app .tc-kanban__rail-hint {
+	flex: 1 1 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	color: var(--tc-success-element, #46ba61);
+}
+#app-content.tc-app .tc-kanban__rail-hint svg {
+	width: 1.35rem;
+	height: 1.35rem;
+}
+#app-content.tc-app .tc-kanban__rail-expand {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--tc-touch-min, 44px);
+	min-width: var(--tc-touch-min, 44px);
+	min-height: var(--tc-touch-min, 44px);
+	padding: 0;
+	border: 1px solid var(--tc-kanban-border);
+	border-radius: var(--tc-radius-pill, 999px);
+	background-color: var(--color-main-background, var(--tc-bg-card));
+	color: var(--tc-muted, var(--color-text-maxcontrast));
+	text-decoration: none;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+#app-content.tc-app .tc-kanban__rail-expand svg {
+	width: 1.15rem;
+	height: 1.15rem;
+}
+#app-content.tc-app .tc-kanban__rail-expand:hover {
+	color: var(--color-main-text, var(--tc-text));
+	border-color: color-mix(in srgb, var(--tc-kanban-accent) 55%, var(--tc-border, var(--color-border)));
+	background-color: var(--tc-kanban-header-bg);
+}
+#app-content.tc-app .tc-kanban__rail-expand:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9);
+	outline-offset: -2px;
+}
+/* Programmatic focus handoff after a card is closed into the rail. */
+#app-content.tc-app .tc-kanban__column--rail:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9);
+	outline-offset: -2px;
+}
+/* The shared dragover outline already paints the rail; add a tint so
+   the small target is unmistakable while a card is dragged over it. */
+#app-content.tc-app .tc-kanban__column--rail.tc-kanban__column--dragover {
+	background-color: color-mix(in srgb, var(--color-primary-element, #0082c9) 10%, var(--tc-kanban-body-bg));
+}
+#app-content.tc-app .tc-kanban__column--rail.tc-kanban__column--dragover .tc-kanban__rail-hint {
+	color: var(--color-primary-element, #0082c9);
+}
+/* Mobile: rail becomes one slim full-width horizontal strip. The
+   board stays the existing 1-column grid (min-width:0) so the page
+   never gains horizontal overflow at 390px. */
+@media (max-width: 768.98px) {
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--tc-space-2);
+		padding: var(--tc-space-2);
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-header {
+		flex: 0 1 auto;
+		min-width: 0;
+		padding: 0;
+		border-bottom: 0;
+		background-color: transparent;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-title {
+		flex-wrap: nowrap;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-label {
+		flex: 0 1 auto;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-body {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 0;
+	}
+}
+/* Desktop: board is a flex row — active columns share the freed width,
+   the rail keeps a fixed 3.5rem vertical strip. */
+@media (min-width: 1025px) {
+	#app-content.tc-app .tc-kanban--done-rail {
+		display: flex;
+		align-items: stretch;
+		gap: var(--tc-space-3);
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column:not(.tc-kanban__column--rail) {
+		flex: 1 1 0;
+		min-width: 0;
+		width: auto;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail {
+		flex: 0 0 3.5rem;
+		width: 3.5rem;
+		min-width: 3.5rem;
+		flex-direction: column;
+		padding: 0;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-header {
+		display: flex;
+		justify-content: center;
+		padding: var(--tc-space-2) 0;
+		border-bottom: 0;
+		background-color: transparent;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-title {
+		flex-direction: column;
+		flex-wrap: nowrap;
+		gap: var(--tc-space-1);
+		text-align: center;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-label {
+		flex: 0 0 auto;
+		max-height: 14rem;
+		overflow: hidden;
+		writing-mode: vertical-rl;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-body {
+		flex: 1 1 auto;
+		flex-direction: column;
+		align-items: stretch;
+		min-height: 0;
+		padding: 0 0 var(--tc-space-2);
+		gap: var(--tc-space-2);
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-hint {
+		flex: 1 1 auto;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-expand {
+		width: 100%;
+		border: 0;
+		border-top: 1px solid var(--tc-kanban-border);
+		border-radius: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#app-content.tc-app .tc-kanban__rail-expand,
+	#app-content.tc-app .tc-kanban__rail-hint,
+	#app-content.tc-app .tc-kanban__column--rail {
+		transition: none;
 	}
 }
 

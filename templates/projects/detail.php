@@ -194,92 +194,43 @@ $customerDetailHref = ($customerIdForLink > 0 && !empty($_['isAdmin']))
                         </div>
                     </div>
                 <?php else: ?>
+                    <?php
+                    // #41: same shared tickets table partial as /tickets,
+                    // configured for the project surface: no bulk select and
+                    // no project column (the page is already project-scoped),
+                    // requester/category/assignee triage columns on, badge-only
+                    // status, and no whole-row click — the explicit View
+                    // action navigates. The legacy project data hooks are
+                    // passed through as extra classes/attributes.
+                    $_['tickets'] = $recentTickets;
+                    $_['assigneeNameMap'] = is_array($_['assigneeNameMap'] ?? null) ? $_['assigneeNameMap'] : [];
+                    $_['categoryLabelMap'] = is_array($_['categoryLabelMap'] ?? null) ? $_['categoryLabelMap'] : [];
+                    $_['statusLabelMap'] = is_array($_['statusLabelMap'] ?? null) ? $_['statusLabelMap'] : [];
+                    $_['showSelect'] = false;
+                    $_['showProject'] = false;
+                    $_['showRequester'] = true;
+                    $_['showCreated'] = true;
+                    $_['showCategory'] = true;
+                    $_['showStatus'] = true;
+                    $_['showPriority'] = true;
+                    $_['showAssignee'] = true;
+                    $_['showActions'] = true;
+                    $_['showDescription'] = false;
+                    $_['showColgroup'] = false;
+                    $_['rowClickable'] = false;
+                    $_['tableExtraClass'] = 'tc-project-detail-tickets-table';
+                    $_['cardsExtraClass'] = 'tc-project-detail-ticket-cards';
+                    $_['rowExtraClass'] = 'tc-project-detail-ticket-row';
+                    $_['cardExtraClass'] = 'tc-project-detail-ticket-card';
+                    $_['titleCellExtraClass'] = 'tc-project-detail-tickets-table__title';
+                    $_['numberExtraClass'] = 'tc-project-detail-tickets-table__num';
+                    $_['cardNumberExtraClass'] = 'tc-project-detail-ticket-card__num';
+                    $_['rowDataHookName'] = 'data-project-detail-ticket-row';
+                    $_['tableCaption'] = $l->t('recent_tickets');
+                    $_['cardsAriaLabel'] = $l->t('recent_tickets');
+                    ?>
                     <div class="tc-project-detail-tickets">
-                        <div class="tc-table-wrap">
-                            <table class="helpdesk-table tc-table tc-project-detail-tickets-table"><!-- tablecards:ok — mobile mirror: tc-list-cards sibling below -->
-                                <caption class="tc-sr-only"><?php p($l->t('recent_tickets')); ?></caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col"><?php p($l->t('title')); ?></th>
-                                        <th scope="col"><?php p($l->t('status')); ?></th>
-                                        <th scope="col"><?php p($l->t('priority')); ?></th>
-                                        <th scope="col"><?php p($l->t('created')); ?></th>
-                                        <th scope="col"><?php p($l->t('actions')); ?></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($recentTickets as $ticket): ?>
-                                        <?php
-                                        $tid = $ticket->getId();
-                                        $st = $ticket->getStatus();
-                                        $statusCss = $st === 'working' ? 'in-progress' : str_replace('_', '-', $st);
-                                        $statusL10nKey = $st === 'working' ? 'in_progress' : $st;
-                                        $createdAt = $ticket->getCreatedAt();
-                                        $createdLabel = $localeFormat !== null
-                                            ? $localeFormat->formatDate($createdAt->format('Y-m-d'), 'medium', $l)
-                                            : $createdAt->format('Y-m-d');
-                                        $showTicketHref = $_['urlGenerator']->linkToRoute('ticketcheck.ticket.show', ['id' => $tid]);
-                                        ?>
-                                        <tr class="tc-project-detail-ticket-row" data-project-detail-ticket-row="<?php p((string)$tid); ?>">
-                                            <th scope="row" class="tc-project-detail-tickets-table__title">
-                                                <a class="tc-link" href="<?php p($showTicketHref); ?>"><?php p($ticket->getTitle()); ?></a>
-                                                <span class="tc-project-detail-tickets-table__num" aria-hidden="true">#<?php p($ticket->getTicketNumber()); ?></span>
-                                            </th>
-                                            <td>
-                                                <span class="helpdesk-badge helpdesk-badge--<?php p($statusCss); ?>"
-                                                    aria-label="<?php p($l->t('status') . ': ' . $l->t('status_' . $statusL10nKey)); ?>">
-                                                    <?php p($l->t('status_' . $statusL10nKey)); ?>
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <span class="helpdesk-badge helpdesk-badge--priority-<?php p($ticket->getPriority()); ?>"
-                                                    aria-label="<?php p($l->t('priority') . ': ' . $l->t('priority_' . $ticket->getPriority())); ?>">
-                                                    <?php p($l->t('priority_' . $ticket->getPriority())); ?>
-                                                </span>
-                                            </td>
-                                            <td><?php p($createdLabel); ?></td>
-                                            <td>
-                                                <a href="<?php p($showTicketHref); ?>" class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm"><?php p($l->t('view')); ?></a>
-                                            </td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                        <ul class="tc-list-cards tc-project-detail-ticket-cards" aria-label="<?php p($l->t('recent_tickets')); ?>">
-                            <?php foreach ($recentTickets as $ticket): ?>
-                                <?php
-                                $tid = $ticket->getId();
-                                $st = $ticket->getStatus();
-                                $statusCss = $st === 'working' ? 'in-progress' : str_replace('_', '-', $st);
-                                $statusL10nKey = $st === 'working' ? 'in_progress' : $st;
-                                $createdAt = $ticket->getCreatedAt();
-                                $createdLabel = $localeFormat !== null
-                                    ? $localeFormat->formatDate($createdAt->format('Y-m-d'), 'medium', $l)
-                                    : $createdAt->format('Y-m-d');
-                                $showTicketHref = $_['urlGenerator']->linkToRoute('ticketcheck.ticket.show', ['id' => $tid]);
-                                $viewLabel = $l->t('view_ticket_details');
-                                ?>
-                                <li class="tc-card helpdesk-card tc-project-detail-ticket-card tc-project-detail-ticket-card--clickable" data-project-detail-ticket-row="<?php p((string)$tid); ?>">
-                                    <a class="tc-project-detail-ticket-card__hit" href="<?php p($showTicketHref); ?>" aria-label="<?php p($viewLabel . ': ' . $ticket->getTitle()); ?>">
-                                        <span class="tc-project-detail-ticket-card__body">
-                                            <span class="tc-project-detail-ticket-card__title"><?php p($ticket->getTitle()); ?></span>
-                                            <span class="helpdesk-text-muted tc-project-detail-ticket-card__num">#<?php p($ticket->getTicketNumber()); ?></span>
-                                            <span class="tc-project-detail-ticket-card__badges">
-                                                <span class="helpdesk-badge helpdesk-badge--<?php p($statusCss); ?>"><?php p($l->t('status_' . $statusL10nKey)); ?></span>
-                                                <span class="helpdesk-badge helpdesk-badge--priority-<?php p($ticket->getPriority()); ?>"><?php p($l->t('priority_' . $ticket->getPriority())); ?></span>
-                                            </span>
-                                            <span class="helpdesk-text-muted tc-project-detail-ticket-card__meta"><?php p($l->t('created')); ?>: <?php p($createdLabel); ?></span>
-                                        </span>
-                                        <span class="tc-project-detail-ticket-card__actions" aria-hidden="true">
-                                            <span class="helpdesk-btn helpdesk-btn--secondary helpdesk-btn--sm helpdesk-btn--icon tc-project-detail-ticket-card__eye">
-                                                <?php print_unescaped(IconCatalog::render('eye')); ?>
-                                            </span>
-                                        </span>
-                                    </a>
-                                </li>
-                            <?php endforeach; ?>
-                        </ul>
+                        <?php include __DIR__ . '/../common/tickets-table.php'; ?>
                     </div>
                 <?php endif; ?>
             </section>

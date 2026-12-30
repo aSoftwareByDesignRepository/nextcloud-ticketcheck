@@ -79,6 +79,17 @@ test('status select renders as a status pill', () => {
 	)
 })
 
+test('status select resets the core background arrow (issue #43 double chevron)', () => {
+	const body = ruleBody('#app-content.tc-app .tc-kanban__status-select')
+	assert.match(body, /appearance:\s*none/, 'native appearance must stay suppressed')
+	assert.match(body, /background-image:\s*none/, 'core select background arrow must be removed so the custom chevron is the only indicator')
+	// Longhands only: the select-chevron contract fails the bare background:
+	// shorthand on select-matching rules.
+	assert.doesNotMatch(body, /(^|;)\s*background\s*:/, 'select rule must not use the bare background shorthand')
+	const msExpand = ruleBody('#app-content.tc-app .tc-kanban__status-select::-ms-expand')
+	assert.match(msExpand, /display:\s*none/, 'legacy ::-ms-expand arrow must be hidden')
+})
+
 test('ticket link inside a kanban card carries no card chrome', () => {
 	const body = ruleBody('#app-content.tc-app .tc-kanban__card .tc-card')
 	assert.match(body, /border:\s*0/, 'inner link must not draw a second border')
