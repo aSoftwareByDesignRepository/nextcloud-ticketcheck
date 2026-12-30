@@ -64,6 +64,13 @@ module.exports = async function globalSetup() {
 	const base = (process.env.E2E_BASE || 'http://127.0.0.1:8081').replace(/\/$/, '');
 	const loginUrl = process.env.E2E_LOGIN_URL || `${base}/index.php/login`;
 	const authDir = path.resolve(__dirname, '..', '.auth');
+	const requireAuth = /^(1|true|yes)$/i.test(process.env.E2E_REQUIRE_AUTH || '');
+	const failedLogins = [];
+	const noteLogin = (label, ok) => {
+		if (!ok) {
+			failedLogins.push(label);
+		}
+	};
 
 	const agentUser = process.env.E2E_USER;
 	const agentPass = process.env.E2E_PASSWORD || process.env.E2E_PASS;
@@ -81,6 +88,7 @@ module.exports = async function globalSetup() {
 		if (ok) {
 			process.env.E2E_STORAGE_STATE = outputPath;
 		}
+		noteLogin('agent', ok);
 	}
 
 	const guestUser = process.env.E2E_GUEST_USER;
@@ -99,6 +107,7 @@ module.exports = async function globalSetup() {
 		if (ok) {
 			process.env.E2E_GUEST_STORAGE_STATE = outputPath;
 		}
+		noteLogin('guest', ok);
 	}
 
 	const requesterUser = process.env.E2E_REQUESTER_USER;
@@ -117,6 +126,7 @@ module.exports = async function globalSetup() {
 		if (ok) {
 			process.env.E2E_REQUESTER_STORAGE_STATE = outputPath;
 		}
+		noteLogin('requester', ok);
 	}
 
 	const extraFixtures = [
@@ -124,6 +134,9 @@ module.exports = async function globalSetup() {
 		['REQUESTEREMPTY', 'requesterempty'],
 		['DUALROLE', 'dualrole'],
 		['PROJECTMEMBER', 'projectmember'],
+		// Unaliased NC guest for the portal password-mutation proof. Do not
+		// reuse E2E_GUEST_* here: migration-aliased guests are refused by design.
+		['NCGUEST', 'ncguest'],
 	];
 	for (const [envLabel, label] of extraFixtures) {
 		const user = process.env[`E2E_${envLabel}_USER`];
@@ -138,5 +151,9 @@ module.exports = async function globalSetup() {
 		if (ok) {
 			process.env[`E2E_${envLabel}_STORAGE_STATE`] = outputPath;
 		}
+		noteLogin(label, ok);
+	}
+	if (requireAuth && failedLogins.length > 0) {
+		throw new Error(`E2E_REQUIRE_AUTH=1: fixture login failed for ${failedLogins.join(', ')} — reseed/reset the documented e2e users instead of running on stale storage states`);
 	}
 };

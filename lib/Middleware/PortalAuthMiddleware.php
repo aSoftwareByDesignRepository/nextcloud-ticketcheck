@@ -21,8 +21,10 @@ namespace OCA\Ticketcheck\Middleware;
 use OCA\Ticketcheck\Exception\PortalAuthRequiredException;
 use OCA\Ticketcheck\Exception\NcGuestLoginRetiredException;
 use OCA\Ticketcheck\Exception\PortalDoorClosedException;
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\PortalActorResolver;
+use OCA\Ticketcheck\Support\LocalRedirect;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
@@ -32,6 +34,7 @@ use OCP\AppFramework\Middleware;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\L10N\IFactory;
+use Psr\Log\LoggerInterface;
 
 class PortalAuthMiddleware extends Middleware
 {
@@ -51,6 +54,8 @@ class PortalAuthMiddleware extends Middleware
         private readonly IURLGenerator $urlGenerator,
         private readonly IFactory $l10nFactory,
         private readonly ?PermissionService $permissions = null,
+        private readonly ?InstanceBrandService $brand = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -130,6 +135,11 @@ class PortalAuthMiddleware extends Middleware
                 'pageTitle' => $l->t('portal_sign_in'),
                 'pageHelp' => '',
                 'reason' => $l->t('portal_external_access_off'),
+                // #37 AC-37-6: identity/guest sessions hitting a closed door
+                // still get the branded NC sign-in action (login route is
+                // outside /portal/**, so the gate cannot re-intercept).
+                'ncLoginUrl' => $this->coreLoginUrl(),
+                'instanceName' => $this->brandName(),
                 'l' => $l,
                 'urlGenerator' => $this->urlGenerator,
             ], 'guest');
@@ -141,9 +151,47 @@ class PortalAuthMiddleware extends Middleware
             if ($this->request->getMethod() !== 'GET' || str_contains($rest, '/api/')) {
                 return new JSONResponse(['ok' => false, 'error' => ['code' => 'AUTH_REQUIRED']], Http::STATUS_UNAUTHORIZED);
             }
+            // #37: with the guest door off, anonymous internal users must not
+            // be dead-ended on the guest login page — send them to the NC
+            // login with a local-only return target. Door on (or legacy manual
+            // construction without PermissionService) keeps the OTP login flow.
+            if ($this->permissions !== null && !$this->permissions->externalCustomerAccessEnabled()) {
+                $target = LocalRedirect::safeTarget($this->request->getRequestUri());
+                $this->logger?->info(
+                    '[portal-auth] Guest door off; anonymous GET redirected to Nextcloud login',
+                    [
+                        'reason' => 'external_access_off',
+                        // Sanitized local path+query only; null when the URI failed NN-01.
+                        'target' => $target,
+                    ],
+                );
+                $query = $target !== null ? ['redirect_url' => $target] : [];
+                return new RedirectResponse(
+                    $this->urlGenerator->linkToRoute('core.login.showLoginForm', $query)
+                );
+            }
             return new RedirectResponse($this->urlGenerator->linkToRoute('ticketcheck.portalAuth.login'));
         }
         throw $exception;
+    }
+
+    /**
+     * Core login URL carrying the validated current URI as redirect_url.
+     * When the current URI fails LocalRedirect validation the parameter is
+     * omitted rather than echoing an untrusted target (NN-01).
+     */
+    private function coreLoginUrl(): string
+    {
+        $target = LocalRedirect::safeTarget($this->request->getRequestUri());
+        return $this->urlGenerator->linkToRoute(
+            'core.login.showLoginForm',
+            $target !== null ? ['redirect_url' => $target] : []
+        );
+    }
+
+    private function brandName(): string
+    {
+        return $this->brand?->name() ?? InstanceBrandService::FALLBACK_NAME;
     }
 
     private function restPath(): ?string

@@ -23,6 +23,11 @@ use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFolder;
 use Psr\Log\LoggerInterface;
 
+/**
+ * unique-conflict:ok this service writes only helpdesk_kb_* rows through
+ * KBArticleMapper/KBCommentMapper. Despite the KBCommentMapper name, it never
+ * writes the unique-indexed helpdesk_comments table.
+ */
 class KnowledgeBaseService
 {
     private const KB_IMAGES_FOLDER = 'kb-images';

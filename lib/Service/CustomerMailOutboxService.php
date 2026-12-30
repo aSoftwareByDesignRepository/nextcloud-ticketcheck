@@ -34,6 +34,8 @@ final class CustomerMailOutboxService
 	public const KEY_PREFIX = MailOutboxMapper::CUSTOMER_MAIL_KEY_PREFIX;
 	public const MAX_ATTEMPTS = 5;
 
+	private readonly OutboundMailBudgetService $outboundMailBudget;
+
 	public function __construct(
 		private readonly MailOutboxMapper $outbox,
 		private readonly IMailer $mailer,
@@ -43,41 +45,107 @@ final class CustomerMailOutboxService
 		private readonly ?AttachmentDeliveryService $delivery = null,
 		private readonly ?IConfig $config = null,
 		private readonly ?IFactory $l10nFactory = null,
+		?OutboundMailBudgetService $outboundMailBudget = null,
 	) {
+		$this->outboundMailBudget = $outboundMailBudget ?? new OutboundMailBudgetService($outbox, $logger);
 	}
 
 	/**
 	 * Queue one envelope for later delivery. Returns the row id (null only for
 	 * an envelope with no single recipient).
 	 *
-	 * The key is unique per notification, not content-derived: two identical
-	 * notifications are two legitimate mails today, and collapsing them would
-	 * silently drop the second. The unique index fences racing inserts.
-	 */
-	/**
+	 * The key is deterministic for the exact recipient-visible edge. A repeat
+	 * trigger collides with the pending/sent queue row, while the pre-insert
+	 * `ombe:` budget reservation also closes cross-path races with synchronous
+	 * mail. Terminal failure re-keys the audit row so an explicit later retry
+	 * is not permanently blocked.
+	 *
 	 * @param list<int> $attachmentIds stored by reference - never the bytes
 	 */
 	public function enqueue(TicketMail $mail, ?int $ticketId, string $event, array $attachmentIds = []): ?int
 	{
-		if (count($mail->to) !== 1) {
+		if (count($mail->to) !== 1 || $mail->cc !== []) {
+			// The durable queue token shape authorizes exactly one recipient edge.
+			// Cc fanout must never become an unbudgeted side channel; synchronous
+			// transport sends budget every recipient instead.
 			return null;
 		}
 		$to = strtolower((string)array_key_first($mail->to));
 		$ticketPart = $ticketId !== null && $ticketId > 0 ? (string)$ticketId : '0';
-		$key = self::KEY_PREFIX . $ticketPart . ':' . $event . ':' . bin2hex(random_bytes(8));
+		$entityType = $mail->budget['entityType'];
+		$entityId = $mail->budget['entityId'];
+		if (($entityType === '' || $entityType === '-') && $entityId === null && $ticketId !== null && $ticketId > 0) {
+			// The queue row itself is ticket-scoped. A manually constructed
+			// envelope without an explicit entity must not collapse two separate
+			// tickets into one exact edge merely because subject/body match.
+			$entityType = 'ticket';
+			$entityId = $ticketId;
+		}
+		$kind = $mail->budget['kind'] !== '' && $mail->budget['kind'] !== 'unclassified' ? $mail->budget['kind'] : $event;
+		$eventHash = OutboundMailBudgetService::eventHash(
+			$kind,
+			$mail->budget['actor'],
+			$to,
+			$mail->budget['dedupeKey'],
+			$entityType,
+			$entityId,
+		);
+		$key = self::KEY_PREFIX . $ticketPart . ':' . substr($eventHash, 0, 32);
+
+		// Reserve before the queue row exists. If the row insert loses the race
+		// or fails, the just-created reservation is returned immediately.
+		$effectiveBudget = $mail->budget;
+		$effectiveBudget['kind'] = $kind;
+		$effectiveBudget['entityType'] = $entityType !== '' ? $entityType : '-';
+		$effectiveBudget['entityId'] = $entityId;
+
+		$expectedToken = OutboundMailBudgetService::eventKeyForHash($eventHash);
+		$reservationToken = trim((string)($mail->budget['reservationToken'] ?? ''));
+		$reservedHere = false;
+		if ($reservationToken !== '' && !hash_equals($expectedToken, $reservationToken)) {
+			// A token for another edge can never authorize this recipient-visible
+			// edge. Treat it as absent here and reserve the correct edge instead.
+			$reservationToken = '';
+		}
+		if ($reservationToken === '') {
+			// Do not consume a serialized reservation at queue time. Consumption
+			// is the pre-SMTP fence in the transport; queue rows re-prove or
+			// deterministically re-reserve there after process restarts.
+			$reservationToken = (string)$this->outboundMailBudget->reserve(
+				$kind,
+				$mail->budget['actor'],
+				$to,
+				$mail->budget['dedupeKey'],
+				$entityType,
+				$entityId,
+			);
+			$reservedHere = $reservationToken !== '';
+		}
+		if ($reservationToken === '') {
+			return null;
+		}
+
 		$row = new MailOutbox();
 		$row->setIdempotencyKey($key);
 		$row->setToEmail($to);
 		$row->setTemplate(self::TEMPLATE);
-		$row->setPayload(self::payloadFor($mail, $attachmentIds));
+		$row->setPayload(self::payloadFor($mail, $attachmentIds, $reservationToken, $effectiveBudget));
 		$row->setStatus('pending');
 		$row->setAttempts(0);
 		$row->setCreatedAt(new \DateTime());
 		try {
 			return (int)$this->outbox->insert($row)->getId();
 		} catch (\OCP\DB\Exception $e) {
+			if ($reservedHere) {
+				$this->outboundMailBudget->release($reservationToken);
+			}
 			if ($e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-				return null; // raced enqueue — the unique key kept one row
+				return null; // exact-edge dedupe — the unique key kept one row
+			}
+			throw $e;
+		} catch (\Throwable $e) {
+			if ($reservedHere) {
+				$this->outboundMailBudget->release($reservationToken);
 			}
 			throw $e;
 		}
@@ -107,7 +175,15 @@ final class CustomerMailOutboxService
 			}
 			try {
 				$mail = $this->withResolvedAttachments($decoded['mail'], $decoded['attachmentIds']);
-				$this->transport()->send($mail);
+				if (!$this->transport()->send($mail)) {
+					// Deliberate duplicate/budget suppression is terminal for this
+					// queue row. Re-key it so a later explicit retry can reserve a
+					// fresh edge once the budget window has moved.
+					$this->outbox->markFailed($id, $epoch, true, 'budget_suppressed');
+					$this->outbox->rekeyTerminalCustomerRow($id, 'custfail:' . $id . ':' . bin2hex(random_bytes(6)));
+					$result['failed']++;
+					continue;
+				}
 				$this->outbox->markSent($id, $epoch);
 				$result['sent']++;
 			} catch (\Throwable $e) {
@@ -118,7 +194,11 @@ final class CustomerMailOutboxService
 					'attempt' => $epoch,
 					'exception' => $e,
 				]);
-				$this->outbox->markFailed($id, $epoch, $epoch >= self::MAX_ATTEMPTS, 'send_error');
+				$terminal = $epoch >= self::MAX_ATTEMPTS;
+				$this->outbox->markFailed($id, $epoch, $terminal, 'send_error');
+				if ($terminal) {
+					$this->outbox->rekeyTerminalCustomerRow($id, 'custfail:' . $id . ':' . bin2hex(random_bytes(6)));
+				}
 				$result['deferred']++;
 			}
 		}
@@ -126,25 +206,53 @@ final class CustomerMailOutboxService
 		return $result;
 	}
 
-	/** Cancel pending queued mail for a deleted ticket (AC-4). */
+	/**
+	 * Cancel pending queued mail for a deleted ticket (AC-4), returning only
+	 * reservations whose rows really reached the cancelled state. The re-read
+	 * is the race fence: a worker that claimed the row first must not have its
+	 * in-flight SMTP reservation released underneath it.
+	 */
 	public function cancelForTicket(int $ticketId): int
 	{
-		return $this->outbox->cancelPendingByKeyPrefix(self::KEY_PREFIX . $ticketId . ':');
+		$prefix = self::KEY_PREFIX . $ticketId . ':';
+		$candidates = $this->outbox->findPendingByKeyPrefix($prefix);
+		$cancelled = $this->outbox->cancelPendingByKeyPrefix($prefix);
+		if ($cancelled === 0 || $candidates === []) {
+			return $cancelled;
+		}
+
+		foreach ($candidates as $candidate) {
+			try {
+				$current = $this->outbox->find((int)$candidate->getId());
+			} catch (\Throwable) {
+				$current = null;
+			}
+			if ($current === null || $current->getStatus() !== 'cancelled') {
+				continue;
+			}
+			$payload = json_decode((string)$candidate->getPayload(), true);
+			$token = is_array($payload) ? trim((string)($payload['budget']['reservationToken'] ?? '')) : '';
+			if ($token !== '') {
+				$this->outboundMailBudget->release($token);
+			}
+		}
+		return $cancelled;
 	}
 
 	private function transport(): MailTransport
 	{
 		if ($this->inboundSmtp !== null && $this->inboundSmtp->mailboxSmtpActive()) {
-			return new MailboxSmtpTransport($this->inboundSmtp);
+			return new MailboxSmtpTransport($this->inboundSmtp, $this->outboundMailBudget);
 		}
 
-		return new InstanceMailerTransport($this->mailer);
+		return new InstanceMailerTransport($this->mailer, $this->outboundMailBudget);
 	}
 
 	/**
 	 * @param list<int> $attachmentIds
+	 * @param array{kind:string,actor:string,dedupeKey:string,entityType:string,entityId:?int,reservationToken?:string}|null $effectiveBudget
 	 */
-	private static function payloadFor(TicketMail $mail, array $attachmentIds = []): string
+	private static function payloadFor(TicketMail $mail, array $attachmentIds = [], string $reservationToken = '', ?array $effectiveBudget = null): string
 	{
 		$ids = [];
 		foreach ($attachmentIds as $attachmentId) {
@@ -152,6 +260,11 @@ final class CustomerMailOutboxService
 			if ($attachmentId > 0) {
 				$ids[$attachmentId] = true;
 			}
+		}
+
+		$budget = $effectiveBudget ?? $mail->budget;
+		if ($reservationToken !== '') {
+			$budget['reservationToken'] = $reservationToken;
 		}
 
 		return json_encode([
@@ -163,6 +276,7 @@ final class CustomerMailOutboxService
 			'headers' => $mail->headers,
 			'from' => $mail->from,
 			'fromName' => $mail->fromName,
+			'budget' => $budget,
 			// Files ride by reference only; the drain re-resolves them.
 			'attachment_ids' => array_keys($ids),
 		], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}';
@@ -172,8 +286,7 @@ final class CustomerMailOutboxService
 	 * Re-resolve attachment ids at send time (PM-07-AC5): a deleted or
 	 * unreadable file degrades to one omission line, the mail still goes.
 	 * Budget and per-file rules are Wave 0's (MailAttachmentService).
-	 */
-	/**
+	 *
 	 * @param list<int> $ids
 	 */
 	private function withResolvedAttachments(TicketMail $mail, array $ids): TicketMail
@@ -244,6 +357,7 @@ final class CustomerMailOutboxService
 			$mail->headers,
 			$mail->from,
 			$mail->fromName,
+			$mail->budget,
 		);
 	}
 
@@ -274,6 +388,7 @@ final class CustomerMailOutboxService
 				is_array($data['headers'] ?? null) ? $data['headers'] : [],
 				(string)($data['from'] ?? ''),
 				(string)($data['fromName'] ?? ''),
+				is_array($data['budget'] ?? null) ? $data['budget'] : [],
 			),
 			'attachmentIds' => $attachmentIds,
 		];

@@ -7,6 +7,7 @@ namespace OCA\Ticketcheck\Listener;
 use OCA\Ticketcheck\AppInfo\Application;
 use OCA\Ticketcheck\Service\CSPService;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
@@ -45,6 +46,7 @@ class EnrichTemplateShellContext implements IEventListener
 		private IFactory $l10nFactory,
 		private IUserSession $userSession,
 		private IRequest $request,
+		private ?InstanceBrandService $instanceBrand = null,
 	) {
 	}
 
@@ -57,6 +59,15 @@ class EnrichTemplateShellContext implements IEventListener
 		$response = $event->getResponse();
 		if (!$response instanceof TemplateResponse || $response->getApp() !== Application::APP_ID) {
 			return;
+		}
+
+		// #38: one resolved instance brand name for every Ticketcheck template.
+		// Values explicitly supplied by a controller/middleware win; this also
+		// covers the early-return branches below (redirect, skipped shells).
+		$brandParams = $response->getParams();
+		if (!is_string($brandParams['instanceName'] ?? null) || trim($brandParams['instanceName']) === '') {
+			$brandParams['instanceName'] = $this->instanceName();
+			$response->setParams($brandParams);
 		}
 
 		$template = $response->getTemplateName();
@@ -353,6 +364,15 @@ class EnrichTemplateShellContext implements IEventListener
 		$params['showGuestLanguageSwitcher'] = $show;
 		$params['guestLanguageOptions'] = $show ? $this->localeFormat->guestLanguageOptions() : [];
 		return $params;
+	}
+
+	/**
+	 * Resolved themed instance name (#38); the optional dependency keeps
+	 * legacy manual listener constructions working in unit tests.
+	 */
+	private function instanceName(): string
+	{
+		return $this->instanceBrand?->name() ?? InstanceBrandService::FALLBACK_NAME;
 	}
 
 	/**

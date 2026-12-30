@@ -65,7 +65,7 @@ const READY = {
 	'export': { current: '.tc-export, .helpdesk-form-control' },
 	'settings-about': { current: '.helpdesk-card, .tc-shell' },
 	'settings-access': { current: '.helpdesk-card, .tc-shell' },
-	'settings-access-requesters': { populated: '#app-access-helpdesk-requesters' },
+	'settings-access-requesters': { populated: '#app-access-requester-groups-chips li' },
 	'settings-inbound': { current: '.helpdesk-card, .tc-shell' },
 	'settings-inbound-review': { populated: '.tc-inbound-review-text, .helpdesk-table', empty: '.helpdesk-empty' },
 	'settings-categories': { populated: '.helpdesk-table, .tc-table-wrap, .helpdesk-card' },
@@ -320,10 +320,26 @@ test.describe('TicketCheck screenshot matrix (ATLAS §VISUAL)', () => {
 	test.afterAll(async () => {
 		{
 			fs.mkdirSync(OUT, { recursive: true });
+			let manifestShots = capturedFiles;
+			const manifestPath = path.join(OUT, '_screenshot-matrix-manifest.json');
+			if (SURFACE_FILTER.length && fs.existsSync(manifestPath)) {
+				try {
+					const prior = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+					if (Array.isArray(prior.shots)) {
+						const byFile = new Map(prior.shots.filter((row) => row && typeof row.file === 'string').map((row) => [row.file, row]));
+						for (const row of capturedFiles) {
+							byFile.set(row.file, row);
+						}
+						manifestShots = Array.from(byFile.values());
+					}
+				} catch {
+					manifestShots = capturedFiles;
+				}
+			}
 			fs.writeFileSync(
-				path.join(OUT, '_screenshot-matrix-manifest.json'),
+				manifestPath,
 				JSON.stringify(
-					{ lane: 'ds_chrome', stage: 'craft', spec: 'capture-screenshot-matrix', shots: capturedFiles },
+					{ lane: 'ds_chrome', stage: 'craft', spec: 'capture-screenshot-matrix', shots: manifestShots },
 					null,
 					2,
 				),
@@ -379,6 +395,17 @@ test.describe('TicketCheck screenshot matrix (ATLAS §VISUAL)', () => {
 					const dialogDriver = DIALOG_DRIVERS[surface.id]?.[state];
 					if (dialogDriver) {
 						await dialogDriver(page);
+					}
+					if (surface.frameSelector) {
+						const frame = page.locator(surface.frameSelector).first();
+						await frame.waitFor({ state: 'visible', timeout: 10_000 });
+						await frame.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+						await page.waitForTimeout(150);
+						const inViewport = await frame.evaluate((el) => {
+							const r = el.getBoundingClientRect();
+							return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+						});
+						expect(inViewport, `${surface.id} ${state} @${vp.name}: frame selector is outside the viewport`).toBeTruthy();
 					}
 					await shot(
 						page,

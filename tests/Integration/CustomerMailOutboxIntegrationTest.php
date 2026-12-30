@@ -7,6 +7,7 @@ namespace OCA\Ticketcheck\Tests\Integration;
 use OCA\Ticketcheck\Db\MailOutbox;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Service\CustomerMailOutboxService;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Service\TicketService;
 use OCA\Ticketcheck\Support\Mail\TicketMail;
 use OCP\IDBConnection;
@@ -22,6 +23,8 @@ final class CustomerMailOutboxIntegrationTest extends TestCase
 	private MailOutboxMapper $outbox;
 	private CustomerMailOutboxService $queue;
 	private string $marker;
+	private string $actor;
+	private string $entityType;
 
 	protected function setUp(): void
 	{
@@ -39,6 +42,9 @@ final class CustomerMailOutboxIntegrationTest extends TestCase
 		$this->outbox = \OC::$server->get(MailOutboxMapper::class);
 		$this->queue = \OC::$server->get(CustomerMailOutboxService::class);
 		$this->marker = 'outbox-' . bin2hex(random_bytes(6)) . '@example.com';
+		$token = bin2hex(random_bytes(6));
+		$this->actor = 'actor:it_customer_outbox_' . $token;
+		$this->entityType = 'it_customer_outbox_' . $token;
 	}
 
 	protected function tearDown(): void
@@ -48,6 +54,25 @@ final class CustomerMailOutboxIntegrationTest extends TestCase
 		$qb->delete('helpdesk_mail_outbox')
 			->where($qb->expr()->eq('to_email', $qb->createNamedParameter($this->marker)))
 			->executeStatement();
+
+		// The durable mail guard stores its rows under to_email='-' with hashed
+		// dimensions in the payload. Clean exactly this test's unique actor,
+		// recipient and entity markers; actor-only counter rows have no recipient
+		// column to select by.
+		foreach (array_unique([
+			hash('sha256', strtolower($this->marker)),
+			hash('sha256', $this->actor),
+			$this->entityType,
+		]) as $payloadMarker) {
+			$qb = $db->getQueryBuilder();
+			$qb->delete('helpdesk_mail_outbox')
+				->where($qb->expr()->in('template', $qb->createNamedParameter([
+					OutboundMailBudgetService::EVENT_TEMPLATE,
+					OutboundMailBudgetService::BUDGET_TEMPLATE,
+				], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+				->andWhere($qb->expr()->like('payload', $qb->createNamedParameter('%' . $payloadMarker . '%')));
+			$qb->executeStatement();
+		}
 		parent::tearDown();
 	}
 
@@ -63,7 +88,7 @@ final class CustomerMailOutboxIntegrationTest extends TestCase
 		return (int)$ticket->getId();
 	}
 
-	private function envelope(): TicketMail
+	private function envelope(int $ticketId): TicketMail
 	{
 		return new TicketMail(
 			[$this->marker => 'Queue Customer'],
@@ -75,13 +100,19 @@ final class CustomerMailOutboxIntegrationTest extends TestCase
 			[],
 			'support@example.com',
 			'Support',
+			[
+				'kind' => 'integration_customer_mail',
+				'actor' => $this->actor,
+				'entityType' => $this->entityType,
+				'entityId' => $ticketId,
+			],
 		);
 	}
 
 	public function testDueBatchSeparatesCustomerAndGuestTemplates(): void
 	{
 		$ticketId = $this->createTicket('Due batch ticket');
-		$customerRowId = $this->queue->enqueue($this->envelope(), $ticketId, 'status_changed');
+		$customerRowId = $this->queue->enqueue($this->envelope($ticketId), $ticketId, 'status_changed');
 		self::assertNotNull($customerRowId);
 
 		$guest = new MailOutbox();
@@ -112,8 +143,8 @@ final class CustomerMailOutboxIntegrationTest extends TestCase
 		$keepTicket = $this->createTicket('Keep ticket');
 		$deleteTicket = $this->createTicket('Delete ticket');
 
-		$keepRow = $this->queue->enqueue($this->envelope(), $keepTicket, 'status_changed');
-		$deleteRow = $this->queue->enqueue($this->envelope(), $deleteTicket, 'status_changed');
+		$keepRow = $this->queue->enqueue($this->envelope($keepTicket), $keepTicket, 'status_changed');
+		$deleteRow = $this->queue->enqueue($this->envelope($deleteTicket), $deleteTicket, 'status_changed');
 		self::assertNotNull($keepRow);
 		self::assertNotNull($deleteRow);
 		self::assertSame('pending', $this->outbox->find($keepRow)->getStatus());

@@ -82,10 +82,11 @@ class TicketStatusService
 	/** @return TicketStatus[] */
 	public function listStatuses(bool $includeDisabled = true): array
 	{
-		$rows = array_values($this->map());
-		if ($rows === []) {
-			$rows = $this->syntheticBuiltins();
-		}
+		// Overlay missing builtins instead of replacing the list only when
+		// the table is empty: a table holding a single custom row must still
+		// expose new/in_progress/waiting/done (issue #39). Persisted rows
+		// win by key, so admin-customized labels/positions are preserved.
+		$rows = $this->overlayBuiltins(array_values($this->map()));
 		if (!$includeDisabled) {
 			$rows = array_values(array_filter($rows, static fn(TicketStatus $s): bool => $s->getIsEnabled() !== false));
 		}
@@ -93,6 +94,32 @@ class TicketStatusService
 			return [$a->getPosition(), (string)$a->getStatusKey()] <=> [$b->getPosition(), (string)$b->getStatusKey()];
 		});
 		return $rows;
+	}
+
+	/**
+	 * Add a synthetic builtin row for every BUILTIN_DEFAULTS key absent from
+	 * the persisted rows. Persisted entities always win; keys are unique so
+	 * a builtin can never appear twice.
+	 *
+	 * @param list<TicketStatus> $rows
+	 * @return list<TicketStatus>
+	 */
+	private function overlayBuiltins(array $rows): array
+	{
+		$byKey = [];
+		foreach ($rows as $row) {
+			$key = (string)$row->getStatusKey();
+			if ($key !== '') {
+				$byKey[$key] = $row;
+			}
+		}
+		foreach ($this->syntheticBuiltins() as $builtin) {
+			$key = (string)$builtin->getStatusKey();
+			if (!isset($byKey[$key])) {
+				$byKey[$key] = $builtin;
+			}
+		}
+		return array_values($byKey);
 	}
 
 	/** @return list<string> */
@@ -113,22 +140,21 @@ class TicketStatusService
 	public function isValidKey(string $key): bool
 	{
 		$key = $this->normalizeKey($key);
-		$map = $this->map();
-		if ($map !== []) {
-			return isset($map[$key]);
-		}
-		return isset(self::BUILTIN_DEFAULTS[$key]);
+		// Builtin keys are reserved and always recognized even before their
+		// rows are persisted; custom keys must exist in the registry map.
+		return isset(self::BUILTIN_DEFAULTS[$key]) || isset($this->map()[$key]);
 	}
 
 	public function isEnabledKey(string $key): bool
 	{
 		$key = $this->normalizeKey($key);
-		$map = $this->map();
-		if ($map === []) {
-			return isset(self::BUILTIN_DEFAULTS[$key]);
+		$row = $this->map()[$key] ?? null;
+		if ($row !== null) {
+			return $row->getIsEnabled() !== false;
 		}
-		$row = $map[$key] ?? null;
-		return $row !== null && $row->getIsEnabled() !== false;
+		// Unpersisted builtins are served as enabled synthetic rows; an
+		// unknown custom key is not an enabled status.
+		return isset(self::BUILTIN_DEFAULTS[$key]);
 	}
 
 	public function stateClassFor(?string $key): string
@@ -251,16 +277,14 @@ class TicketStatusService
 	public function resolveWriteKey(?string $key, bool $allowDisabled = false): string
 	{
 		$normalized = $this->normalizeKey($key);
-		$map = $this->map();
-		if ($map === []) {
+		$row = $this->map()[$normalized] ?? null;
+		if ($row === null) {
+			// Unpersisted builtins remain valid write targets via the
+			// synthetic fallback; anything else is an unknown status.
 			if (!isset(self::BUILTIN_DEFAULTS[$normalized])) {
 				throw new \InvalidArgumentException('invalid_status');
 			}
 			return $normalized;
-		}
-		$row = $map[$normalized] ?? null;
-		if ($row === null) {
-			throw new \InvalidArgumentException('invalid_status');
 		}
 		if (!$allowDisabled && $row->getIsEnabled() === false) {
 			throw new \InvalidArgumentException('status_disabled');
@@ -280,7 +304,7 @@ class TicketStatusService
 		}
 		// Unknown/unparseable current status can move to any enabled target (repair escape hatch).
 		$map = $this->map();
-		$knownFrom = $map === [] ? isset(self::BUILTIN_DEFAULTS[$fromKey]) : isset($map[$fromKey]);
+		$knownFrom = isset($map[$fromKey]) || isset(self::BUILTIN_DEFAULTS[$fromKey]);
 		if (!$knownFrom) {
 			return $this->isEnabledKey($toKey);
 		}
@@ -542,12 +566,73 @@ class TicketStatusService
 	}
 
 	/**
+	 * Persist every missing BUILTIN_DEFAULTS row so the registry invariant
+	 * (the four reserved keys exist in the table) holds before a write.
+	 *
+	 * MUST be called inside withMutationLock(). Insert-only: pre-existing
+	 * rows are never updated or overwritten, so admin-customized labels and
+	 * positions survive. A unique-index race is caught per row and resolved
+	 * with a re-check; total failure (e.g. the table is missing during
+	 * install) is logged and swallowed — the read overlay keeps the registry
+	 * usable and a later write/repair/migration can retry the seed.
+	 */
+	public function ensureBuiltinRowsPersisted(): void
+	{
+		try {
+			$existing = [];
+			foreach ($this->mapper->findAll() as $row) {
+				$existing[(string)$row->getStatusKey()] = true;
+			}
+			$now = new \DateTime('now', new \DateTimeZone('UTC'));
+			foreach (self::BUILTIN_DEFAULTS as $key => $meta) {
+				if (isset($existing[$key])) {
+					continue;
+				}
+				$row = new TicketStatus();
+				$row->setStatusKey($key);
+				$row->setLabels(null);
+				$row->setPosition($meta['position']);
+				$row->setStateClass($meta['state_class']);
+				$row->setBuiltin(true);
+				$row->setIsEnabled(true);
+				$row->setCreatedAt($now);
+				$row->setUpdatedAt($now);
+
+				$persisted = false;
+				try {
+					$this->mapper->insert($row);
+					$persisted = true;
+				} catch (\Throwable $insertError) {
+					// A concurrent seeder/request may have won the unique index.
+					try {
+						$persisted = $this->mapper->keyExists($key);
+					} catch (\Throwable) {
+						$persisted = false;
+					}
+					if (!$persisted) {
+						$this->logger->warning('TicketStatusService: builtin status row not persisted: ' . $key, ['exception' => $insertError]);
+					}
+				}
+				if ($persisted) {
+					$existing[$key] = true;
+				}
+			}
+			$this->clearCache();
+		} catch (\Throwable $e) {
+			// Table missing / DB unavailable (install in progress): never
+			// break the caller; synthetic builtins still cover reads.
+			$this->logger->warning('TicketStatusService: ensureBuiltinRowsPersisted skipped', ['exception' => $e]);
+		}
+	}
+
+	/**
 	 * @param array<string,mixed> $input
 	 * @return array{key:string,labels:array<string,string>,label:string,stateClass:string,builtin:bool,enabled:bool,position:int,ticketCount:int}
 	 */
 	public function createStatus(array $input, ?string $locale = null): array
 	{
 		return $this->withMutationLock(function () use ($input, $locale): array {
+			$this->ensureBuiltinRowsPersisted();
 			if ($this->mapper->countAll() >= self::MAX_STATUSES) {
 				throw new \InvalidArgumentException('status_limit_reached');
 			}
@@ -580,6 +665,7 @@ class TicketStatusService
 	public function updateStatus(string $key, array $input, ?string $locale = null): array
 	{
 		return $this->withMutationLock(function () use ($key, $input, $locale): array {
+			$this->ensureBuiltinRowsPersisted();
 			$key = $this->normalizeKey($key);
 			$row = $this->mapper->findByKey($key);
 			if (array_key_exists('labels', $input)) {
@@ -617,6 +703,7 @@ class TicketStatusService
 	public function deleteStatus(string $key, ?string $reassignTo = null): array
 	{
 		return $this->withMutationLock(function () use ($key, $reassignTo): array {
+			$this->ensureBuiltinRowsPersisted();
 			$key = $this->normalizeKey($key);
 			$row = $this->mapper->findByKey($key);
 			if ($row->getBuiltin() === true) {
@@ -659,6 +746,9 @@ class TicketStatusService
 	public function reorder(array $orderedKeys): void
 	{
 		$this->withMutationLock(function () use ($orderedKeys): void {
+			// Overlay-only builtins have no row to update; persist them first
+			// so every findByKey() below resolves (issue #39).
+			$this->ensureBuiltinRowsPersisted();
 			$existing = array_map(static fn(TicketStatus $s): string => (string)$s->getStatusKey(), $this->listStatuses(true));
 			$normalized = array_values(array_map(fn(string $k): string => $this->normalizeKey($k), $orderedKeys));
 			sort($existing);
@@ -698,6 +788,7 @@ class TicketStatusService
 	public function importSnapshot(array $payload, ?string $locale = null): array
 	{
 		return $this->withMutationLock(function () use ($payload): array {
+			$this->ensureBuiltinRowsPersisted();
 			$rows = $payload['statuses'] ?? null;
 			if (!is_array($rows)) {
 				throw new \InvalidArgumentException('invalid_import_payload');

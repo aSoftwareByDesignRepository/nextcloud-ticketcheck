@@ -90,6 +90,10 @@ dialog.helpdesk-dialog,
 	   input border; --color-border / --tc-border stay surface-only. */
 	--tc-form-border: var(--color-border-maxcontrast, var(--tc-border-strong));
 	--tc-muted: var(--color-text-maxcontrast, #6b6b6b);
+	/* Muted ink on tinted surfaces (callouts/badges): main-text keeps it
+	   readable where pure maxcontrast washes out on the tint fill. Canonical
+	   check-shell token; the synced transfer pack consumes it verbatim. */
+	--tc-muted-on-tint: color-mix(in srgb, var(--color-text-maxcontrast) 55%, var(--color-main-text));
 	--tc-text: var(--color-main-text, #1d1d1d);
 	--tc-primary: var(--color-primary-element, #0082c9);
 	--tc-focus: 3px solid var(--tc-primary);

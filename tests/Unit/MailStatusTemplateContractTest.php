@@ -53,6 +53,25 @@ class MailStatusTemplateContractTest extends TestCase
 		self::assertStringContainsString("t('mail_status_events_empty')", $tpl);
 	}
 
+	public function testEventsTableUsesMobileCardContract(): void
+	{
+		$tpl = $this->read('templates/parts/settings/mail-status.php');
+		self::assertStringContainsString('id="mail-status-events-card"', $tpl);
+		self::assertStringContainsString('class="helpdesk-table tc-table--cards"', $tpl);
+		self::assertSame(7, substr_count($tpl, 'data-cell="'), 'every rendered events cell carries exactly one localized card label');
+		foreach (['direction', 'event', 'transport', 'reason', 'recipient', 'attachments', 'time'] as $column) {
+			self::assertStringContainsString('data-cell="<?php p($l->t(\'mail_status_col_' . $column . '\')); ?>"', $tpl, 'missing data-cell for ' . $column);
+		}
+
+		$css = $this->read('css/app.css');
+		self::assertStringContainsString('#mail-status-events.tc-table--cards td[data-cell]::before', $css);
+		self::assertStringContainsString('content: attr(data-cell)', $css);
+		self::assertStringContainsString('white-space: normal;', $css);
+		self::assertStringContainsString('overflow-wrap: anywhere;', $css);
+		self::assertStringContainsString('container-type: inline-size;', $css);
+		self::assertStringContainsString('@container tc-mail-status-events (width < 768px)', $css);
+	}
+
 	public function testNeverRendersRawAddressesOrPayloads(): void
 	{
 		$tpl = $this->read('templates/parts/settings/mail-status.php');

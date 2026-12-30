@@ -21,10 +21,10 @@
  * helpdesk admin, so the admin table (all tokens + owner chips) renders.
  */
 const { test, expect } = require('@playwright/test');
-const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { ensureAuthenticated } = require('./helpers/auth-guard');
+const { db, sqlString } = require('./helpers/db');
 
 const AGENT_URL = '/apps/ticketcheck/settings/agent';
 const CRAFT_DIR = path.resolve(
@@ -36,17 +36,6 @@ const RUN = `atlas-tkc-${Date.now().toString(36)}-${Math.random().toString(36).s
 const LABEL_LONG = `${RUN}-${'longlabel'.repeat(8)}`;
 const LABEL_SCOPED = `${RUN}-scoped`;
 const LABEL_DIALOG = `${RUN}-dialog`;
-
-function db(sql) {
-	// Container-generated DB creds: never hardcode them. SQL travels via an
-	// env var so shell quoting cannot mangle it.
-	return execFileSync(
-		'docker',
-		['exec', '-e', `SQL=${sql}`, 'nextcloud-mariadb', 'sh', '-c',
-			'mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -N -e "$SQL"'],
-		{ encoding: 'utf8' },
-	).trim();
-}
 
 /** Session-bound JSON helper (same requesttoken the pack JS sends). */
 async function agentApi(page, method, apiPath, body) {
@@ -167,7 +156,10 @@ test.describe('/settings/agent tokens table — post-heal render proof', () => {
 	test.setTimeout(120_000);
 
 	test.afterAll(() => {
-		db("DELETE FROM oc_tc_agent_tokens WHERE label LIKE 'atlas-tkc-%'");
+		// Clean only this worker's exact labels. A broad atlas-tkc-% sweep can
+		// evict a sibling viewport worker's fixture mid-assertion.
+		const labels = [LABEL_LONG, LABEL_SCOPED, LABEL_DIALOG].map(sqlString).join(', ');
+		db(`DELETE FROM oc_tc_agent_tokens WHERE label IN (${labels})`);
 	});
 
 	test('populated table @1280: actions in-frame, label-cell meta fits (PHP-rendered rows)', async ({ page }) => {

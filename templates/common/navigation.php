@@ -26,6 +26,10 @@ $guestUserEmail = $currentUser !== null ? (string)($currentUser->getEMailAddress
 $guestAvatarInitial = $guestUserName !== '' ? strtoupper(substr($guestUserName, 0, 1)) : '?';
 $guestAvatarUrl = (string)($_['avatarUrl'] ?? '');
 $requesttoken = (string)($_['requesttoken'] ?? '');
+// #38: themed instance name for the parameterized "Back to %s" exit label.
+$instanceName = trim((string)($_['instanceName'] ?? '')) !== ''
+	? (string)$_['instanceName']
+	: 'Nextcloud';
 $logoutUrl = (string)($urls['portalLogout'] ?? '');
 if ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator) {
 	if ($logoutUrl === '') {
@@ -151,7 +155,7 @@ $isNcManagedPortal = !empty($_['isNcManagedPortalUser']) || !empty($_['isRequest
 			<?php endif; ?>
 			<a class="tc-nav__exit-btn tc-nav__back-home" href="<?php p($urlGenerator->linkToDefaultPageUrl()); ?>">
 				<span class="tc-nav__icon" aria-hidden="true"><?php print_unescaped(IconCatalog::render('arrow-left')); ?></span>
-				<span><?php p($l->t('back_to_nextcloud')); ?></span>
+				<span><?php p($l->t('back_to_nextcloud', [$instanceName])); ?></span>
 			</a>
 		</div>
 	<?php elseif ($navMode === 'guest' && $urlGenerator instanceof \OCP\IURLGenerator && $logoutUrl !== ''): ?>

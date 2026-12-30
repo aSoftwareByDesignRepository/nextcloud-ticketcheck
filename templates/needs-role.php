@@ -15,7 +15,9 @@ use OCA\Ticketcheck\Service\IconCatalog;
 $homeUrl = (string)($_['homeUrl'] ?? '/');
 $message = (string)($_['message'] ?? $l->t('needs_role_message'));
 $hint = (string)($_['hint'] ?? $l->t('needs_role_hint'));
-$homeLabel = (string)($_['homeLabel'] ?? $l->t('back_to_nextcloud'));
+// #38: fallback must keep the %s placeholder contract of back_to_nextcloud.
+$instanceName = (string)($_['instanceName'] ?? 'Nextcloud');
+$homeLabel = (string)($_['homeLabel'] ?? $l->t('back_to_nextcloud', [$instanceName]));
 ?>
 <div id="app-content" class="tc-app tc-app--needs-role">
 	<a class="tc-skip-link" href="#tc-needs-role-main"><?php p($l->t('skip_to_main_content')); ?></a>

@@ -81,3 +81,19 @@ php # proper — PHP runtime name
 idempotensomfånget # shared — idempotens+omfång+et compound definite (idempotency scope)
 projectcheck # proper — sibling product name
 mib # abbrev — IEC mebibyte unit
+
+# 2026-12-27 server catalog-quality lane — reviewed target-language and
+# protocol terms introduced/confirmed by the mail-status/relay catalog repair.
+# The exact Authentication-Results header and DMARC protocol name must stay
+# verbatim. Scandinavian compounds and IT loanwords below are established
+# Swedish usage; they are not Danish bleed.
+dmarc # abbrev — DMARC protocol name
+authentication # proper — exact Authentication-Results header token
+results # proper — exact Authentication-Results header token
+hash # loanword — IT hash value
+hashad # loanword — hash + Swedish participial/adjectival ending
+bilagstorlek # shared — bilaga+storlek compound (attachment size)
+relaylistan # shared — relay+lista definite compound
+granskningskö # shared — granskning+kö compound
+nextclouds # proper — Nextcloud genitive
+relayposter # shared — relay+post plural compound

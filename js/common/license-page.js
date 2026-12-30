@@ -34,7 +34,8 @@
 
 	/**
 	 * HTML attribute-context escape. escapeHtml alone leaves `"` intact, so a
-	 * display name like `x" onmouseover="alert(1)` injected a live event
+	 * display name that closes the attribute and appends an inline event
+	 * handler (for example an onmouseover script payload) injected a live
 	 * handler wherever a row was assembled by string concatenation
 	 * (MOMOS 2026-12-21). Escape both quote characters on top of the text set.
 	 */

@@ -88,6 +88,22 @@
 			}
 		}
 
+		/**
+		 * #42: a collapsed Done rail hides its cards list, so a successful
+		 * close cannot be counted from the DOM. Bump the persisted-style
+		 * "(N)" badge by one as immediate feedback. The next full page load
+		 * re-renders the server-filtered count (done rows stay hidden).
+		 */
+		function bumpRailCount(column) {
+			const count = column.querySelector('[data-kanban-count]');
+			if (!count) {
+				return;
+			}
+			const current = parseInt((count.textContent || '').replace(/[^0-9]/g, ''), 10);
+			const next = Number.isFinite(current) ? current + 1 : 1;
+			count.textContent = '(' + next + ')';
+		}
+
 		function knownStatuses() {
 			return columns.map(function (c) { return c.getAttribute('data-kanban-status'); }).filter(Boolean);
 		}
@@ -192,21 +208,38 @@
 			if (select) {
 				select.disabled = true;
 			}
+			// Set only after a successful write into a collapsed rail; the
+			// finally block uses it to keep keyboard focus inside the board
+			// once the moved card (and its select) is removed from the DOM.
+			let railFocusColumn = null;
 
 			return api.put('/apps/ticketcheck/tickets/' + ticketId + '/status', { status: newStatus })
 				.then(function (data) {
 					if (!data || data.success !== true) {
 						throw new Error((data && data.message) || tSafe('kanban_move_failed', 'Could not move the ticket. Please try again.'));
 					}
-					const list = targetColumn.querySelector('[data-kanban-cards]');
-					if (list) {
-						list.appendChild(card);
+					const targetIsRail = targetColumn.classList.contains('tc-kanban__column--rail');
+					if (targetIsRail) {
+						// #42: done/closed tickets stay hidden (hide_done=1).
+						// Do not append the card into the rail's hidden list:
+						// remove it, recount the source and bump the rail badge.
+						// Failure still takes the catch path with the card in
+						// place (nothing is removed before the write resolves).
+						card.remove();
+						refreshColumn(sourceColumn);
+						bumpRailCount(targetColumn);
+						railFocusColumn = targetColumn;
+					} else {
+						const list = targetColumn.querySelector('[data-kanban-cards]');
+						if (list) {
+							list.appendChild(card);
+						}
+						updateCardBadge(card, newStatus);
+						rebuildStatusOptions(card, newStatus);
+						syncCardSelect(card, newStatus);
+						refreshColumn(sourceColumn);
+						refreshColumn(targetColumn);
 					}
-					updateCardBadge(card, newStatus);
-					rebuildStatusOptions(card, newStatus);
-					syncCardSelect(card, newStatus);
-					refreshColumn(sourceColumn);
-					refreshColumn(targetColumn);
 					announce(tSafe('kanban_move_success', 'Ticket "{title}" moved to {column}.', {
 						title: card.dataset.ticketTitle || ('#' + ticketId),
 						column: tSafe('status_' + newStatus, newStatus),
@@ -227,7 +260,14 @@
 					if (select) {
 						select.disabled = false;
 					}
-					if (focusEl && typeof focusEl.focus === 'function') {
+					if (focusEl && typeof focusEl.focus === 'function' && document.contains(focusEl)) {
+						focusEl.focus();
+					} else if (railFocusColumn && typeof railFocusColumn.focus === 'function') {
+						// The card/select was removed after closing into the
+						// hidden rail; hand focus to the rail section rather
+						// than dropping it on <body>.
+						railFocusColumn.focus({ preventScroll: true });
+					} else if (focusEl && typeof focusEl.focus === 'function') {
 						focusEl.focus();
 					}
 				});

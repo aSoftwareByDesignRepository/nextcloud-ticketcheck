@@ -11,6 +11,7 @@ use OCA\Ticketcheck\Db\MailOutbox;
 use OCA\Ticketcheck\Db\MailOutboxMapper;
 use OCA\Ticketcheck\Service\AttachmentDeliveryService;
 use OCA\Ticketcheck\Service\CustomerMailOutboxService;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Support\Mail\TicketMail;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IConfig;
@@ -27,11 +28,35 @@ use Psr\Log\LoggerInterface;
  */
 class CustomerMailOutboxServiceTest extends TestCase
 {
+	private function allowMailBudget(): OutboundMailBudgetService
+	{
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturnCallback(static function (
+			string $kind,
+			string $actorKey,
+			string $recipientKey,
+			string $dedupeKey,
+			string $entityType = '',
+			?int $entityId = null,
+		): string {
+			return OutboundMailBudgetService::eventKeyForHash(OutboundMailBudgetService::eventHash(
+				$kind,
+				$actorKey,
+				$recipientKey,
+				$dedupeKey,
+				$entityType,
+				$entityId,
+			));
+		});
+		$budget->method('verifyQueued')->willReturn(true);
+		return $budget;
+	}
+
 	private function mail(array $overrides = []): TicketMail
 	{
 		return new TicketMail(
 			$overrides['to'] ?? ['customer@example.com' => 'Customer'],
-			[],
+			$overrides['cc'] ?? [],
 			$overrides['subject'] ?? 'Ticket #42 updated',
 			$overrides['textBody'] ?? 'Your ticket changed.',
 			$overrides['htmlBody'] ?? '<p>Your ticket changed.</p>',
@@ -55,6 +80,7 @@ class CustomerMailOutboxServiceTest extends TestCase
 		?AttachmentDeliveryService $delivery = null,
 		?IConfig $config = null,
 		?IFactory $l10nFactory = null,
+		?OutboundMailBudgetService $outboundMailBudget = null,
 	): CustomerMailOutboxService {
 		return new CustomerMailOutboxService(
 			$outbox,
@@ -65,6 +91,7 @@ class CustomerMailOutboxServiceTest extends TestCase
 			$delivery,
 			$config,
 			$l10nFactory,
+			$outboundMailBudget ?? $this->allowMailBudget(),
 		);
 	}
 
@@ -117,7 +144,7 @@ class CustomerMailOutboxServiceTest extends TestCase
 
 		self::assertSame(5, $id);
 		self::assertInstanceOf(MailOutbox::class, $stored);
-		self::assertStringStartsWith('custmail:42:status_changed:', (string)$stored->getIdempotencyKey());
+		self::assertMatchesRegularExpression('/^custmail:42:[0-9a-f]{32}$/', (string)$stored->getIdempotencyKey());
 		self::assertSame(CustomerMailOutboxService::TEMPLATE, $stored->getTemplate());
 		self::assertSame('pending', $stored->getStatus());
 		$payload = json_decode((string)$stored->getPayload(), true);
@@ -126,22 +153,78 @@ class CustomerMailOutboxServiceTest extends TestCase
 		self::assertArrayNotHasKey('attachments', $payload);
 	}
 
-	public function testEveryNotificationGetsItsOwnRow(): void
+	public function testEnqueueRejectsCcFanoutInsteadOfQueueingAnUnderBudgetedEdge(): void
 	{
-		// Two identical notifications are two mails today - no content dedupe.
-		$keys = [];
 		$outbox = $this->createMock(MailOutboxMapper::class);
-		$outbox->expects(self::exactly(2))->method('insert')->willReturnCallback(
-			static function (MailOutbox $row) use (&$keys): MailOutbox {
-				$keys[] = $row->getIdempotencyKey();
-				$row->setId(count($keys));
+		$outbox->expects(self::never())->method('insert');
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->expects(self::never())->method('reserve');
+
+		self::assertNull($this->service($outbox, outboundMailBudget: $budget)->enqueue(
+			$this->mail(['cc' => ['boss@example.com' => 'Boss']]),
+			42,
+			'status_changed',
+		), 'queued automated mail has a single-recipient serialized reservation token; cc fanout must fail closed rather than bypass recipient budgets');
+	}
+
+	public function testExactRepeatNotificationIsCollapsedBeforeEnqueue(): void
+	{
+		$outbox = $this->createMock(MailOutboxMapper::class);
+		$outbox->expects(self::once())->method('insert')->willReturnCallback(
+			static function (MailOutbox $row): MailOutbox {
+				$row->setId(1);
 				return $row;
 			}
 		);
-		$service = $this->service($outbox);
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$mail = $this->mail();
+		$firstToken = OutboundMailBudgetService::eventKeyForHash(OutboundMailBudgetService::eventHash(
+			'status_changed',
+			$mail->budget['actor'],
+			'customer@example.com',
+			$mail->budget['dedupeKey'],
+			'ticket',
+			42,
+		));
+		$budget->expects(self::exactly(2))->method('reserve')->willReturnOnConsecutiveCalls($firstToken, null);
+
+		$service = $this->service($outbox, outboundMailBudget: $budget);
 		self::assertSame(1, $service->enqueue($this->mail(), 42, 'status_changed'));
-		self::assertSame(2, $service->enqueue($this->mail(), 42, 'status_changed'));
-		self::assertCount(2, array_unique($keys));
+		self::assertNull($service->enqueue($this->mail(), 42, 'status_changed'), 'the exact repeated recipient-visible edge collapses before a second queue row or SMTP send');
+	}
+
+	public function testSameContentOnDistinctTicketsDoesNotCollapse(): void
+	{
+		$outbox = $this->createMock(MailOutboxMapper::class);
+		$outbox->expects(self::exactly(2))->method('insert')->willReturnCallback(
+			static function (MailOutbox $row): MailOutbox {
+				static $id = 0;
+				$id++;
+				$row->setId($id);
+				return $row;
+			}
+		);
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$entityIds = [];
+		$budget->method('reserve')->willReturnCallback(
+			static function (string $kind, string $actor, string $recipient, string $dedupeKey, string $entityType = '', ?int $entityId = null) use (&$entityIds): string {
+				$entityIds[] = [$entityType, $entityId];
+				return OutboundMailBudgetService::eventKeyForHash(OutboundMailBudgetService::eventHash(
+					$kind,
+					$actor,
+					$recipient,
+					$dedupeKey,
+					$entityType,
+					$entityId,
+				));
+			}
+		);
+		$budget->method('verifyQueued')->willReturn(true);
+
+		$service = $this->service($outbox, outboundMailBudget: $budget);
+		self::assertSame(1, $service->enqueue($this->mail(), 42, 'status_changed'));
+		self::assertSame(2, $service->enqueue($this->mail(), 43, 'status_changed'));
+		self::assertSame([['ticket', 42], ['ticket', 43]], $entityIds, 'ticket-scoped queue rows must fallback to their ticket entity before exact-edge dedupe');
 	}
 
 	public function testDrainSendsQueuedEnvelopeThroughInstanceTransport(): void
@@ -173,9 +256,38 @@ class CustomerMailOutboxServiceTest extends TestCase
 		$message->expects(self::once())->method('setHtmlBody')->with('<p>Your ticket changed.</p>');
 		$mailer->expects(self::once())->method('send')->with($message);
 
-		$service = $this->service($outbox, $mailer);
+		$consumed = [];
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturnCallback(static function (
+			string $kind,
+			string $actorKey,
+			string $recipientKey,
+			string $dedupeKey,
+			string $entityType = '',
+			?int $entityId = null,
+		): string {
+			return OutboundMailBudgetService::eventKeyForHash(OutboundMailBudgetService::eventHash(
+				$kind,
+				$actorKey,
+				$recipientKey,
+				$dedupeKey,
+				$entityType,
+				$entityId,
+			));
+		});
+		$budget->method('verifyQueued')->willReturnCallback(static function (string $token) use (&$consumed): bool {
+			if (isset($consumed[$token])) {
+				return false;
+			}
+			$consumed[$token] = true;
+			return true;
+		});
+
+		$service = $this->service($outbox, $mailer, outboundMailBudget: $budget);
 		self::assertNotNull($service->enqueue($this->mail(), 42, 'status_changed'));
+		self::assertSame([], $consumed, 'queue insertion must not spend the one-time pre-SMTP consumption fence');
 		self::assertSame(['sent' => 1, 'failed' => 0, 'deferred' => 0], $service->drainDue());
+		self::assertCount(1, $consumed, 'the drain consumes the reservation exactly once immediately before SMTP');
 	}
 
 	public function testDrainRetriesOnTransportFailureAndMarksDeadAtTheCap(): void
@@ -377,8 +489,49 @@ class CustomerMailOutboxServiceTest extends TestCase
 	public function testCancelForTicketUsesTheTicketKeyPrefix(): void
 	{
 		$outbox = $this->createMock(MailOutboxMapper::class);
+		$outbox->method('findPendingByKeyPrefix')->with('custmail:55:')->willReturn([]);
 		$outbox->expects(self::once())->method('cancelPendingByKeyPrefix')->with('custmail:55:')->willReturn(2);
 
 		self::assertSame(2, $this->service($outbox)->cancelForTicket(55));
+	}
+
+	public function testCancelForTicketReleasesOnlyRowsThatReallyCancelled(): void
+	{
+		$token = OutboundMailBudgetService::eventKeyForHash(hash('sha256', 'cancelled-edge'));
+		$candidate = new MailOutbox();
+		$candidate->setId(55);
+		$candidate->setPayload(json_encode(['budget' => ['reservationToken' => $token]]) ?: '{}');
+		$cancelled = new MailOutbox();
+		$cancelled->setId(55);
+		$cancelled->setStatus('cancelled');
+
+		$outbox = $this->createMock(MailOutboxMapper::class);
+		$outbox->method('findPendingByKeyPrefix')->with('custmail:55:')->willReturn([$candidate]);
+		$outbox->method('cancelPendingByKeyPrefix')->with('custmail:55:')->willReturn(1);
+		$outbox->method('find')->with(55)->willReturn($cancelled);
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->expects(self::once())->method('release')->with($token);
+
+		self::assertSame(1, $this->service($outbox, outboundMailBudget: $budget)->cancelForTicket(55));
+	}
+
+	public function testCancelForTicketDoesNotReleaseAClaimedInFlightReservation(): void
+	{
+		$token = OutboundMailBudgetService::eventKeyForHash(hash('sha256', 'claimed-edge'));
+		$candidate = new MailOutbox();
+		$candidate->setId(56);
+		$candidate->setPayload(json_encode(['budget' => ['reservationToken' => $token]]) ?: '{}');
+		$claimed = new MailOutbox();
+		$claimed->setId(56);
+		$claimed->setStatus('sending');
+
+		$outbox = $this->createMock(MailOutboxMapper::class);
+		$outbox->method('findPendingByKeyPrefix')->with('custmail:56:')->willReturn([$candidate]);
+		$outbox->method('cancelPendingByKeyPrefix')->with('custmail:56:')->willReturn(0);
+		$outbox->expects(self::never())->method('find');
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->expects(self::never())->method('release');
+
+		self::assertSame(0, $this->service($outbox, outboundMailBudget: $budget)->cancelForTicket(56));
 	}
 }

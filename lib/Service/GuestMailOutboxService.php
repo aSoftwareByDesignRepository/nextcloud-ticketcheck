@@ -39,6 +39,9 @@ class GuestMailOutboxService
     /** PM-10: new-device notices per identity per day. */
     public const NEW_DEVICE_DAILY_CAP_DEFAULT = 2;
 
+    private readonly OutboundMailBudgetService $outboundMailBudget;
+    private readonly ?PortalActorResolver $actorResolver;
+
     public function __construct(
         private readonly MailOutboxMapper $outbox,
         private readonly PortalOtpMapper $otps,
@@ -51,13 +54,22 @@ class GuestMailOutboxService
         // from here; an optional param could be silently omitted by a
         // factory and the footer would vanish without error.
         private readonly IConfig $config,
+        ?OutboundMailBudgetService $outboundMailBudget = null,
+        ?PortalActorResolver $actorResolver = null,
     ) {
+        $this->outboundMailBudget = $outboundMailBudget ?? new OutboundMailBudgetService($outbox, $logger);
+        $this->actorResolver = $actorResolver;
     }
 
     /**
      * Queue a guest mail. Idempotent on $key — a second call with the same
      * key is a no-op (S3 announce, OTP re-send dedup). Returns the row id
-     * or null when dropped (cap/dupe/invalid address — never throws).
+     * or null when dropped (cap/dupe/invalid address/budget — mail failure
+     * never escapes into the surrounding login or administration workflow).
+     *
+     * Every row also carries a durable outbound-mail reservation. The actor
+     * is captured at queue time, while the drain re-proves the reservation
+     * immediately before SMTP instead of trusting process memory.
      */
     public function enqueue(string $key, string $to, string $template, array $payload, bool $capped = true): ?int
     {
@@ -76,6 +88,22 @@ class GuestMailOutboxService
         if ($this->outbox->findByIdempotencyKey($key) !== null) {
             return null;
         }
+
+        $budget = $this->budgetContextForEdge($key, $template, $payload);
+        $reservationToken = $this->outboundMailBudget->reserve(
+            $budget['kind'],
+            $budget['actor'],
+            $to,
+            $budget['dedupeKey'],
+            $budget['entityType'],
+            $budget['entityId'],
+        );
+        if ($reservationToken === null) {
+            return null;
+        }
+        $budget['reservationToken'] = $reservationToken;
+        $payload['budget'] = $budget;
+
         $e = new MailOutbox();
         $e->setIdempotencyKey($key);
         $e->setToEmail($to);
@@ -87,11 +115,19 @@ class GuestMailOutboxService
         try {
             $e = $this->outbox->insert($e);
             return (int)$e->getId();
-        } catch (\OCP\DB\Exception $ex) {
-            if ($ex->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
-                return null; // raced enqueue — unique key kept one row
+        } catch (\Throwable $ex) {
+            // A lost idempotency race or a storage failure suppresses only the
+            // mail leg. Never leave a reservation behind for a row that does
+            // not exist, and never escalate mail storage into the caller workflow.
+            $this->outboundMailBudget->release($reservationToken);
+            if (!($ex instanceof \OCP\DB\Exception)
+                || $ex->getReason() !== \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                $this->logger->warning('guest outbox enqueue failed; mail suppressed fail-closed', [
+                    'app' => 'ticketcheck',
+                    'exception' => $ex,
+                ]);
             }
-            throw $ex;
+            return null;
         }
     }
 
@@ -160,6 +196,7 @@ class GuestMailOutboxService
     /**
      * Drain due rows. Safe to call from the background job AND from the
      * post-response OTP hook — claim() fences concurrent workers.
+     * Rows without a verifiable durable reservation fail closed before SMTP.
      * @return array{sent:int,failed:int,deferred:int}
      */
     public function drainDue(int $limit = 50): array
@@ -177,24 +214,199 @@ class GuestMailOutboxService
                 $result['failed']++;
                 continue;
             }
+
+            $payload = json_decode((string)($mail->getPayload() ?? '{}'), true);
+            $payload = is_array($payload) ? $payload : [];
+            $reservationToken = $this->ensureBudgetReservation($mail, $payload);
+            if ($reservationToken === null) {
+                // Security wins over delivery for an unproven edge. The original
+                // idempotency key remains terminal evidence; a legitimate operator
+                // can issue a fresh OTP/invite after the budget window moves.
+                $this->outbox->markFailed($id, $epoch, true, 'budget_suppressed');
+                $result['failed']++;
+                continue;
+            }
+
+            $sendCompleted = false;
             try {
-                $payload = json_decode((string)($mail->getPayload() ?? '{}'), true);
-                $payload = is_array($payload) ? $payload : [];
                 [$subject, $text] = $this->render((string)$mail->getTemplate(), $payload, (string)($payload['locale'] ?? ''));
                 $message = $this->mailer->createMessage();
                 $message->setTo([(string)$mail->getToEmail() => '']);
                 $message->setSubject($subject);
                 $message->setPlainBody($text);
                 $this->mailer->send($message);
+                $sendCompleted = true;
                 $this->outbox->markSent($id, $epoch);
                 $result['sent']++;
             } catch (\Throwable $e) {
+                if (!$sendCompleted) {
+                    // A definite pre-dispatch failure consumes no budget. Once the
+                    // SMTP call returned success, a bookkeeping error must never
+                    // refund the edge and make a duplicate send possible.
+                    $this->outboundMailBudget->release($reservationToken);
+                }
                 $this->logger->warning('guest outbox send failed: ' . $e->getMessage(), ['app' => 'ticketcheck']);
                 $this->outbox->markFailed($id, $epoch, $epoch >= 5, 'send_error');
                 $result['deferred']++;
             }
         }
         return $result;
+    }
+
+    /**
+     * Prove the queued edge immediately before dispatch. A missing reservation
+     * after a definite failure is re-reserved deterministically; a foreign or
+     * mismatched token is never accepted as authorization for this edge.
+     *
+     * @param array<string,mixed> $payload
+     */
+    private function ensureBudgetReservation(MailOutbox $mail, array $payload): ?string
+    {
+        $budget = $payload['budget'] ?? null;
+        if (!is_array($budget)) {
+            return null;
+        }
+        $kind = trim((string)($budget['kind'] ?? ''));
+        $actor = trim((string)($budget['actor'] ?? ''));
+        $dedupeKey = trim((string)($budget['dedupeKey'] ?? ''));
+        $entityType = trim((string)($budget['entityType'] ?? '-'));
+        $entityId = null;
+        if (isset($budget['entityId']) && is_numeric($budget['entityId'])) {
+            $candidate = (int)$budget['entityId'];
+            $entityId = $candidate > 0 ? $candidate : null;
+        }
+        if ($kind === '' || $actor === '' || $dedupeKey === '') {
+            return null;
+        }
+
+        $recipient = strtolower(trim((string)$mail->getToEmail()));
+        $expectedToken = OutboundMailBudgetService::eventKeyForHash(OutboundMailBudgetService::eventHash(
+            $kind,
+            $actor,
+            $recipient,
+            $dedupeKey,
+            $entityType,
+            $entityId,
+        ));
+        $token = trim((string)($budget['reservationToken'] ?? ''));
+        if ($token !== '' && !hash_equals($expectedToken, $token)) {
+            return null;
+        }
+        if ($token !== '' && $this->outboundMailBudget->verifyQueued($token)) {
+            return $token;
+        }
+
+        $reReservedToken = $this->outboundMailBudget->reserve(
+            $kind,
+            $actor,
+            $recipient,
+            $dedupeKey,
+            $entityType,
+            $entityId,
+        );
+        if ($reReservedToken === null) {
+            return null;
+        }
+        if (!$this->outboundMailBudget->verifyQueued($reReservedToken)) {
+            $this->outboundMailBudget->release($reReservedToken);
+            return null;
+        }
+        return $reReservedToken;
+    }
+
+    /**
+     * Queue-time budget dimensions. Staff/session actors come from the single
+     * actor authority; anonymous OTP issuance is explicitly classified instead
+     * of becoming an unguarded exemption.
+     *
+     * @param array<string,mixed> $payload
+     * @return array{kind:string,actor:string,dedupeKey:string,entityType:string,entityId:?int}
+     */
+    private function budgetContextForEdge(string $key, string $template, array $payload): array
+    {
+        [$entityType, $entityId] = $this->entityForKey($key, $template);
+        return [
+            'kind' => 'guest_' . $template,
+            'actor' => $this->currentActorKey(),
+            'dedupeKey' => $this->edgeDedupeKey($key, $template, $payload),
+            'entityType' => $entityType,
+            'entityId' => $entityId,
+        ];
+    }
+
+    private function currentActorKey(): string
+    {
+        try {
+            $actor = $this->actorResolver?->currentActor();
+            if (is_string($actor) && trim($actor) !== '') {
+                return 'actor:' . trim($actor);
+            }
+        } catch (\Throwable) {
+            // Actor-resolution failure must not become an unguarded exemption.
+        }
+        return 'system:unauthenticated';
+    }
+
+    /** @return array{0:string,1:?int} */
+    private function entityForKey(string $key, string $template): array
+    {
+        if (preg_match('/^(?:otp|invite):(\d+)$/', $key, $m) === 1) {
+            $otpId = (int)$m[1];
+            try {
+                $otp = $this->otps->find($otpId);
+                $identityId = $otp !== null ? (int)$otp->getIdentityId() : 0;
+                if ($identityId > 0) {
+                    // Rotating credentials must not rotate out of the entity
+                    // budget: every OTP/invite for one portal identity shares
+                    // the identity counter even though each credential edge is unique.
+                    return ['guest_identity', $identityId];
+                }
+            } catch (\Throwable) {
+                // Fall through to the credential entity; recipient and actor
+                // budgets still apply fail-closed.
+            }
+            return ['portal_otp', $otpId];
+        }
+        if (preg_match('/^newdev:(\d+):/', $key, $m) === 1
+            || preg_match('/^emchg:(\d+):/', $key, $m) === 1
+            || preg_match('/^s3-announce:(\d+)$/', $key, $m) === 1) {
+            return ['guest_identity', (int)$m[1]];
+        }
+        return [$template, null];
+    }
+
+    /**
+     * Stable logical-edge input. OTP/invite/new-device keys already encode the
+     * credential or device edge; email-change keys contain a microtime salt, so
+     * their recipient-visible content is the stable edge instead.
+     *
+     * @param array<string,mixed> $payload
+     */
+    private function edgeDedupeKey(string $key, string $template, array $payload): string
+    {
+        if (!str_starts_with($key, 'emchg:')) {
+            return hash('sha256', $template . "\x1f" . $key);
+        }
+        unset($payload['budget']);
+        $canonical = self::canonicalizeForHash($payload);
+        $encoded = json_encode($canonical, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        return hash('sha256', $template . "\x1f" . (is_string($encoded) ? $encoded : serialize($canonical)));
+    }
+
+    /** @return mixed */
+    private static function canonicalizeForHash(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+        $out = [];
+        foreach ($value as $k => $v) {
+            $out[$k] = self::canonicalizeForHash($v);
+        }
+        return $out;
     }
 
     /**
@@ -222,7 +434,7 @@ class GuestMailOutboxService
     {
         $suppressed = (int)($payload['suppressed_count'] ?? 0);
         $suppressedLine = $suppressed > 0
-            ? "\n\n" . $l->t('portal_new_device_body_suppressed', [(string)$suppressed])
+            ? $l->t('portal_new_device_body_suppressed', [(string)$suppressed])
             : '';
 
         return match ($template) {
@@ -257,8 +469,9 @@ class GuestMailOutboxService
             ],
             self::TPL_NEW_DEVICE => [
                 $l->t('portal_new_device_subject'),
-                sprintf("%s\n\n%s",
+                sprintf("%s%s\n\n%s",
                     $l->t('portal_new_device_body_intro', [(string)($payload['display_name'] ?? '')]),
+                    $suppressedLine !== '' ? "\n\n" . $suppressedLine : '',
                     $l->t('portal_new_device_body_outro')),
             ],
             self::TPL_EMAIL_CHANGED => [

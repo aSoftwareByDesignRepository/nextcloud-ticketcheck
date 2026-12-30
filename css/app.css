@@ -10789,6 +10789,20 @@ body.guest-user .portal-ticket-survey-card .helpdesk-card__title , body#body-log
 .tc-shell--wide {
 	max-width: 100%;
 }
+/* Vertical rhythm for composed settings panels (shared transfer pack).
+   Mirrors the family page-stack recipe at this app's deliberate space-4
+   density; the direct-child reset also covers the legacy .tc-section margin. */
+#app-content.tc-app .tc-page-stack {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--tc-space-4);
+	width: 100%;
+	min-width: 0;
+}
+#app-content.tc-app .tc-page-stack > *:not(:modal) {
+	margin: 0;
+}
 #app-content.tc-app #tc-main-content.tc-main,
 .tc-main {
 	flex: 1 1 auto;
@@ -15588,6 +15602,42 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 #app-content.tc-app--project-detail .tc-project-detail-ticket-card__actions {
 	margin-top: var(--tc-space-3);
 }
+/* #41: the recent-tickets table renders the shared staff tickets-table
+   partial with the full triage column set (requester/category/assignee).
+   The fixed-vocabulary columns need a readable floor; .tc-table-wrap owns
+   the horizontal scroll below it and the ≤640px rule swaps to cards. */
+#app-content.tc-app--project-detail table.tc-project-detail-tickets-table {
+	min-width: 62rem;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tc-space-1);
+	min-width: 0;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link,
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-text {
+	font-weight: 600;
+	color: var(--color-main-text, var(--tc-text));
+	text-decoration: none;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link:hover,
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link:focus-visible {
+	color: var(--tc-accent-ink, var(--color-primary-element, var(--tc-primary)));
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__title-link:focus-visible {
+	outline: 2px solid var(--color-primary-element, var(--tc-primary));
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__assignee {
+	white-space: normal;
+	word-break: break-word;
+}
+#app-content.tc-app--project-detail .tc-project-detail-tickets-table .tc-tickets-table__actions {
+	text-align: end;
+}
 #app-content.tc-app--project-detail .tc-project-detail-revoke-label {
 	margin-inline-start: var(--tc-space-2);
 }
@@ -16612,12 +16662,19 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 #app-content.tc-app .tc-kanban__status-select {
 	display: block;
 	-webkit-appearance: none;
+	-moz-appearance: none;
 	appearance: none;
 	width: auto;
 	min-width: 6.5rem;
 	max-width: 8.5rem;
 	min-height: var(--tc-touch-min, 44px);
 	margin: 0;
+	/* #43: core NC paints its own triangle via the `background` shorthand
+	   on select; appearance:none alone does not remove that background
+	   image in every engine. Longhand reset keeps the custom chevron span
+	   as the sole indicator. Do NOT use the bare `background:` shorthand
+	   here — select-chevron-contract fails it. */
+	background-image: none;
 	padding: 0.35rem 2rem 0.35rem 1.7rem;
 	border: 1px solid color-mix(in srgb, var(--tc-kanban-accent) 38%, var(--tc-border, var(--color-border)));
 	border-radius: var(--tc-radius-pill, 999px);
@@ -16628,6 +16685,10 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 	line-height: 1.2;
 	cursor: pointer;
 	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+/* Legacy Edge/IE native arrow (Chromium Edge ignores it, harmless). */
+#app-content.tc-app .tc-kanban__status-select::-ms-expand {
+	display: none;
 }
 #app-content.tc-app .tc-kanban__status-select:hover {
 	border-color: color-mix(in srgb, var(--tc-kanban-accent) 60%, var(--tc-border, var(--color-border)));
@@ -16712,6 +16773,190 @@ body.guest-user a.portal-ticket-row:focus-visible , body#body-login:has([data-tc
 @media (min-width: 1025px) {
 	#app-content.tc-app--tickets-kanban .tc-kanban {
 		min-width: 52rem;
+	}
+}
+
+/* ============================================================
+   #42 Collapsed Done rail (hide_done=1 + empty closed column)
+   The rail keeps the real [data-kanban-status] section, h2,
+   count node and [data-kanban-cards] list (all DnD/count hooks
+   survive); only presentation compacts. Desktop = slim vertical
+   rail in a flex row; <=1024px the rail stays inside the existing
+   grid as a compact cell; <=768px it becomes a full-width strip.
+   ============================================================ */
+#app-content.tc-app .tc-kanban__column--rail .tc-kanban__cards {
+	/* Drop listeners live on the column <section>; the JS rail
+	   branch removes the moved card instead of appending it here,
+	   so the list itself never needs to be visible. */
+	display: none;
+}
+#app-content.tc-app .tc-kanban__column--rail .tc-kanban__count {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.5rem;
+	padding: 0 0.4rem;
+	border-radius: var(--tc-radius-pill, 999px);
+	background-color: var(--tc-kanban-header-bg);
+	font-size: var(--tc-fs-xs, 0.75rem);
+	line-height: 1.5;
+}
+#app-content.tc-app .tc-kanban__rail-body {
+	display: flex;
+	align-items: center;
+	gap: var(--tc-space-2);
+	padding: var(--tc-space-2) var(--tc-space-3);
+}
+#app-content.tc-app .tc-kanban__rail-hint {
+	flex: 1 1 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	color: var(--tc-success-element, #46ba61);
+}
+#app-content.tc-app .tc-kanban__rail-hint svg {
+	width: 1.35rem;
+	height: 1.35rem;
+}
+#app-content.tc-app .tc-kanban__rail-expand {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--tc-touch-min, 44px);
+	min-width: var(--tc-touch-min, 44px);
+	min-height: var(--tc-touch-min, 44px);
+	padding: 0;
+	border: 1px solid var(--tc-kanban-border);
+	border-radius: var(--tc-radius-pill, 999px);
+	background-color: var(--color-main-background, var(--tc-bg-card));
+	color: var(--tc-muted, var(--color-text-maxcontrast));
+	text-decoration: none;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+#app-content.tc-app .tc-kanban__rail-expand svg {
+	width: 1.15rem;
+	height: 1.15rem;
+}
+#app-content.tc-app .tc-kanban__rail-expand:hover {
+	color: var(--color-main-text, var(--tc-text));
+	border-color: color-mix(in srgb, var(--tc-kanban-accent) 55%, var(--tc-border, var(--color-border)));
+	background-color: var(--tc-kanban-header-bg);
+}
+#app-content.tc-app .tc-kanban__rail-expand:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9);
+	outline-offset: -2px;
+}
+/* Programmatic focus handoff after a card is closed into the rail. */
+#app-content.tc-app .tc-kanban__column--rail:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9);
+	outline-offset: -2px;
+}
+/* The shared dragover outline already paints the rail; add a tint so
+   the small target is unmistakable while a card is dragged over it. */
+#app-content.tc-app .tc-kanban__column--rail.tc-kanban__column--dragover {
+	background-color: color-mix(in srgb, var(--color-primary-element, #0082c9) 10%, var(--tc-kanban-body-bg));
+}
+#app-content.tc-app .tc-kanban__column--rail.tc-kanban__column--dragover .tc-kanban__rail-hint {
+	color: var(--color-primary-element, #0082c9);
+}
+/* Mobile: rail becomes one slim full-width horizontal strip. The
+   board stays the existing 1-column grid (min-width:0) so the page
+   never gains horizontal overflow at 390px. */
+@media (max-width: 768.98px) {
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--tc-space-2);
+		padding: var(--tc-space-2);
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-header {
+		flex: 0 1 auto;
+		min-width: 0;
+		padding: 0;
+		border-bottom: 0;
+		background-color: transparent;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-title {
+		flex-wrap: nowrap;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-label {
+		flex: 0 1 auto;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-body {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 0;
+	}
+}
+/* Desktop: board is a flex row — active columns share the freed width,
+   the rail keeps a fixed 3.5rem vertical strip. */
+@media (min-width: 1025px) {
+	#app-content.tc-app .tc-kanban--done-rail {
+		display: flex;
+		align-items: stretch;
+		gap: var(--tc-space-3);
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column:not(.tc-kanban__column--rail) {
+		flex: 1 1 0;
+		min-width: 0;
+		width: auto;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail {
+		flex: 0 0 3.5rem;
+		width: 3.5rem;
+		min-width: 3.5rem;
+		flex-direction: column;
+		padding: 0;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-header {
+		display: flex;
+		justify-content: center;
+		padding: var(--tc-space-2) 0;
+		border-bottom: 0;
+		background-color: transparent;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-title {
+		flex-direction: column;
+		flex-wrap: nowrap;
+		gap: var(--tc-space-1);
+		text-align: center;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__column-label {
+		flex: 0 0 auto;
+		max-height: 14rem;
+		overflow: hidden;
+		writing-mode: vertical-rl;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-body {
+		flex: 1 1 auto;
+		flex-direction: column;
+		align-items: stretch;
+		min-height: 0;
+		padding: 0 0 var(--tc-space-2);
+		gap: var(--tc-space-2);
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-hint {
+		flex: 1 1 auto;
+	}
+	#app-content.tc-app .tc-kanban--done-rail .tc-kanban__column--rail .tc-kanban__rail-expand {
+		width: 100%;
+		border: 0;
+		border-top: 1px solid var(--tc-kanban-border);
+		border-radius: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#app-content.tc-app .tc-kanban__rail-expand,
+	#app-content.tc-app .tc-kanban__rail-hint,
+	#app-content.tc-app .tc-kanban__column--rail {
+		transition: none;
 	}
 }
 
@@ -17518,6 +17763,106 @@ html[data-theme="dark-highcontrast"] body.guest-user #app-content.tc-app--portal
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
 	gap: var(--tc-space-2, 0.5rem);
+}
+/* Hashed mail suppressions are destructive row choices: each row is a real
+   touch target with the hash kept wrappable instead of a bare checklist. */
+#app-content.tc-app--settings .tc-suppressed-list {
+	display: grid;
+	gap: var(--tc-space-2);
+	max-width: 52rem;
+	margin: var(--tc-space-2) 0 0;
+	padding: 0;
+	list-style: none;
+}
+#app-content.tc-app--settings .tc-suppressed-list li {
+	margin: 0;
+}
+#app-content.tc-app--settings .tc-suppressed-list label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--tc-space-2) var(--tc-space-3);
+	min-height: var(--tc-touch-min);
+	padding: var(--tc-space-2) var(--tc-space-3);
+	border: 1px solid var(--tc-border);
+	border-radius: var(--tc-radius-md);
+	background: var(--tc-bg-card);
+	cursor: pointer;
+	box-sizing: border-box;
+}
+#app-content.tc-app--settings .tc-suppressed-list label:focus-within {
+	border-color: var(--color-primary-element);
+}
+#app-content.tc-app--settings .tc-suppressed-list input[type="checkbox"] {
+	flex: 0 0 auto;
+	accent-color: var(--color-primary-element);
+}
+#app-content.tc-app--settings .tc-suppressed-list input[type="checkbox"]:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+#app-content.tc-app--settings .tc-suppressed-list code {
+	flex: 1 1 14rem;
+	min-width: 0;
+	font-family: var(--tc-mono);
+	font-size: var(--tc-fs-sm);
+	overflow-wrap: anywhere;
+}
+/* Reply-routing help is operational guidance, not prose runoff: a compact
+   definition card with one scenario per row and wrappable envelope values. */
+#app-content.tc-app--settings .tc-imap-routing-help {
+	display: grid;
+	margin: var(--tc-space-2) 0 0;
+	padding: 0;
+	border: 1px solid var(--tc-border);
+	border-radius: var(--tc-radius-md);
+	background: var(--tc-bg-soft);
+	overflow: hidden;
+}
+#app-content.tc-app--settings .tc-imap-routing-help > div {
+	display: grid;
+	grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+	gap: var(--tc-space-1) var(--tc-space-4);
+	padding: var(--tc-space-3);
+	border-bottom: 1px solid var(--tc-border);
+}
+#app-content.tc-app--settings .tc-imap-routing-help > div:last-child {
+	border-bottom: 0;
+}
+#app-content.tc-app--settings .tc-imap-routing-help dt {
+	min-width: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+#app-content.tc-app--settings .tc-imap-routing-help dd {
+	min-width: 0;
+	margin: 0;
+	line-height: var(--tc-line-base);
+	overflow-wrap: anywhere;
+}
+#app-content.tc-app--settings .tc-imap-routing-help dd code {
+	display: inline-block;
+	max-width: 100%;
+	margin-inline-end: var(--tc-space-2);
+	padding: 0 var(--tc-space-1);
+	border-radius: var(--tc-radius-sm);
+	background: color-mix(in srgb, var(--color-main-background) 88%, var(--color-main-text) 12%);
+	font-family: var(--tc-mono);
+	font-size: var(--tc-fs-sm);
+	overflow-wrap: anywhere;
+}
+@media (max-width: 519.98px) {
+	#app-content.tc-app--settings .tc-imap-routing-help > div {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (min-width: 769px) {
+	#app-content.tc-app--settings .tc-imap-relay-table .tc-imap-relay-dmarc-cell {
+		text-align: center;
+	}
+	#app-content.tc-app--settings .tc-imap-relay-table .tc-imap-relay-dmarc-cell input[type="checkbox"] {
+		margin: 0;
+	}
 }
 /* Inbound-mail status facts — two-column definition list */
 #app-content.tc-app--settings .tc-imap-status-facts {
@@ -20865,6 +21210,73 @@ textarea {
    height so the space-7 bottom padding is never clamped inside one viewport
    (shell_wrapper_shrink_bottom_gap). */
 #app-content-wrapper { flex-shrink: 0; }
+
+/* Mail diagnostics events (PM-08): narrow table containers use the family
+   tc-table--cards contract — one labelled card per event row, no horizontal
+   scroll trap. Wide desktop containers keep normal table semantics. */
+#app-content.tc-app--settings #mail-status-events.tc-table--cards th,
+#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+	/* NC core tables inherit white-space:nowrap; diagnostic machine codes
+	   and ATOM timestamps must wrap instead of widening the desktop table. */
+	white-space: normal;
+}
+#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+	overflow-wrap: anywhere;
+}
+/* The navigation-reduced card width — not the bare viewport — decides whether
+   seven diagnostic columns are readable. This is the family container-query
+   pattern for dense tables: below 768px of actual table space the rows stay
+   as labelled cards; genuinely wide desktop containers keep table semantics. */
+#app-content.tc-app--settings #mail-status-events-card .helpdesk-card__body {
+	min-width: 0;
+	container-type: inline-size;
+	container-name: tc-mail-status-events;
+}
+@container tc-mail-status-events (width < 768px) {
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards,
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards tbody,
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards tr,
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards tbody tr {
+		display: grid;
+		gap: var(--tc-space-1, 4px);
+		padding: var(--tc-space-3, 12px) var(--tc-space-4, 16px);
+		margin-bottom: var(--tc-space-3, 12px);
+		border: 1px solid var(--color-border-dark, var(--tc-border));
+		border-radius: var(--tc-radius-md, 8px);
+		background: var(--color-main-background, var(--tc-bg-card));
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards td {
+		min-width: 0;
+		padding: 0;
+		border: 0;
+	}
+	#app-content.tc-app--settings #mail-status-events.tc-table--cards td[data-cell]::before {
+		content: attr(data-cell);
+		display: block;
+		margin-bottom: 2px;
+		font-size: var(--tc-fs-xs, 0.75rem);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--color-text-maxcontrast, var(--tc-muted));
+	}
+}
 
 /* Mail diagnostics bundle (PM-08): long redacted JSON must scroll, not widen the page. */
 .tc-mail-status-bundle {

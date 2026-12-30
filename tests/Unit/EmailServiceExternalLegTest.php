@@ -10,6 +10,7 @@ use OCA\Ticketcheck\Db\Ticket;
 use OCA\Ticketcheck\Service\EmailHeaderSanitizer;
 use OCA\Ticketcheck\Service\EmailPreferencesService;
 use OCA\Ticketcheck\Service\EmailService;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\ProjectService;
 use OCP\IConfig;
@@ -33,6 +34,14 @@ use Psr\Log\LoggerInterface;
  */
 class EmailServiceExternalLegTest extends TestCase
 {
+    private function allowMailBudget(): OutboundMailBudgetService
+    {
+        $budget = $this->createMock(OutboundMailBudgetService::class);
+        $budget->method('reserve')->willReturn('ombe:allow');
+        $budget->method('verifyQueued')->willReturn(true);
+        return $budget;
+    }
+
     /** @var list<string> */
     private array $sentTo = [];
     private IMailer $mailer;
@@ -64,6 +73,7 @@ class EmailServiceExternalLegTest extends TestCase
         ?PermissionService $permissions = null,
         ?IGroupManager $groupManager = null,
         ?IURLGenerator $urlGenerator = null,
+        ?OutboundMailBudgetService $mailBudget = null,
     ): EmailService {
         $this->sentTo = [];
 
@@ -140,6 +150,7 @@ class EmailServiceExternalLegTest extends TestCase
             $permissions,  // permissionService
             null,          // companionNotify
             $outbox,       // mailOutboxMapper
+            outboundMailBudget: $mailBudget ?? $this->allowMailBudget(),
         );
     }
 
@@ -160,6 +171,23 @@ class EmailServiceExternalLegTest extends TestCase
 
         self::assertTrue($result);
         self::assertSame(['ext@customer.de'], $this->sentTo);
+    }
+
+    public function testExternalLegUsesItsDomainCappedBudgetKind(): void
+    {
+        $budget = $this->createMock(OutboundMailBudgetService::class);
+        $budget->method('verifyQueued')->willReturn(true);
+        $kinds = [];
+        $budget->method('reserve')->willReturnCallback(
+            static function (string $kind, string $actorKey, string $recipientKey, string $dedupeKey, string $entityType = '', ?int $entityId = null) use (&$kinds): string {
+                $kinds[] = $kind;
+                return 'ombe:' . str_repeat('a', 56);
+            }
+        );
+
+        $service = $this->buildService([], [], [], null, null, null, null, null, $budget);
+        self::assertTrue($service->sendTicketCreatedNotification($this->makeTicket()));
+        self::assertSame([OutboundMailBudgetService::KIND_EXTERNAL_CUSTOMER_LEG], $kinds);
     }
 
     public function testProjectlessTicketStillSendsExternalLeg(): void

@@ -101,6 +101,27 @@ $kanbanColumnClass = static function (string $columnStatus, array $meta = []): s
     }
     return $class;
 };
+
+// #42 collapsed Done rail: when done/closed tickets are hidden
+// (hide_done=1, the controller default) a closed column that currently
+// holds ZERO tickets renders as a slim drop rail instead of a full empty
+// column. The column element, its h2, count node and cards list all stay
+// in the DOM so kanban-dnd.js drop/count hooks keep working. A closed
+// column that actually contains tickets (e.g. the status=done filter,
+// where the controller does not exclude done rows) renders unchanged.
+$kanbanHideDone = (string)($_['currentFilters']['hide_done'] ?? '1') !== '0';
+$kanbanRailColumns = [];
+if ($kanbanHideDone) {
+    foreach ($columns as $railStatus => $railItems) {
+        $railMeta = $columnMeta[$railStatus] ?? [];
+        $railIsClosed = $railStatus === 'done'
+            || ((string)($railMeta['stateClass'] ?? '') === 'closed');
+        if ($railIsClosed && $railItems === []) {
+            $kanbanRailColumns[$railStatus] = true;
+        }
+    }
+}
+$kanbanHasRail = $kanbanRailColumns !== [];
 ?>
 
 <?php include __DIR__ . '/common/page-start.php'; ?>
@@ -110,14 +131,39 @@ $kanbanColumnClass = static function (string $columnStatus, array $meta = []): s
             <?php
             $ticketCount = count($tickets);
             include __DIR__ . '/common/tickets-list-bar.php';
+
+            // #42: real GET URL that brings done tickets back, preserving the
+            // active filters. Reuses the view-toggle query builder when the
+            // shared partial has defined it (it is included just above); the
+            // whole currentFilters map is passed as overrides so keys the
+            // view-toggle subset does not list (resource, team, ...) survive,
+            // with hide_done=0 forced last. The fallback keeps the link
+            // functional if include order ever changes.
+            $kanbanShowDoneQuery = [];
+            foreach ((array)($_['currentFilters'] ?? []) as $kanbanFilterKey => $kanbanFilterValue) {
+                if (is_string($kanbanFilterKey) && $kanbanFilterValue !== null && $kanbanFilterValue !== '') {
+                    $kanbanShowDoneQuery[$kanbanFilterKey] = (string)$kanbanFilterValue;
+                }
+            }
+            $kanbanShowDoneQuery['hide_done'] = '0';
+            if (is_callable($ticketViewLink ?? null)) {
+                $kanbanShowDoneUrl = $ticketViewLink('ticketcheck.ticket.kanban', $kanbanShowDoneQuery);
+            } else {
+                $kanbanShowDoneUrl = $_['urlGenerator']->linkToRoute('ticketcheck.ticket.kanban')
+                    . '?' . http_build_query($kanbanShowDoneQuery, '', '&', PHP_QUERY_RFC3986);
+            }
             ?>
 
             <div class="tc-kanban-scroll">
-            <div class="tc-kanban" role="region" aria-label="<?php p($l->t('kanban_board')); ?>" aria-describedby="tc-kanban-dnd-hint">
+            <div class="tc-kanban<?php if ($kanbanHasRail): ?> tc-kanban--done-rail<?php endif; ?>" role="region" aria-label="<?php p($l->t('kanban_board')); ?>" aria-describedby="tc-kanban-dnd-hint">
                 <p id="tc-kanban-dnd-hint" class="tc-sr-only"><?php p($l->t('kanban_dnd_hint')); ?></p>
-                <?php foreach ($columns as $status => $items): $meta = $columnMeta[$status] ?? ['key'=>$status,'label'=>$statusLabelMap[$status] ?? $status,'stateClass'=>'open','enabled'=>false]; ?>
-                    <section class="<?php p($kanbanColumnClass($status, $meta)); ?>"
+                <?php foreach ($columns as $status => $items): $meta = $columnMeta[$status] ?? ['key'=>$status,'label'=>$statusLabelMap[$status] ?? $status,'stateClass'=>'open','enabled'=>false];
+                    $kanbanIsRail = isset($kanbanRailColumns[$status]);
+                    $kanbanRailHintId = 'tc-kanban-rail-hint-' . preg_replace('/[^a-z0-9_-]/i', '', (string)$status);
+                ?>
+                    <section class="<?php p($kanbanColumnClass($status, $meta)); ?><?php if ($kanbanIsRail): ?> tc-kanban__column--rail<?php endif; ?>"
                         aria-labelledby="tc-kanban-col-<?php p($status); ?>"
+                        <?php if ($kanbanIsRail): ?>aria-describedby="<?php p($kanbanRailHintId); ?>" tabindex="-1"<?php endif; ?>
                         data-kanban-status="<?php p($status); ?>"
                         data-status-state="<?php p((string)($meta['stateClass'] ?? 'open')); ?>">
                         <header class="tc-kanban__column-header">
@@ -127,6 +173,21 @@ $kanbanColumnClass = static function (string $columnStatus, array $meta = []): s
                                 <span class="tc-kanban__count" data-kanban-count>(<?php p((string) count($items)); ?>)</span>
                             </h2>
                         </header>
+                        <?php if ($kanbanIsRail): ?>
+                            <div class="tc-kanban__rail-body">
+                                <span class="tc-kanban__rail-hint" id="<?php p($kanbanRailHintId); ?>">
+                                    <?php print_unescaped(IconCatalog::render('check-circle')); ?>
+                                    <span class="tc-sr-only"><?php p($l->t('kanban_done_drop_hint')); ?></span>
+                                </span>
+                                <a class="tc-kanban__rail-expand"
+                                    href="<?php p($kanbanShowDoneUrl); ?>"
+                                    title="<?php p($l->t('show_done_tickets')); ?>"
+                                    aria-label="<?php p($l->t('show_done_tickets')); ?>">
+                                    <?php print_unescaped(IconCatalog::render('eye')); ?>
+                                    <span class="tc-sr-only"><?php p($l->t('show_done_tickets')); ?></span>
+                                </a>
+                            </div>
+                        <?php endif; ?>
                         <ul class="tc-kanban__cards" data-kanban-cards>
                             <li class="tc-kanban__empty" <?php if ($items !== []): ?>hidden<?php endif; ?>>
                                 <p class="tc-muted"><?php p($l->t('none')); ?></p>

@@ -15,6 +15,7 @@ namespace OCA\Ticketcheck\Middleware;
 use OCA\Ticketcheck\AppInfo\Application;
 use OCA\Ticketcheck\Exception\AppAccessDeniedException;
 use OCA\Ticketcheck\Service\GuestAccessAllowlist;
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
@@ -48,6 +49,7 @@ class GuestSecurityMiddleware extends Middleware
     private readonly LoggerInterface $logger;
     private readonly PermissionService $permissionService;
     private readonly IFactory $l10nFactory;
+    private readonly ?InstanceBrandService $brand;
 
     public function __construct(
         IUserSession $userSession,
@@ -56,7 +58,8 @@ class GuestSecurityMiddleware extends Middleware
         IRequest $request,
         LoggerInterface $logger,
         PermissionService $permissionService,
-        IFactory $l10nFactory
+        IFactory $l10nFactory,
+        ?InstanceBrandService $brand = null
     ) {
         $this->userSession = $userSession;
         $this->groupManager = $groupManager;
@@ -65,6 +68,7 @@ class GuestSecurityMiddleware extends Middleware
         $this->logger = $logger;
         $this->permissionService = $permissionService;
         $this->l10nFactory = $l10nFactory;
+        $this->brand = $brand;
     }
 
     /**
@@ -222,10 +226,14 @@ class GuestSecurityMiddleware extends Middleware
             $useLogout = true;
         }
 
+        // #38: the exit label names the configured instance ("Back to %s").
+        $brandName = $this->brand?->name() ?? InstanceBrandService::FALLBACK_NAME;
+
         $response = new TemplateResponse(Application::APP_ID, 'access-denied', [
             'message' => $l->t('access_denied_app_message'),
             'homeUrl' => $homeUrl,
-            'homeLabel' => $useLogout ? $l->t('logout') : $l->t('back_to_nextcloud'),
+            'homeLabel' => $useLogout ? $l->t('logout') : $l->t('back_to_nextcloud', [$brandName]),
+            'instanceName' => $brandName,
             'portalUrl' => '',
             'application' => $l->t('access_denied'),
             'l' => $l,

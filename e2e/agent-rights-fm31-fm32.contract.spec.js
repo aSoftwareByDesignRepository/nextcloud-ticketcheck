@@ -6,30 +6,169 @@
  * FM-31 (NN-04): /portal "Your tickets" must be the actor's own
  * requester-scope list for every NC-managed actor — a staff-scope user with
  * zero own tickets sees the empty state, never the team queue of projects
- * they staff. tc_projectmember_e2e is Agent on project 7 (31 tickets) and
- * created zero tickets — the sharpest possible cell.
+ * they staff. The project-staff persona is intentionally a controlled NC
+ * fixture user: specs never file tickets as that user, so "zero own tickets"
+ * stays meaningful.
  *
  * FM-32 (AC-32.1/32.5/32.7): the same persona, as project Agent, gets real
- * work rights on project-7 tickets — internal notes visible + writable,
- * edit/status controls rendered and honoured — and uniform denial on a
- * foreign project's ticket.
+ * work rights on tickets in a project where the test itself grants Agent —
+ * internal notes visible + writable, edit/status controls rendered and
+ * honoured — and uniform denial on a foreign project's ticket.
  *
- * FM-26/27 persona cells: a pure requester (NC-managed, no staff rights)
- * must NOT carry the back-to-staff link (AC-26.2) while still getting the
- * NC avatar (AC-27.1); an external guest keeps the initials tile and has
- * neither avatar <img> nor staff link (AC-27.3, AC-26.2 guest leg).
- *
- * Fixtures (dev DB, seeded): ticket 841 = project 7 (carries internal
- * comment #174); ticket 853 = project 9 (no membership for the persona).
+ * Fixture rule: project/ticket/comment rows are disposable product-API
+ * fixtures created in beforeAll and cascade-deleted in afterAll. Never
+ * reintroduce semantic row ids such as project 7/ticket 841 here; lived-in
+ * dev databases may not have them.
  */
 
+const fs = require('fs');
+const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { resolveGuestStorageState, resolveProjectMemberStorageState, resolveRequesterStorageState } = require('./helpers/guest-storage');
+const { resolveGuestStorageState, resolveProjectMemberStorageState, resolveRequesterStorageState, resolveStorageStateFor } = require('./helpers/guest-storage');
+const { apiCall, createProjectFixture, deleteProjectFixture } = require('./helpers/durable-fixtures');
 
 const BASE = (process.env.E2E_BASE || 'http://127.0.0.1:8081').replace(/\/$/, '');
 const APP = `${BASE}/apps/ticketcheck`;
-const OWN_PROJECT_TICKET = 841;   // project 7 — persona is Agent here
-const FOREIGN_PROJECT_TICKET = 853; // project 9 — no membership
+const APP_HOME = `${BASE}/index.php/apps/ticketcheck/guests`;
+
+let liveFixture = null;
+
+function fixture() {
+	if (!liveFixture) {
+		throw new Error('agent-rights disposable fixture was not initialised');
+	}
+	return liveFixture;
+}
+
+function staffStorageStatePath() {
+	return process.env.E2E_STORAGE_STATE
+		? path.resolve(process.env.E2E_STORAGE_STATE)
+		: path.join(__dirname, '..', '.auth', 'storage-state.json');
+}
+
+async function openStaffPage(browser) {
+	const state = staffStorageStatePath();
+	expect(fs.existsSync(state), `staff storage state missing: ${state}`).toBeTruthy();
+	const context = await browser.newContext({ storageState: state });
+	const page = await context.newPage();
+	await page.goto(APP_HOME, { waitUntil: 'domcontentloaded' });
+	return { context, page };
+}
+
+async function cleanupFixtureProjects(browser) {
+	if (!liveFixture) {
+		return;
+	}
+	const staff = await openStaffPage(browser);
+	const failures = [];
+	try {
+		for (const projectId of [liveFixture.ownProjectId, liveFixture.foreignProjectId]) {
+			if (!projectId) {
+				continue;
+			}
+			try {
+				await deleteProjectFixture(staff.page, projectId);
+			} catch (error) {
+				failures.push(`${projectId}: ${error.message || error}`);
+			}
+		}
+	} finally {
+		await staff.context.close();
+	}
+	expect(failures, `fixture project cleanup failures: ${failures.join('; ')}`).toEqual([]);
+}
+
+test.beforeAll(async ({ browser }, testInfo) => {
+	const staff = await openStaffPage(browser);
+	const createdProjects = [];
+	try {
+		const ownProject = await createProjectFixture(staff.page, 'fm31fm32-own', testInfo);
+		createdProjects.push(ownProject.id);
+		const foreignProject = await createProjectFixture(staff.page, 'fm31fm32-foreign', testInfo);
+		createdProjects.push(foreignProject.id);
+
+		const pmUser = process.env.E2E_PROJECTMEMBER_USER || 'tc_projectmember_e2e';
+		const grant = await apiCall(staff.page, 'post', `/apps/ticketcheck/api/projects/${ownProject.id}/members`, {
+			user_id: pmUser,
+			role: 'Agent',
+		});
+		expect(grant.ok, `project-member fixture grant failed: ${grant.message}`).toBeTruthy();
+
+		const ownTitle = `FM32 own ${Date.now()}`;
+		const ownCreate = await apiCall(staff.page, 'post', '/apps/ticketcheck/tickets', {
+			title: ownTitle,
+			description: 'Disposable FM-32 own-project fixture',
+			project_id: ownProject.id,
+		});
+		expect(ownCreate.ok, `own fixture ticket create failed: ${ownCreate.message}`).toBeTruthy();
+		const ownTicketId = Number(ownCreate.data.ticket && ownCreate.data.ticket.id);
+		expect(ownTicketId).toBeGreaterThan(0);
+
+		const note = await apiCall(staff.page, 'post', `/apps/ticketcheck/tickets/${ownTicketId}/comments`, {
+			content: `FM-32 internal fixture note ${Date.now()}`,
+			is_internal: true,
+		});
+		expect(note.ok, `internal fixture note create failed: ${note.message}`).toBeTruthy();
+
+		const foreignTitle = `FM32 foreign ${Date.now()}`;
+		const foreignCreate = await apiCall(staff.page, 'post', '/apps/ticketcheck/tickets', {
+			title: foreignTitle,
+			description: 'Disposable FM-32 foreign-project fixture',
+			project_id: foreignProject.id,
+		});
+		expect(foreignCreate.ok, `foreign fixture ticket create failed: ${foreignCreate.message}`).toBeTruthy();
+		const foreignTicketId = Number(foreignCreate.data.ticket && foreignCreate.data.ticket.id);
+		expect(foreignTicketId).toBeGreaterThan(0);
+
+		let dualRoleOwnTicketId = 0;
+		let dualRoleOwnTitle = '';
+		if (process.env.E2E_DUALROLE_USER && process.env.E2E_DUALROLE_PASSWORD) {
+			const dualCtx = await browser.newContext({ storageState: resolveStorageStateFor('dualrole') });
+			try {
+				const dualPage = await dualCtx.newPage();
+				await dualPage.goto(APP_HOME, { waitUntil: 'domcontentloaded' });
+				dualRoleOwnTitle = `FM31 dual-role own ${Date.now()}`;
+				const dualCreate = await apiCall(dualPage, 'post', '/apps/ticketcheck/tickets', {
+					title: dualRoleOwnTitle,
+					description: 'Disposable FM-31 dual-role own-request fixture',
+					project_id: foreignProject.id,
+				});
+				expect(dualCreate.ok, `dual-role own fixture ticket create failed: ${dualCreate.message}`).toBeTruthy();
+				dualRoleOwnTicketId = Number(dualCreate.data.ticket && dualCreate.data.ticket.id);
+				expect(dualRoleOwnTicketId).toBeGreaterThan(0);
+			} finally {
+				await dualCtx.close();
+			}
+		}
+
+		liveFixture = {
+			ownProjectId: ownProject.id,
+			foreignProjectId: foreignProject.id,
+			ownTicketId,
+			foreignTicketId,
+			ownTitle,
+			foreignTitle,
+			dualRoleOwnTicketId,
+			dualRoleOwnTitle,
+		};
+	} catch (error) {
+		for (const projectId of createdProjects.reverse()) {
+			try {
+				await deleteProjectFixture(staff.page, projectId);
+			} catch {
+				// Preserve the original setup failure; afterAll still gets a chance
+				// at any fixture ids that were published into liveFixture.
+			}
+		}
+		throw error;
+	} finally {
+		await staff.context.close();
+	}
+});
+
+test.afterAll(async ({ browser }) => {
+	await cleanupFixtureProjects(browser);
+});
 
 function gotoAs(storageLabel) {
 	return async (page, url) => {
@@ -51,8 +190,8 @@ test.describe('FM-31: /portal is own tickets for staff-scope NC users (#31)', ()
 	test('project agent with zero own tickets sees empty state, never the project queue', async ({ page }) => {
 		const res = await gotoAsProjectMember(page, `${APP}/portal`);
 		expect(res.status()).toBeLessThan(400);
-		// NN-04: pre-fix this user saw 31 project-7 tickets here (other
-		// people's tickets labelled "Your tickets"). Now: own scope → empty.
+		// NN-04: pre-fix this user saw other people's staffed-project tickets
+		// here. Now: own scope → empty for the controlled zero-own-tickets user.
 		await expect(page.locator('.helpdesk-empty')).toBeVisible({ timeout: 15_000 });
 		const foreignTicketLinks = await page.evaluate(() =>
 			[...document.querySelectorAll('a[href]')]
@@ -60,6 +199,26 @@ test.describe('FM-31: /portal is own tickets for staff-scope NC users (#31)', ()
 				.filter((h) => /\/portal\/tickets\/\d+/.test(h)),
 		);
 		expect(foreignTicketLinks).toEqual([]);
+	});
+
+	test('dual-role portal list shows own cross-project request and hides the staffed team queue', async ({ browser }) => {
+		test.skip(!fixture().dualRoleOwnTicketId, 'No E2E_DUALROLE_* fixture — skipped.');
+		const context = await browser.newContext({ storageState: resolveStorageStateFor('dualrole') });
+		try {
+			const page = await context.newPage();
+			const res = await page.goto(`${APP}/portal`, { waitUntil: 'domcontentloaded' });
+			expect(res.status()).toBeLessThan(400);
+			// Positive leg: created_by survives even when the request sits in a
+			// different project. Negative leg: the two admin-created team-queue
+			// tickets in the same disposable fixture universe are not relabelled
+			// as the actor's own requests.
+			await expect(page.locator('body')).toContainText(fixture().dualRoleOwnTitle, { timeout: 15_000 });
+			const body = await page.locator('body').innerText();
+			expect(body).not.toContain(fixture().ownTitle);
+			expect(body).not.toContain(fixture().foreignTitle);
+		} finally {
+			await context.close();
+		}
 	});
 
 	test('staff-scope portal nav offers the back-to-staff exit (#26)', async ({ page }) => {
@@ -134,59 +293,60 @@ test.describe('FM-32: project Agent can work its own project tickets (#32)', () 
 	test.use({ storageState: resolveProjectMemberStorageState() });
 
 	test('internal notes are visible and the composer offers the internal flag', async ({ page }) => {
-		const res = await gotoAsProjectMember(page, `${APP}/tickets/${OWN_PROJECT_TICKET}`);
+		const res = await gotoAsProjectMember(page, `${APP}/tickets/${fixture().ownTicketId}`);
 		expect(res.status()).toBe(200);
-		// AC-32.5 / canViewInternal: ticket 841 carries internal comment #174.
+		// AC-32.5 / canViewInternal: the disposable fixture carries a private note.
 		await expect(page.locator('.ticket-detail-comment-item--internal').first()).toBeVisible({ timeout: 15_000 });
 		// AC-32.7 / canCreateInternal: the flag renders (absence asserted, not eyeballed).
 		await expect(page.locator('#is-internal')).toBeVisible();
 	});
 
 	test('edit + status controls render and a status mutation persists', async ({ page }) => {
-		const res = await gotoAsProjectMember(page, `${APP}/tickets/${OWN_PROJECT_TICKET}`);
+		const id = fixture().ownTicketId;
+		const res = await gotoAsProjectMember(page, `${APP}/tickets/${id}`);
 		expect(res.status()).toBe(200);
 		// canEdit: edit link + assign/status quick controls render.
-		await expect(page.locator(`a[href*="/tickets/${OWN_PROJECT_TICKET}/edit"]`).first()).toBeVisible({ timeout: 15_000 });
+		await expect(page.locator(`a[href*="/tickets/${id}/edit"]`).first()).toBeVisible({ timeout: 15_000 });
 
-		const putStatus = (status) => page.evaluate(async ({ id, status: s }) => {
+		const putStatus = (status) => page.evaluate(async ({ id: ticketId, status: s }) => {
 			const token = (window.OC && OC.requestToken) || document.head.getAttribute('data-requesttoken');
-			const r = await fetch(`/apps/ticketcheck/tickets/${id}/status`, {
+			const r = await fetch(`/apps/ticketcheck/tickets/${ticketId}/status`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json', requesttoken: token },
 				body: JSON.stringify({ status: s }),
 			});
 			return r.status;
-		}, { id: OWN_PROJECT_TICKET, status });
+		}, { id, status });
 
-		// Fixture 841 is seeded `new`; flip it and revert in a finally so the
-		// shared dev instance keeps its original status even on failure.
-		// Both viewport projects run this test against the same fixture
-		// ticket concurrently — the workflow lock correctly serializes the
-		// writes and answers the loser with retryable 409, so poll until the
-		// mutation lands instead of asserting on a single racing attempt.
 		const put = await expect.poll(() => putStatus('in_progress'), { timeout: 15_000 }).toBeLessThan(300)
 			.then(() => true, () => false);
 		try {
 			expect(put).toBe(true);
+			// Durable postcondition: re-read the ticket through the JSON API rather
+			// than trusting the mutation response.
+			const readback = await apiCall(page, 'get', `/apps/ticketcheck/api/tickets/${id}`);
+			expect(readback.ok, `status readback failed: ${readback.message}`).toBeTruthy();
+			expect(readback.data.status).toBe('in_progress');
 		} finally {
 			await expect.poll(() => putStatus('new'), { timeout: 15_000 }).toBeLessThan(300);
 		}
 	});
 
 	test('foreign-project ticket is denied uniformly (view + mutate)', async ({ page }) => {
-		const res = await gotoAsProjectMember(page, `${APP}/tickets/${FOREIGN_PROJECT_TICKET}`);
+		const id = fixture().foreignTicketId;
+		const res = await gotoAsProjectMember(page, `${APP}/tickets/${id}`);
 		expect(res.status()).toBeGreaterThanOrEqual(400);
 		expect(res.status()).toBeLessThan(500);
 
-		const mutate = await page.evaluate(async () => {
+		const mutate = await page.evaluate(async (ticketId) => {
 			const token = (window.OC && OC.requestToken) || (document.head && document.head.getAttribute('data-requesttoken')) || '';
-			const r = await fetch('/apps/ticketcheck/tickets/853/status', {
+			const r = await fetch(`/apps/ticketcheck/tickets/${ticketId}/status`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json', requesttoken: token },
 				body: JSON.stringify({ status: 'new' }),
 			});
 			return r.status;
-		});
+		}, id);
 		expect([401, 403, 404]).toContain(mutate);
 	});
 });

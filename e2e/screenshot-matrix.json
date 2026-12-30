@@ -215,7 +215,8 @@
       "path": "/settings/access",
       "states": [
         "populated"
-      ]
+      ],
+      "frameSelector": "#app-access-helpdesk-requesters"
     },
     {
       "id": "settings-resources",

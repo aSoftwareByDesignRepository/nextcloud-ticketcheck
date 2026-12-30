@@ -18,7 +18,9 @@ use OCA\Ticketcheck\Service\IconCatalog;
 $homeUrl = (string)($_['homeUrl'] ?? '/');
 $portalUrl = (string)($_['portalUrl'] ?? '');
 $message = (string)($_['message'] ?? $l->t('access_denied_app_message'));
-$homeLabel = (string)($_['homeLabel'] ?? $l->t('back_to_nextcloud'));
+// #38: fallback must keep the %s placeholder contract of back_to_nextcloud.
+$instanceName = (string)($_['instanceName'] ?? 'Nextcloud');
+$homeLabel = (string)($_['homeLabel'] ?? $l->t('back_to_nextcloud', [$instanceName]));
 ?>
 <div id="app-content" class="tc-app tc-app--access-denied">
 	<a class="tc-skip-link" href="#tc-denied-main"><?php p($l->t('skip_to_main_content')); ?></a>

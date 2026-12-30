@@ -294,6 +294,13 @@ class ProjectController extends Controller
             $projectAnalytics = $this->ticketMapper->getProjectAnalytics($id);
             $recentTickets = $this->ticketMapper->findByProjectId($id, 12);
 
+            // #41: display maps for the shared tickets table partial. Built
+            // from the already-loaded 12 tickets — one IUserManager lookup per
+            // distinct assignee uid (≤12) and one category label-map read, so
+            // the template never resolves a name/category per row.
+            $recentTicketAssigneeMap = $this->ticketAssigneeNameMap((array) $recentTickets);
+            $recentTicketCategoryLabelMap = $this->ticketCategoryLabelMap();
+
             $pageTitle = (string)($project['name'] ?? $l->t('project_details'));
             $customerName = is_array($customer) ? (string)($customer['name'] ?? '') : '';
             $projectStatusScope = (isset($project['active']) && (int)$project['active'] === 0)
@@ -412,6 +419,9 @@ class ProjectController extends Controller
                     'allGuests' => $allGuests,
                     'projectAnalytics' => $projectAnalytics,
                     'recentTickets' => $recentTickets,
+                    // #41: shared tickets table display maps (bounded queries).
+                    'assigneeNameMap' => $recentTicketAssigneeMap,
+                    'categoryLabelMap' => $recentTicketCategoryLabelMap,
                     'canManage' => $canManage,
                     // Create-ticket is overview-gated server-side; project-only
                     // staff must not see a link that 403s (Atlas round 6 Lens 4).
@@ -440,6 +450,61 @@ class ProjectController extends Controller
             ]);
             $notFound->setStatus(Http::STATUS_NOT_FOUND);
             return $notFound;
+        }
+    }
+
+    /**
+     * Primary-assignee uid => display name map for the project detail ticket
+     * table (#41). One IUserManager lookup per DISTINCT uid (the list is
+     * capped at 12 tickets); unknown/deleted users fall back to the uid,
+     * matching TicketController::assigneeNameMap().
+     *
+     * @param array<array-key, \OCA\Ticketcheck\Db\Ticket> $tickets
+     * @return array<string, string>
+     */
+    private function ticketAssigneeNameMap(array $tickets): array
+    {
+        $map = [];
+        foreach ($tickets as $ticket) {
+            // Production rows are Ticket entities; tolerate array/other test
+            // doubles (and any future hydrator) so map building never turns the
+            // project page into a 404 over a row shape.
+            if ($ticket instanceof \OCA\Ticketcheck\Db\Ticket) {
+                $uid = trim((string)($ticket->getAssignedTo() ?? ''));
+            } elseif (is_array($ticket)) {
+                $uid = trim((string)($ticket['assigned_to'] ?? $ticket['assignee'] ?? ''));
+            } else {
+                continue;
+            }
+            if ($uid === '' || isset($map[$uid])) {
+                continue;
+            }
+            $user = $this->userManager->get($uid);
+            $map[$uid] = $user !== null ? $user->getDisplayName() : $uid;
+        }
+        return $map;
+    }
+
+    /**
+     * Category key => resolved label map for the project detail ticket table
+     * (#41). Uses the same TicketCategoryService::labelMap() presenter as the
+     * /tickets list. Failures degrade to an empty map so the page still
+     * renders (the template then shows the raw category key).
+     *
+     * @return array<string, string>
+     */
+    private function ticketCategoryLabelMap(): array
+    {
+        if ($this->ticketCategoryService === null) {
+            return [];
+        }
+        try {
+            return $this->ticketCategoryService->labelMap();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Failed to load ticket category labels for project detail', [
+                'exception' => $e,
+            ]);
+            return [];
         }
     }
 

@@ -21,7 +21,7 @@ $pageId = (string) ($_['pageId'] ?? 'tickets');
 $activeView = $pageId === 'tickets-kanban' ? 'kanban' : 'list';
 $cfTickets = $_['currentFilters'] ?? [];
 
-$ticketViewLink = static function (string $routeName) use ($urlGenerator, $cfTickets): string {
+$ticketViewLink = static function (string $routeName, array $overrides = []) use ($urlGenerator, $cfTickets): string {
 	$query = [];
 	foreach (['status', 'priority', 'category', 'assigned_to', 'project_id', 'customer_id', 'search'] as $key) {
 		$v = $cfTickets[$key] ?? '';
@@ -31,6 +31,19 @@ $ticketViewLink = static function (string $routeName) use ($urlGenerator, $cfTic
 	}
 	if (($cfTickets['hide_done'] ?? '1') === '0') {
 		$query['hide_done'] = '0';
+	}
+	// Per-link query overrides (e.g. the collapsed Done rail forces
+	// hide_done=0 while preserving every other active filter). A null
+	// override removes the key from the generated query.
+	foreach ($overrides as $overrideKey => $overrideValue) {
+		if (!is_string($overrideKey) || $overrideKey === '') {
+			continue;
+		}
+		if ($overrideValue === null) {
+			unset($query[$overrideKey]);
+			continue;
+		}
+		$query[$overrideKey] = (string) $overrideValue;
 	}
 	$base = $urlGenerator->linkToRoute($routeName);
 	if ($query === []) {

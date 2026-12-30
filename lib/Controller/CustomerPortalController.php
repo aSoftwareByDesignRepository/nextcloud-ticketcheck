@@ -35,10 +35,13 @@ use OCA\Ticketcheck\Service\PortalTicketDisplay;
 use OCA\Ticketcheck\Service\PortalTicketListFilterService;
 use OCA\Ticketcheck\Service\TicketCategoryService;
 use OCA\Ticketcheck\Service\TicketWorkflowLock;
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Db\TicketMapper;
 use OCA\Ticketcheck\Db\KBArticleMapper;
 use OCA\Ticketcheck\Db\AttachmentMapper;
 use OCA\Ticketcheck\Db\Ticket;
+use OCA\Ticketcheck\Support\Mail\InstanceMailerTransport;
+use OCA\Ticketcheck\Support\Mail\TicketMail;
 use OCA\Theming\Service\ThemesService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -86,6 +89,7 @@ class CustomerPortalController extends Controller
     private IFactory $l10nFactory;
     private HtmlSanitizerService $htmlSanitizerService;
     private IMailer $mailer;
+    private ?OutboundMailBudgetService $outboundMailBudget = null;
     private LoggerInterface $logger;
     private GuestLayoutParamsProvider $guestLayoutParamsProvider;
     private GuestPortalPageService $portalPageService;
@@ -147,7 +151,9 @@ class CustomerPortalController extends Controller
         ?\OCA\Ticketcheck\Service\RequestTemplateService $requestTemplates = null,
         ?\OCA\Ticketcheck\Service\LocaleFormatService $localeFormatSvc = null,
         private readonly ?\OCA\Ticketcheck\Service\CommentAttachmentUploadService $commentAttachmentUploads = null,
+        ?OutboundMailBudgetService $outboundMailBudget = null,
     ) {
+        $this->outboundMailBudget = $outboundMailBudget;
         $this->localeFormat = $localeFormatSvc;
         $this->requestTemplates = $requestTemplates;
         $this->notificationDispatcher = $notificationDispatcher;
@@ -194,7 +200,7 @@ class CustomerPortalController extends Controller
      * filterable. Falls back to the static enum when the service is not
      * wired (manual construction in tests).
      *
-     * @return array{categories: list<array{key:string,label:string}>, categoryLabelMap: array<string,string>}
+     * @return array{categories: list<array{key:string,label:string,enabled?:bool}>, categoryLabelMap: array<string,string>}
      */
     private function categoryTemplateParams(bool $includeDisabled = false): array
     {
@@ -2581,64 +2587,95 @@ class CustomerPortalController extends Controller
             $emailSent = false;
 
             if (!empty($admins)) {
-                try {
-                    $mailer = $this->mailer;
-                    $message = $mailer->createMessage();
+                if ($this->outboundMailBudget === null) {
+                    $logger->warning('Account deletion request mail suppressed: durable outbound mail guard unavailable', [
+                        'user_id' => $userId,
+                    ]);
+                } else {
+                    try {
+                        $deleteUrl = $this->urlGenerator->getAbsoluteURL(
+                            $this->urlGenerator->linkToRoute('ticketcheck.guestUser.index')
+                        );
+                        $safeUserId = htmlspecialchars((string)$userId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        $safeDisplayName = htmlspecialchars((string)$displayName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        $safeEmail = htmlspecialchars((string)$email, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        $safeDeleteUrl = htmlspecialchars((string)$deleteUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        $safeRequestDate = htmlspecialchars(date('Y-m-d H:i:s'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-                    $deleteUrl = $this->urlGenerator->getAbsoluteURL(
-                        $this->urlGenerator->linkToRoute('ticketcheck.guestUser.index')
-                    );
-                    $safeUserId = htmlspecialchars((string)$userId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                    $safeDisplayName = htmlspecialchars((string)$displayName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                    $safeEmail = htmlspecialchars((string)$email, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                    $safeDeleteUrl = htmlspecialchars((string)$deleteUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                    $safeRequestDate = htmlspecialchars(date('Y-m-d H:i:s'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        $subject = $l->t('account_deletion_request_email_subject', [$displayName]);
 
-                    $subject = $l->t('account_deletion_request_email_subject', [$displayName]);
+                        $htmlBody = "
+                            <h2>Account Deletion Request</h2>
+                            <p>A guest user has requested account deletion.</p>
 
-                    $htmlBody = "
-                        <h2>Account Deletion Request</h2>
-                        <p>A guest user has requested account deletion.</p>
-                        
-                        <h3>User Details:</h3>
-                        <ul>
-                            <li><strong>Username:</strong> {$safeUserId}</li>
-                            <li><strong>Display Name:</strong> {$safeDisplayName}</li>
-                            <li><strong>Email:</strong> {$safeEmail}</li>
-                            <li><strong>Request Date:</strong> {$safeRequestDate}</li>
-                        </ul>
-                        
-                        <p><strong>Action Required:</strong></p>
-                        <p>Please review this request and delete the account if appropriate.</p>
-                        
-                        <p><a href=\"{$safeDeleteUrl}\" style=\"display: inline-block; padding: 12px 24px; background: #e74c3c; color: white; text-decoration: none; border-radius: 6px; font-weight: bold;\">
-                            Manage Guest Users
-                        </a></p>
-                        
-                        <hr style=\"margin: 2rem 0; border: none; border-top: 1px solid #ddd;\">
-                        <p style=\"color: #666; font-size: 0.9rem;\">
-                            This is an automated message from the Helpdesk system.
-                        </p>
-                    ";
+                            <h3>User Details:</h3>
+                            <ul>
+                                <li><strong>Username:</strong> {$safeUserId}</li>
+                                <li><strong>Display Name:</strong> {$safeDisplayName}</li>
+                                <li><strong>Email:</strong> {$safeEmail}</li>
+                                <li><strong>Request Date:</strong> {$safeRequestDate}</li>
+                            </ul>
 
-                    $message->setSubject($subject);
-                    $message->setHtmlBody($htmlBody);
+                            <p><strong>Action Required:</strong></p>
+                            <p>Please review this request and delete the account if appropriate.</p>
 
-                    // Get configured sender name from settings
-                    $config = $this->config;
-                    $fromName = $config->getAppValue('ticketcheck', 'email_from_name', 'Helpdesk');
-                    $fromAddress = $config->getSystemValue('mail_from_address', 'ticketcheck');
-                    $fromDomain = $config->getSystemValue('mail_domain', 'localhost');
-                    $message->setFrom([$fromAddress . '@' . $fromDomain => $fromName]);
+                            <p><a href=\"{$safeDeleteUrl}\" style=\"display: inline-block; padding: 12px 24px; background: #e74c3c; color: white; text-decoration: none; border-radius: 6px; font-weight: bold;\">
+                                Manage Guest Users
+                            </a></p>
 
-                    // Send to all admins
-                    foreach ($admins as $admin) {
-                        $adminEmail = $admin->getEMailAddress();
-                        if ($adminEmail) {
+                            <hr style=\"margin: 2rem 0; border: none; border-top: 1px solid #ddd;\">
+                            <p style=\"color: #666; font-size: 0.9rem;\">
+                                This is an automated message from the Helpdesk system.
+                            </p>
+                        ";
+                        $textBody = "Account deletion request\n\n"
+                            . "Username: " . (string)$userId . "\n"
+                            . "Display name: " . (string)$displayName . "\n"
+                            . "Email: " . (string)$email . "\n"
+                            . "Please review this request in the guest-user administration: " . (string)$deleteUrl . "\n";
+
+                        $config = $this->config;
+                        $fromName = $config->getAppValue('ticketcheck', 'email_from_name', 'Helpdesk');
+                        $fromAddress = $config->getSystemValue('mail_from_address', 'ticketcheck');
+                        $fromDomain = $config->getSystemValue('mail_domain', 'localhost');
+                        $transport = new InstanceMailerTransport($this->mailer, $this->outboundMailBudget);
+                        $actorKey = 'actor:' . trim((string)$userId);
+                        $dedupeKey = hash('sha256', "account_deletion_request\x1f" . (string)$userId);
+                        $identityId = $identity !== null ? (int)$identity->getId() : null;
+
+                        // Send to all admins as separate recipient-edge envelopes; no
+                        // admin address is disclosed to another admin, and every edge is
+                        // reserved/released by the same durable abuse boundary as ticket mail.
+                        foreach ($admins as $admin) {
+                            $adminEmail = trim((string)$admin->getEMailAddress());
+                            if ($adminEmail === '' || !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                                continue;
+                            }
                             try {
-                                $message->setTo([$adminEmail]);
-                                $mailer->send($message);
-                                $emailSent = true;
+                                $mail = new TicketMail(
+                                    [$adminEmail => $admin->getDisplayName() ?: $admin->getUID()],
+                                    [],
+                                    $subject,
+                                    $textBody,
+                                    $htmlBody,
+                                    [],
+                                    [
+                                        'autoSubmitted' => 'auto-generated',
+                                        'xAutoResponseSuppress' => 'All',
+                                    ],
+                                    $fromAddress . '@' . $fromDomain,
+                                    $fromName,
+                                    [
+                                        'kind' => 'account_deletion_request',
+                                        'actor' => $actorKey,
+                                        'dedupeKey' => $dedupeKey,
+                                        'entityType' => 'guest_identity',
+                                        'entityId' => $identityId,
+                                    ],
+                                );
+                                if ($transport->send($mail)) {
+                                    $emailSent = true;
+                                }
                             } catch (\Exception $e) {
                                 // Log but continue to try other admins
                                 $logger->error('Failed to send deletion request email', [
@@ -2647,10 +2684,10 @@ class CustomerPortalController extends Controller
                                 ]);
                             }
                         }
+                    } catch (\Exception $e) {
+                        // Email sending failed, but that's okay - request is logged
+                        $logger->error('Failed to send any deletion request emails', ['exception' => $e]);
                     }
-                } catch (\Exception $e) {
-                    // Email sending failed, but that's okay - request is logged
-                    $logger->error('Failed to send any deletion request emails', ['exception' => $e]);
                 }
             }
 

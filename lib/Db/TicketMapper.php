@@ -1223,6 +1223,7 @@ class TicketMapper extends QBMapper
      *   status?: string,
      *   status_in?: list<string>,
      *   status_not?: string,
+     *   status_not_in?: list<string>,
      *   priority?: string,
      *   category?: string,
      *   assigned_to?: string,
@@ -1257,6 +1258,14 @@ class TicketMapper extends QBMapper
         // Support excluding a specific status (e.g. hide 'done' tickets)
         if (isset($filters['status_not'])) {
             $qb->andWhere($qb->expr()->neq('status', $qb->createNamedParameter($filters['status_not'])));
+        }
+        if (!empty($filters['status_not_in'])) {
+            $qb->andWhere(
+                $qb->expr()->notIn(
+                    'status',
+                    $qb->createNamedParameter(array_values($filters['status_not_in']), IQueryBuilder::PARAM_STR_ARRAY)
+                )
+            );
         }
         if (isset($filters['priority'])) {
             $qb->andWhere($qb->expr()->eq('priority', $qb->createNamedParameter($filters['priority'])));
@@ -2035,6 +2044,14 @@ class TicketMapper extends QBMapper
         }
         if (!empty($filters['status_not'])) {
             $qb->andWhere($qb->expr()->neq('status', $qb->createNamedParameter((string)$filters['status_not'])));
+        }
+        if (!empty($filters['status_not_in']) && is_array($filters['status_not_in'])) {
+            $qb->andWhere(
+                $qb->expr()->notIn(
+                    'status',
+                    $qb->createNamedParameter(array_values($filters['status_not_in']), IQueryBuilder::PARAM_STR_ARRAY)
+                )
+            );
         }
         if (!empty($filters['priority'])) {
             $qb->andWhere($qb->expr()->eq('priority', $qb->createNamedParameter((string)$filters['priority'])));

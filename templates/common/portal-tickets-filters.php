@@ -80,6 +80,8 @@ $showProjectFilter = empty($_['scopedProjectId']) && count($portalProjects) > 1;
 				<?php p($l->t('priority_urgent')); ?>
 			</a>
 			<?php foreach (($_['categories'] ?? []) as $category): ?>
+				<?php $categoryEnabled = !array_key_exists('enabled', $category) || !empty($category['enabled']); ?>
+				<?php if (!$categoryEnabled) { continue; } ?>
 				<?php $categoryActive = ($cfTickets['category'] ?? '') === $category['key']; ?>
 				<a href="<?php p($portalFilterLink(['category' => $category['key']])); ?>"
 					class="tc-filter-chip<?php echo $categoryActive ? ' tc-filter-chip--active' : ''; ?>"
@@ -144,10 +146,11 @@ $showProjectFilter = empty($_['scopedProjectId']) && count($portalProjects) > 1;
 						<select name="category" id="portal-filter-category" class="tc-filter-field__control">
 							<option value=""><?php p($l->t('all_categories_option')); ?></option>
 							<?php foreach (($_['categories'] ?? []) as $category): ?>
+								<?php $categoryEnabled = !array_key_exists('enabled', $category) || !empty($category['enabled']); ?>
 								<option value="<?php p($category['key']); ?>" <?php if (($cfTickets['category'] ?? '') === $category['key']) {
 									p('selected');
 								} ?>>
-									<?php p($category['label']); ?>
+									<?php p($category['label']); ?><?php if (!$categoryEnabled) p(' (' . $l->t('disabled') . ')'); ?>
 								</option>
 							<?php endforeach; ?>
 						</select>

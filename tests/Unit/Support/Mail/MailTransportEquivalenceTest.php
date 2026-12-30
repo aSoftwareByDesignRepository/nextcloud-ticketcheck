@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Tests\Unit\Support\Mail;
 
+use OCA\Ticketcheck\Service\OutboundMailBudgetService;
 use OCA\Ticketcheck\Support\HelpdeskSmtpClient;
 use OCA\Ticketcheck\Support\Mail\InstanceMailerTransport;
 use OCA\Ticketcheck\Support\Mail\MailboxMailSender;
@@ -21,6 +22,14 @@ use PHPUnit\Framework\TestCase;
  */
 class MailTransportEquivalenceTest extends TestCase
 {
+	private function allowMailBudget(string $token = 'ombe:test'): OutboundMailBudgetService
+	{
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturn($token);
+		$budget->method('verifyQueued')->willReturn(true);
+		return $budget;
+	}
+
 	/** @return array<string, TicketMail> */
 	private function shapes(): array
 	{
@@ -101,7 +110,7 @@ class MailTransportEquivalenceTest extends TestCase
 		);
 		$mailer->expects(self::once())->method('send')->with($message);
 
-		(new InstanceMailerTransport($mailer))->send($mail);
+		self::assertTrue((new InstanceMailerTransport($mailer, $this->allowMailBudget()))->send($mail));
 
 		return ['semantic' => $this->instanceSemantic($captured), 'captured' => $captured];
 	}
@@ -119,7 +128,7 @@ class MailTransportEquivalenceTest extends TestCase
 				);
 			}
 		};
-		(new MailboxSmtpTransport($sender))->send($mail);
+		self::assertTrue((new MailboxSmtpTransport($sender, $this->allowMailBudget()))->send($mail));
 
 		return $sender->calls[0];
 	}
@@ -256,7 +265,7 @@ class MailTransportEquivalenceTest extends TestCase
 		$mailer->method('createMessage')->willReturn($message);
 		$mailer->expects(self::once())->method('send')->with($message);
 
-		(new InstanceMailerTransport($mailer))->send($mail);
+		self::assertTrue((new InstanceMailerTransport($mailer, $this->allowMailBudget()))->send($mail));
 
 		$headers = $email->getHeaders();
 		self::assertSame('<tc.ticket.42-abcdef0123.ab12cd34@example.com>', $headers->get('Message-ID')->getBodyAsString());
@@ -273,6 +282,171 @@ class MailTransportEquivalenceTest extends TestCase
 		);
 		$this->expectException(\InvalidArgumentException::class);
 		$this->runMailbox($mail);
+	}
+
+	public function testInstanceBudgetSuppressionCollapsesBeforeMessageCreation(): void
+	{
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->expects(self::once())->method('reserve')->willReturn(null);
+		$mailer = $this->createMock(IMailer::class);
+		$mailer->expects(self::never())->method('createMessage');
+		$mailer->expects(self::never())->method('send');
+
+		self::assertFalse((new InstanceMailerTransport($mailer, $budget))->send($this->shapes()['plain-only']));
+	}
+
+	public function testFallbackDedupeIncludesRecipientVisibleAttachmentContent(): void
+	{
+		$base = $this->shapes()['plain-only'];
+		$withA = new TicketMail(
+			$base->to, $base->cc, $base->subject, $base->textBody, $base->htmlBody,
+			[['filename' => 'a.pdf', 'mime' => 'application/pdf', 'data' => 'PDF-A']],
+			$base->headers, $base->from, $base->fromName,
+		);
+		$withB = new TicketMail(
+			$base->to, $base->cc, $base->subject, $base->textBody, $base->htmlBody,
+			[['filename' => 'a.pdf', 'mime' => 'application/pdf', 'data' => 'PDF-B']],
+			$base->headers, $base->from, $base->fromName,
+		);
+		$reordered = new TicketMail(
+			$base->to, $base->cc, $base->subject, $base->textBody, $base->htmlBody,
+			[
+				['filename' => 'b.pdf', 'mime' => 'application/pdf', 'data' => 'PDF-B'],
+				['filename' => 'a.pdf', 'mime' => 'application/pdf', 'data' => 'PDF-A'],
+			],
+			$base->headers, $base->from, $base->fromName,
+		);
+		$reorderedReverse = new TicketMail(
+			$base->to, $base->cc, $base->subject, $base->textBody, $base->htmlBody,
+			[
+				['filename' => 'a.pdf', 'mime' => 'application/pdf', 'data' => 'PDF-A'],
+				['filename' => 'b.pdf', 'mime' => 'application/pdf', 'data' => 'PDF-B'],
+			],
+			$base->headers, $base->from, $base->fromName,
+		);
+
+		self::assertNotSame($base->budget['dedupeKey'], $withA->budget['dedupeKey']);
+		self::assertNotSame($withA->budget['dedupeKey'], $withB->budget['dedupeKey'], 'changed attachment bytes are a new recipient-visible edge');
+		self::assertSame($reordered->budget['dedupeKey'], $reorderedReverse->budget['dedupeKey'], 'attachment ordering must not become a budget-bypass dimension');
+		self::assertSame($withA->budget['dedupeKey'], $withA->withoutAttachments()->budget['dedupeKey'], 'the transport no-files retry remains the same logical edge');
+
+		$withCc = new TicketMail(
+			$base->to, ['boss@example.com' => 'Boss'], $base->subject, $base->textBody, $base->htmlBody,
+			[], $base->headers, $base->from, $base->fromName,
+		);
+		self::assertNotSame($base->budget['dedupeKey'], $withCc->budget['dedupeKey'], 'cc fanout is recipient-visible and must be part of the exact edge');
+	}
+
+	public function testCcRecipientsAreIndependentBudgetedEdgesInBothTransports(): void
+	{
+		$mail = $this->shapes()['cc'];
+		$recipients = [];
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturnCallback(static function (
+			string $kind,
+			string $actorKey,
+			string $recipientKey,
+			string $dedupeKey,
+			string $entityType = '',
+			?int $entityId = null,
+		) use (&$recipients): string {
+			$recipients[] = strtolower($recipientKey);
+			return OutboundMailBudgetService::eventKeyForHash(OutboundMailBudgetService::eventHash(
+				$kind,
+				$actorKey,
+				$recipientKey,
+				$dedupeKey,
+				$entityType,
+				$entityId,
+			));
+		});
+		$budget->method('verifyQueued')->willReturn(true);
+
+		$message = $this->createMock(IMessage::class);
+		$mailer = $this->createMock(IMailer::class);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->expects(self::once())->method('send');
+		self::assertTrue((new InstanceMailerTransport($mailer, $budget))->send($mail));
+		self::assertSame(['customer@example.com', 'boss@example.com'], $recipients, 'instance transport must budget To and Cc before SMTP');
+
+		$recipients = [];
+		$sender = new class implements MailboxMailSender {
+			public int $calls = 0;
+			public function send(string $to, string $toName, string $subject, string $textBody, string $htmlBody = '', string $replyTo = '', array $cc = [], ?string $messageId = null, ?string $references = null, array $attachments = [], string $autoSubmitted = '', string $xAutoResponseSuppress = ''): void {
+				$this->calls++;
+			}
+		};
+		self::assertTrue((new MailboxSmtpTransport($sender, $budget))->send($mail));
+		self::assertSame(1, $sender->calls);
+		self::assertSame(['customer@example.com', 'boss@example.com'], $recipients, 'mailbox transport must budget To and Cc before SMTP');
+	}
+
+	public function testExactRepeatEdgeCollapsesBeforeASecondMessageCreation(): void
+	{
+		$token = 'ombe:' . str_repeat('a', 56);
+		$reservations = 0;
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturnCallback(static function () use (&$reservations, $token): ?string {
+			$reservations++;
+			return $reservations === 1 ? $token : null;
+		});
+		$budget->method('verifyQueued')->willReturn(true);
+		$message = $this->createMock(IMessage::class);
+		$mailer = $this->createMock(IMailer::class);
+		$mailer->expects(self::once())->method('createMessage')->willReturn($message);
+		$mailer->expects(self::once())->method('send')->with($message);
+
+		$transport = new InstanceMailerTransport($mailer, $budget);
+		$mail = $this->shapes()['plain-only'];
+		self::assertTrue($transport->send($mail));
+		self::assertFalse($transport->send($mail), 'the exact same recipient-visible edge must collapse before a second SMTP send');
+		self::assertSame(2, $reservations);
+	}
+
+	public function testMailboxBudgetSuppressionCollapsesBeforeSmtpDispatch(): void
+	{
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->expects(self::once())->method('reserve')->willReturn(null);
+		$sender = new class implements MailboxMailSender {
+			public int $calls = 0;
+			public function send(string $to, string $toName, string $subject, string $textBody, string $htmlBody = '', string $replyTo = '', array $cc = [], ?string $messageId = null, ?string $references = null, array $attachments = [], string $autoSubmitted = '', string $xAutoResponseSuppress = ''): void {
+				$this->calls++;
+			}
+		};
+
+		self::assertFalse((new MailboxSmtpTransport($sender, $budget))->send($this->shapes()['plain-only']));
+		self::assertSame(0, $sender->calls);
+	}
+
+	public function testInstanceTransportFailureReleasesReservationBeforeRethrow(): void
+	{
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturn('ombe:release-me');
+		$budget->method('verifyQueued')->willReturn(true);
+		$budget->expects(self::once())->method('release')->with('ombe:release-me');
+		$message = $this->createMock(IMessage::class);
+		$mailer = $this->createMock(IMailer::class);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->method('send')->willThrowException(new \RuntimeException('smtp down'));
+
+		$this->expectException(\RuntimeException::class);
+		(new InstanceMailerTransport($mailer, $budget))->send($this->shapes()['plain-only']);
+	}
+
+	public function testMailboxTransportFailureReleasesReservationBeforeRethrow(): void
+	{
+		$budget = $this->createMock(OutboundMailBudgetService::class);
+		$budget->method('reserve')->willReturn('ombe:release-me');
+		$budget->method('verifyQueued')->willReturn(true);
+		$budget->expects(self::once())->method('release')->with('ombe:release-me');
+		$sender = new class implements MailboxMailSender {
+			public function send(string $to, string $toName, string $subject, string $textBody, string $htmlBody = '', string $replyTo = '', array $cc = [], ?string $messageId = null, ?string $references = null, array $attachments = [], string $autoSubmitted = '', string $xAutoResponseSuppress = ''): void {
+				throw new \RuntimeException('smtp down');
+			}
+		};
+
+		$this->expectException(\RuntimeException::class);
+		(new MailboxSmtpTransport($sender, $budget))->send($this->shapes()['plain-only']);
 	}
 
 	private function stripSmtpTerminator(string $payload): string
