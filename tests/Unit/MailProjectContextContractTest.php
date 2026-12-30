@@ -78,6 +78,42 @@ class MailProjectContextContractTest extends TestCase
         }
     }
 
+    /**
+     * #40 — the internal new-ticket mail and the assignment mail must emit
+     * the shared requester row (HTML + text) and resolve identity through
+     * the single requesterIdentity() resolver. Other staff mails are
+     * intentionally not enumerated here (see issue #40 report-out).
+     */
+    public function testStaffMailBodiesEmitRequesterRow(): void
+    {
+        $src = (string) file_get_contents(self::SOURCE);
+        $bodies = $this->methodBodies($src);
+
+        $expectations = [
+            'sendInternalNewTicketNotification' => ['requesterRowHtml', 'requesterRowText', 'requesterIdentity'],
+            'renderAssignmentEmail' => ['requesterRowHtml', 'requesterIdentity'],
+            'renderAssignmentEmailText' => ['requesterRowText', 'requesterIdentity'],
+        ];
+        foreach ($expectations as $method => $needles) {
+            $this->assertArrayHasKey($method, $bodies, "method $method must exist");
+            foreach ($needles as $needle) {
+                $this->assertStringContainsString(
+                    $needle . '(',
+                    $bodies[$method],
+                    "$method must use $needle() for the shared requester row (#40)"
+                );
+            }
+        }
+
+        // The shared helpers must exist and carry the translated label.
+        foreach (['requesterIdentity', 'requesterRowHtml', 'requesterRowText'] as $helper) {
+            $this->assertArrayHasKey($helper, $bodies, "helper $helper must be defined");
+        }
+        $this->assertStringContainsString("t('scope_role_requester')", $bodies['requesterRowHtml']);
+        $this->assertStringContainsString("t('scope_role_requester')", $bodies['requesterRowText']);
+        $this->assertStringContainsString("t('unknown_requester')", $bodies['requesterIdentity']);
+    }
+
     public function testTicketScopedSendersUseTicketSubject(): void
     {
         $src = (string) file_get_contents(self::SOURCE);

@@ -1283,6 +1283,172 @@ class EmailService
         return $projectName === null ? '' : $this->getL()->t('project') . ': ' . $projectName . "\n";
     }
 
+    /**
+     * #40: created_by values that carry provenance, never an NC uid.
+     *
+     * TicketService writers set 'inbound-email' (mail intake) and
+     * 'defect-report' (anonymous defect intake); the config-transfer
+     * manifest also documents 'system' and 'portal:<identity id>' actors.
+     * The IUserManager::userExists() gate remains authoritative — this
+     * list only avoids backend lookups for known system markers.
+     */
+    private const NON_USER_CREATED_BY_MARKERS = ['inbound-email', 'defect-report', 'system'];
+
+    /**
+     * #40: resolve the ticket requester to one display identity for staff
+     * notification mail.
+     *
+     * created_by is the write ACTOR, not always the requester: an agent
+     * filing on behalf of a customer stores the agent uid in created_by
+     * while customer_name/customer_email carry the actual requester (see
+     * TicketController createTicket and TicketService::doCreateTicket).
+     * Resolution is therefore customer-first (SPEC §9.3):
+     *
+     *   1. Stored customer_name/customer_email are the primary identity.
+     *   2. A customer_name that is itself a live NC uid (legacy rows or a
+     *      picker storing a raw uid) is resolved to its display name; the
+     *      stored customer email still wins, account email only fills a gap.
+     *   3. Only when customer_name is empty do we fall back to the
+     *      created_by uid, then the stored email alone, then the translated
+     *      unknown fallback.
+     *
+     * This is display-only data: it is never used for authorization,
+     * routing or the message From header. Never throws — user-backend
+     * failures keep the raw stored values.
+     *
+     * @return array{name:string, email:?string, internal:bool} internal is
+     *               true only when the identity was resolved against the
+     *               NC user directory.
+     */
+    private function requesterIdentity(Ticket $ticket): array
+    {
+        $name = trim((string)$ticket->getCustomerName());
+        $email = trim((string)$ticket->getCustomerEmail());
+        $email = $email !== '' ? $email : null;
+
+        // Steps 1-2: a stored customer name is authoritative unless it is a
+        // raw NC uid that must be resolved to a display name.
+        if ($name !== '') {
+            try {
+                if ($this->userManager->userExists($name)) {
+                    $user = $this->userManager->get($name);
+                    if ($user !== null) {
+                        $displayName = trim((string)$user->getDisplayName());
+                        if ($displayName === '') {
+                            $displayName = $name;
+                        }
+                        // Stored customer email wins; the directory address
+                        // only fills a missing one.
+                        if ($email === null) {
+                            $accountEmail = trim((string)$user->getEMailAddress());
+                            if ($accountEmail !== '') {
+                                $email = $accountEmail;
+                            }
+                        }
+                        return ['name' => $displayName, 'email' => $email, 'internal' => true];
+                    }
+                }
+            } catch (\Throwable $e) {
+                // User-backend outage must not break notification
+                // composition — keep the raw stored customer name below.
+                $this->logger->warning('ticketcheck.mail: requester directory resolution failed for customer_name; using stored value', [
+                    'ticket_id' => $ticket->getId(),
+                    'lookup' => 'customer_name',
+                    'exception' => $e->getMessage(),
+                ]);
+            }
+
+            // Step 4: ordinary stored display name (external sender or an
+            // agent filing on behalf of a customer) — never the actor uid.
+            return ['name' => $name, 'email' => $email, 'internal' => false];
+        }
+
+        // Step 3a: no customer name — a linked internal creator uid is the
+        // best identity available.
+        $uid = trim((string)$ticket->getCreatedBy());
+        if ($uid !== '' && !$this->isNonUserCreatedByMarker($uid)) {
+            try {
+                if ($this->userManager->userExists($uid)) {
+                    $user = $this->userManager->get($uid);
+                    if ($user !== null) {
+                        $displayName = trim((string)$user->getDisplayName());
+                        if ($displayName === '') {
+                            $displayName = $uid;
+                        }
+                        $accountEmail = trim((string)$user->getEMailAddress());
+                        return [
+                            'name' => $displayName,
+                            // Account address first; retain any stored
+                            // customer address when the account has none.
+                            'email' => $accountEmail !== '' ? $accountEmail : $email,
+                            'internal' => true,
+                        ];
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('ticketcheck.mail: requester directory resolution failed for created_by; using stored customer identity', [
+                    'ticket_id' => $ticket->getId(),
+                    'lookup' => 'created_by',
+                    'created_by' => $uid,
+                    'exception' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        // Step 3b: stored email with no name and no resolvable creator.
+        if ($email !== null) {
+            return ['name' => $email, 'email' => $email, 'internal' => false];
+        }
+
+        // Step 3c: nothing usable.
+        return ['name' => $this->getL()->t('unknown_requester'), 'email' => null, 'internal' => false];
+    }
+
+    /** #40: whether a stored created_by value is a system/guest marker, not a uid. */
+    private function isNonUserCreatedByMarker(string $uid): bool
+    {
+        if (in_array($uid, self::NON_USER_CREATED_BY_MARKERS, true)) {
+            return true;
+        }
+        // Portal guest identities are stored as "portal:<identity id>"
+        // (TicketService::actorTriple / PortalActorResolver).
+        return str_starts_with($uid, 'portal:');
+    }
+
+    /**
+     * #40: "Requester: Name (email)" HTML row, mirroring projectRowHtml().
+     *
+     * @param array{name:string, email:?string, internal:bool} $identity
+     */
+    private function requesterRowHtml(array $identity): string
+    {
+        $name = (string)$identity['name'];
+        $email = $identity['email'] !== null ? trim((string)$identity['email']) : '';
+        $html = '<p><strong>' . htmlspecialchars($this->getL()->t('scope_role_requester')) . ':</strong> '
+            . htmlspecialchars($name);
+        if ($email !== '' && $email !== $name) {
+            $html .= ' (' . htmlspecialchars($email) . ')';
+        }
+        return $html . '</p>';
+    }
+
+    /**
+     * #40: "Requester: Name <email>" line for text bodies (newline incl.),
+     * mirroring projectRowText().
+     *
+     * @param array{name:string, email:?string, internal:bool} $identity
+     */
+    private function requesterRowText(array $identity): string
+    {
+        $name = (string)$identity['name'];
+        $email = $identity['email'] !== null ? trim((string)$identity['email']) : '';
+        $line = $this->getL()->t('scope_role_requester') . ': ' . $name;
+        if ($email !== '' && $email !== $name) {
+            $line .= ' <' . $email . '>';
+        }
+        return $line . "\n";
+    }
+
     private function getTicketUrl(Ticket $ticket, string $audience): string
     {
         if ($audience === 'guest') {
@@ -1318,12 +1484,16 @@ class EmailService
                 $this->getL()->t('email_internal_new_ticket_subject', [$ticket->getTicketNumber(), $ticket->getTitle()])
             );
             $ticketUrl = $this->urlGenerator->linkToRouteAbsolute('ticketcheck.ticket.show', ['id' => $ticket->getId()]);
+            // #40: resolved inside the compose closure so the fallback label
+            // follows the recipient language selected by withUserLanguage().
+            $requester = $this->requesterIdentity($ticket);
             $htmlBody = sprintf(
-                '<p>%s</p><p><strong>#%s</strong> %s</p>%s<p>%s: %s &nbsp; %s: %s</p>%s<p><a href="%s">%s</a></p>',
+                '<p>%s</p><p><strong>#%s</strong> %s</p>%s%s<p>%s: %s &nbsp; %s: %s</p>%s<p><a href="%s">%s</a></p>',
                 htmlspecialchars($this->getL()->t('email_internal_new_ticket_intro')),
                 htmlspecialchars($ticket->getTicketNumber()),
                 htmlspecialchars($ticket->getTitle()),
                 $this->projectRowHtml($projectName),
+                $this->requesterRowHtml($requester),
                 htmlspecialchars($this->getL()->t('email_ticket_created_priority')),
                 htmlspecialchars($this->getL()->t('priority_' . $ticket->getPriority())),
                 htmlspecialchars($this->getL()->t('email_ticket_created_status')),
@@ -1333,11 +1503,12 @@ class EmailService
                 htmlspecialchars($this->getL()->t('email_internal_view_ticket'))
             );
             $textBody = sprintf(
-                "%s\n\n#%s %s\n%s%s: %s  %s: %s%s\n\n%s: %s",
+                "%s\n\n#%s %s\n%s%s%s: %s  %s: %s%s\n\n%s: %s",
                 $this->getL()->t('email_internal_new_ticket_intro'),
                 $ticket->getTicketNumber(),
                 $ticket->getTitle(),
                 $this->projectRowText($projectName),
+                $this->requesterRowText($requester),
                 $this->getL()->t('email_ticket_created_priority'),
                 $this->getL()->t('priority_' . $ticket->getPriority()),
                 $this->getL()->t('email_ticket_created_status'),
@@ -2688,6 +2859,7 @@ class EmailService
                 <h3>%s #%s</h3>
                 %s
                 %s
+                %s
                 <p><strong>%s:</strong> %s</p>
                 <p><strong>%s:</strong> %s</p>
             </div>
@@ -2707,6 +2879,7 @@ class EmailService
             htmlspecialchars($ticket->getTicketNumber()),
             $assignerLine,
             $this->projectRowHtml($projectName),
+            $this->requesterRowHtml($this->requesterIdentity($ticket)),
             htmlspecialchars($this->getL()->t('email_ticket_created_title_label')),
             htmlspecialchars($ticket->getTitle()),
             htmlspecialchars($this->getL()->t('email_ticket_created_priority')),
@@ -2733,6 +2906,7 @@ class EmailService
                 "%s #%s\n" .
                 "%s" .
                 "%s" .
+                "%s" .
                 "%s: %s\n" .
                 "%s: %s\n\n" .
                 "%s: %s\n\n" .
@@ -2743,6 +2917,7 @@ class EmailService
             $ticket->getTicketNumber(),
             $assignerBlock,
             $this->projectRowText($projectName),
+            $this->requesterRowText($this->requesterIdentity($ticket)),
             $this->getL()->t('email_ticket_created_title_label'),
             $ticket->getTitle(),
             $this->getL()->t('email_ticket_created_priority'),

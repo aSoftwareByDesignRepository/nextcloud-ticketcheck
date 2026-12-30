@@ -1246,6 +1246,394 @@ class EmailServiceWorkflowTest extends TestCase
         self::assertStringContainsString('Support Project', $html);
         $plain = (string)array_values($recorder->plainBodies)[0];
         self::assertStringContainsString('Support Project', $plain);
+
+        // #40: the requester row sits directly after the project row in
+        // both bodies and carries the stored customer name + email.
+        self::assertStringContainsString('scope_role_requester', $html);
+        self::assertStringContainsString('Customer', $html);
+        self::assertStringContainsString('customer@example.com', $html);
+        self::assertStringContainsString('scope_role_requester', $plain);
+        self::assertStringContainsString('Customer', $plain);
+        self::assertStringContainsString('customer@example.com', $plain);
+        self::assertGreaterThan(
+            strpos($html, 'Support Project'),
+            strpos($html, 'scope_role_requester'),
+            'HTML requester row must follow the project row'
+        );
+        self::assertGreaterThan(
+            strpos($plain, 'Support Project'),
+            strpos($plain, 'scope_role_requester'),
+            'text requester row must follow the project row'
+        );
+    }
+
+    /**
+     * #40 — when customer name/email are empty, a created_by that resolves
+     * to a real NC user renders the display name and account email, never
+     * the raw uid, in both bodies.
+     */
+    public function testInternalNewTicketMailResolvesCreatorUidWhenCustomerEmpty(): void
+    {
+        $user = $this->createMock(IUser::class);
+        $user->method('getDisplayName')->willReturn('Internal Agent');
+        $user->method('getEMailAddress')->willReturn('agent@nc.example');
+
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('userExists')->willReturnCallback(
+            static fn (string $uid): bool => $uid === 'agent-uid'
+        );
+        $userManager->method('get')->willReturnCallback(
+            static function (string $uid) use ($user): ?IUser {
+                return $uid === 'agent-uid' ? $user : null;
+            }
+        );
+
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('none', '', 'Support Project'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            null,
+            null,
+            true,
+            false,
+            null,
+            $userManager
+        );
+
+        $ticket = $this->mailboxTicket();
+        // No stored customer identity — the creator uid is the fallback.
+        $ticket->setCustomerName('');
+        $ticket->setCustomerEmail('');
+        $ticket->setCreatedBy('agent-uid');
+        $service->sendInternalNewTicketNotification($ticket);
+
+        $html = (string)array_values($recorder->htmlBodies)[0];
+        $plain = (string)array_values($recorder->plainBodies)[0];
+
+        self::assertStringContainsString('Internal Agent', $html);
+        self::assertStringContainsString('agent@nc.example', $html);
+        self::assertStringContainsString('Internal Agent', $plain);
+        self::assertStringContainsString('agent@nc.example', $plain);
+        self::assertStringNotContainsString('agent-uid', $html, 'raw uid must not leak into HTML body');
+        self::assertStringNotContainsString('agent-uid', $plain, 'raw uid must not leak into text body');
+    }
+
+    /**
+     * #40 REGRESSION — created_by is the write ACTOR, not always the
+     * requester. An agent filing on behalf of a customer stores the agent
+     * uid in created_by while customer_name/customer_email carry the real
+     * requester; the stored customer identity must win in both bodies.
+     */
+    public function testInternalNewTicketMailPrefersStoredCustomerOverCreatorActor(): void
+    {
+        $agent = $this->createMock(IUser::class);
+        $agent->method('getDisplayName')->willReturn('Agent Smith');
+        $agent->method('getEMailAddress')->willReturn('agent-smith@nc.example');
+
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('userExists')->willReturnCallback(
+            // The customer display name is NOT a uid; only the agent is.
+            static fn (string $uid): bool => $uid === 'agent-uid'
+        );
+        $userManager->method('get')->willReturnCallback(
+            static function (string $uid) use ($agent): ?IUser {
+                return $uid === 'agent-uid' ? $agent : null;
+            }
+        );
+
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('none', '', 'Support Project'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            null,
+            null,
+            true,
+            false,
+            null,
+            $userManager
+        );
+
+        $ticket = $this->mailboxTicket();
+        $ticket->setCreatedBy('agent-uid');
+        $ticket->setCustomerName('Jane Customer');
+        $ticket->setCustomerEmail('jane@example.com');
+        $service->sendInternalNewTicketNotification($ticket);
+
+        $html = (string)array_values($recorder->htmlBodies)[0];
+        $plain = (string)array_values($recorder->plainBodies)[0];
+
+        self::assertStringContainsString('Jane Customer', $html);
+        self::assertStringContainsString('jane@example.com', $html);
+        self::assertStringContainsString('Jane Customer', $plain);
+        self::assertStringContainsString('jane@example.com', $plain);
+        // The actor's directory identity must not be shown as requester.
+        self::assertStringNotContainsString('Agent Smith', $html);
+        self::assertStringNotContainsString('Agent Smith', $plain);
+        self::assertStringNotContainsString('agent-smith@nc.example', $html);
+        self::assertStringNotContainsString('agent-smith@nc.example', $plain);
+        self::assertStringNotContainsString('agent-uid', $html);
+        self::assertStringNotContainsString('agent-uid', $plain);
+    }
+
+    /**
+     * #40 — a raw NC uid stored in customer_name (legacy row / picker) is
+     * resolved to its display name in both bodies.
+     */
+    public function testInternalNewTicketMailResolvesRawUidInCustomerName(): void
+    {
+        $user = $this->createMock(IUser::class);
+        $user->method('getDisplayName')->willReturn('Picked Customer');
+        $user->method('getEMailAddress')->willReturn('picked@nc.example');
+
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('userExists')->willReturnCallback(
+            static fn (string $uid): bool => $uid === 'picked-uid'
+        );
+        $userManager->method('get')->willReturnCallback(
+            static function (string $uid) use ($user): ?IUser {
+                return $uid === 'picked-uid' ? $user : null;
+            }
+        );
+
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('none', '', 'Support Project'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+            null,
+            null,
+            true,
+            false,
+            null,
+            $userManager
+        );
+
+        $ticket = $this->mailboxTicket();
+        $ticket->setCustomerName('picked-uid');
+        $ticket->setCustomerEmail('');
+        $ticket->setCreatedBy('agent-uid');
+        $service->sendInternalNewTicketNotification($ticket);
+
+        $html = (string)array_values($recorder->htmlBodies)[0];
+        $plain = (string)array_values($recorder->plainBodies)[0];
+
+        self::assertStringContainsString('Picked Customer', $html);
+        self::assertStringContainsString('picked@nc.example', $html);
+        self::assertStringContainsString('Picked Customer', $plain);
+        self::assertStringContainsString('picked@nc.example', $plain);
+        self::assertStringNotContainsString('picked-uid', $html);
+        self::assertStringNotContainsString('picked-uid', $plain);
+    }
+
+    /**
+     * #40 — external requester values are HTML-escaped in the HTML body
+     * while the plain-text body keeps them raw.
+     */
+    public function testInternalNewTicketRequesterRowEscapesHtmlValues(): void
+    {
+        [$service, $recorder] = $this->buildMailboxService(
+            $this->mailboxProjectRow('none', '', 'Support Project'),
+            [$this->mailboxMember('agent1', 'agent1@example.com', 'Agent One')],
+        );
+
+        $ticket = $this->mailboxTicket();
+        $ticket->setCustomerName('<script>alert(1)</script>');
+        $ticket->setCustomerEmail('evil@example.com');
+        $service->sendInternalNewTicketNotification($ticket);
+
+        $html = (string)array_values($recorder->htmlBodies)[0];
+        $plain = (string)array_values($recorder->plainBodies)[0];
+
+        self::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        self::assertStringNotContainsString('<script>alert(1)</script>', $html);
+        self::assertStringContainsString('evil@example.com', $html);
+        self::assertStringContainsString('<script>alert(1)</script>', $plain, 'text body stays plain text');
+        self::assertStringContainsString('evil@example.com', $plain);
+    }
+
+    /**
+     * #40 — direct resolver contract (SPEC §9.3, customer-first):
+     * raw uid in customer_name resolution, stored customer precedence over
+     * the created_by actor, created_by fallback only with empty customer
+     * fields, email-only fallback, unknown fallback and system markers.
+     */
+    public function testRequesterIdentityResolutionBranches(): void
+    {
+        $agent = $this->createMock(IUser::class);
+        $agent->method('getDisplayName')->willReturn('Agent Smith');
+        $agent->method('getEMailAddress')->willReturn('agent-smith@nc.example');
+
+        $picked = $this->createMock(IUser::class);
+        $picked->method('getDisplayName')->willReturn('Picked Customer');
+        $picked->method('getEMailAddress')->willReturn('picked@nc.example');
+
+        $directory = [
+            'agent-uid' => $agent,
+            'picked-uid' => $picked,
+        ];
+
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('userExists')->willReturnCallback(
+            static function (string $uid) use ($directory): bool {
+                // Known markers must be short-circuited before any backend call.
+                if (in_array($uid, ['inbound-email', 'defect-report', 'system'], true)
+                    || str_starts_with($uid, 'portal:')) {
+                    throw new \RuntimeException('non-user marker must not reach userExists()');
+                }
+                return isset($directory[$uid]);
+            }
+        );
+        $userManager->method('get')->willReturnCallback(
+            static function (string $uid) use ($directory): ?IUser {
+                return $directory[$uid] ?? null;
+            }
+        );
+
+        $service = $this->buildService(
+            $this->createMock(IMailer::class),
+            $this->createMock(IConfig::class),
+            null,
+            $userManager
+        );
+        $resolve = static function (Ticket $ticket) use ($service): array {
+            $method = new \ReflectionMethod(EmailService::class, 'requesterIdentity');
+            return $method->invoke($service, $ticket);
+        };
+
+        // 1. Ordinary stored customer (fixture defaults) wins outright; the
+        //    created_by actor uid is ignored for identity.
+        $onBehalf = $this->mailboxTicket();
+        $onBehalf->setCreatedBy('agent-uid');
+        self::assertSame(
+            ['name' => 'Customer', 'email' => 'customer@example.com', 'internal' => false],
+            $resolve($onBehalf)
+        );
+
+        // 1b. The key agent-on-behalf case with explicit customer fields.
+        $jane = $this->mailboxTicket();
+        $jane->setCreatedBy('agent-uid');
+        $jane->setCustomerName('Jane Customer');
+        $jane->setCustomerEmail('jane@example.com');
+        self::assertSame(
+            ['name' => 'Jane Customer', 'email' => 'jane@example.com', 'internal' => false],
+            $resolve($jane)
+        );
+
+        // 2. Raw uid stored in customer_name → directory display name;
+        //    account email fills the missing stored email.
+        $rawUid = $this->mailboxTicket();
+        $rawUid->setCustomerName('picked-uid');
+        $rawUid->setCustomerEmail('');
+        self::assertSame(
+            ['name' => 'Picked Customer', 'email' => 'picked@nc.example', 'internal' => true],
+            $resolve($rawUid)
+        );
+
+        // 2b. Raw uid in customer_name WITH a stored email: stored email wins.
+        $rawUidStoredEmail = $this->mailboxTicket();
+        $rawUidStoredEmail->setCustomerName('picked-uid');
+        $rawUidStoredEmail->setCustomerEmail('stored@example.com');
+        self::assertSame(
+            ['name' => 'Picked Customer', 'email' => 'stored@example.com', 'internal' => true],
+            $resolve($rawUidStoredEmail)
+        );
+
+        // 3a. Empty customer fields → created_by uid resolves to the actor.
+        $creatorFallback = new Ticket();
+        $creatorFallback->setCustomerName('');
+        $creatorFallback->setCustomerEmail('');
+        $creatorFallback->setCreatedBy('agent-uid');
+        self::assertSame(
+            ['name' => 'Agent Smith', 'email' => 'agent-smith@nc.example', 'internal' => true],
+            $resolve($creatorFallback)
+        );
+
+        // 3b. Empty name + present email + non-resolvable creator → email name.
+        $emailOnly = new Ticket();
+        $emailOnly->setCustomerName('   ');
+        $emailOnly->setCustomerEmail('only@example.com');
+        $emailOnly->setCreatedBy('inbound-email');
+        self::assertSame(
+            ['name' => 'only@example.com', 'email' => 'only@example.com', 'internal' => false],
+            $resolve($emailOnly)
+        );
+
+        // 3c. Both empty + system marker → translated unknown fallback.
+        foreach (['inbound-email', 'defect-report', 'system', 'portal:7'] as $marker) {
+            $empty = new Ticket();
+            $empty->setCustomerName('');
+            $empty->setCustomerEmail('');
+            $empty->setCreatedBy($marker);
+            self::assertSame(
+                ['name' => 'unknown_requester', 'email' => null, 'internal' => false],
+                $resolve($empty),
+                "marker $marker must resolve to the unknown fallback"
+            );
+        }
+    }
+
+    /**
+     * #40 — a user-backend failure while resolving a raw customer_name uid
+     * must not throw and must keep the raw stored name (display-only data).
+     */
+    public function testRequesterIdentityKeepsRawNameWhenUserBackendThrows(): void
+    {
+        $userManager = $this->createMock(IUserManager::class);
+        $userManager->method('userExists')->willThrowException(new \RuntimeException('backend down'));
+
+        $service = $this->buildService(
+            $this->createMock(IMailer::class),
+            $this->createMock(IConfig::class),
+            null,
+            $userManager
+        );
+        $method = new \ReflectionMethod(EmailService::class, 'requesterIdentity');
+
+        $ticket = $this->mailboxTicket();
+        $ticket->setCustomerName('some-uid');
+        $ticket->setCustomerEmail('some@example.com');
+
+        self::assertSame(
+            ['name' => 'some-uid', 'email' => 'some@example.com', 'internal' => false],
+            $method->invoke($service, $ticket)
+        );
+    }
+
+    /**
+     * #40 — row helpers: email identical to the name is not duplicated;
+     * text uses the RFC-style angle address, HTML uses parentheses.
+     */
+    public function testRequesterRowHelpersFormatting(): void
+    {
+        $service = $this->buildService(
+            $this->createMock(IMailer::class),
+            $this->createMock(IConfig::class)
+        );
+        $html = static function (array $identity) use ($service): string {
+            $m = new \ReflectionMethod(EmailService::class, 'requesterRowHtml');
+            return $m->invoke($service, $identity);
+        };
+        $text = static function (array $identity) use ($service): string {
+            $m = new \ReflectionMethod(EmailService::class, 'requesterRowText');
+            return $m->invoke($service, $identity);
+        };
+
+        $both = ['name' => 'Customer', 'email' => 'customer@example.com', 'internal' => false];
+        self::assertSame(
+            '<p><strong>scope_role_requester:</strong> Customer (customer@example.com)</p>',
+            $html($both)
+        );
+        self::assertSame("scope_role_requester: Customer <customer@example.com>\n", $text($both));
+
+        $same = ['name' => 'dup@example.com', 'email' => 'dup@example.com', 'internal' => false];
+        self::assertSame(
+            '<p><strong>scope_role_requester:</strong> dup@example.com</p>',
+            $html($same)
+        );
+        self::assertSame("scope_role_requester: dup@example.com\n", $text($same));
+
+        $none = ['name' => 'unknown_requester', 'email' => null, 'internal' => false];
+        self::assertSame(
+            '<p><strong>scope_role_requester:</strong> unknown_requester</p>',
+            $html($none)
+        );
+        self::assertSame("scope_role_requester: unknown_requester\n", $text($none));
     }
 
     /**
@@ -1342,6 +1730,15 @@ class EmailServiceWorkflowTest extends TestCase
         self::assertStringContainsString('[Support Project]', $recorder->subjects[0]);
         self::assertStringContainsString('Support Project', $recorder->htmlBodies[0]);
         self::assertStringContainsString('Support Project', $recorder->plainBodies[0]);
+
+        // #40 — assignment mail carries the same requester row as the
+        // internal new-ticket mail, in both bodies.
+        self::assertStringContainsString('scope_role_requester', $recorder->htmlBodies[0]);
+        self::assertStringContainsString('Customer', $recorder->htmlBodies[0]);
+        self::assertStringContainsString('customer@example.com', $recorder->htmlBodies[0]);
+        self::assertStringContainsString('scope_role_requester', $recorder->plainBodies[0]);
+        self::assertStringContainsString('Customer', $recorder->plainBodies[0]);
+        self::assertStringContainsString('customer@example.com', $recorder->plainBodies[0]);
     }
 
     /**
@@ -1482,7 +1879,8 @@ class EmailServiceWorkflowTest extends TestCase
         ?callable $globalTypeEnabled = null,
         bool $emailEnabled = true,
         bool $useRealSanitizer = false,
-        ?callable $shouldFailSend = null
+        ?callable $shouldFailSend = null,
+        ?IUserManager $userManager = null
     ): array {
         $recorder = new \stdClass();
         $recorder->attempted = [];
@@ -1638,7 +2036,7 @@ class EmailServiceWorkflowTest extends TestCase
             $l10nFactory,
             $emailPreferences,
             $sanitizer,
-            $this->createMock(IUserManager::class),
+            $userManager ?? $this->createMock(IUserManager::class),
             $groupManager,
             null,
             outboundMailBudget: $this->allowMailBudget()
