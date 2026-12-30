@@ -347,7 +347,7 @@ OC.L10N.register(
 	"back_to_guests" : "Tillbaka till gästanvändare",
 	"back_to_help_center" : "Tillbaka till hjälpcentret",
 	"back_to_knowledge_base" : "Tillbaka till kunskapsbasen",
-	"back_to_nextcloud" : "Tillbaka till Nextcloud",
+	"back_to_nextcloud" : "Tillbaka till %s",
 	"back_to_nextcloud_nav_hint" : "Tillbaka till din Nextcloud",
 	"back_to_portal" : "tillbaka till Portal",
 	"back_to_projects" : "Tillbaka till projekt",
@@ -3389,6 +3389,9 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} bilagor kvar",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} transaktioner faller inom det här datumintervallet. Välj en kalendermånad för att fokusera på en månad.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} poster i huvudboken för {monthLabel}.",
-	"{used} of {total} seats used" : "{used} av {total} säten används"
+	"{used} of {total} seats used" : "{used} av {total} säten används",
+	"sign_in_with_instance" : "Logga in med %s",
+	"kanban_done_drop_hint" : "Släpp här för att markera som klart",
+	"unknown_requester" : "Okänd beställare"
 	}
 );

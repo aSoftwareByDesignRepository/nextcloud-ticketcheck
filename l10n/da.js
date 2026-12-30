@@ -347,7 +347,7 @@ OC.L10N.register(
 	"back_to_guests" : "Tilbage til Gæstbrugere",
 	"back_to_help_center" : "Tilbage til hjælpecenter",
 	"back_to_knowledge_base" : "Tilbage til videnbasen",
-	"back_to_nextcloud" : "Tilbage til Nextcloud",
+	"back_to_nextcloud" : "Tilbage til %s",
 	"back_to_nextcloud_nav_hint" : "Vend tilbage til din Nextcloud",
 	"back_to_portal" : "Tilbage til portalen",
 	"back_to_projects" : "Tilbage til projekter",
@@ -3389,6 +3389,9 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} vedhæftede filer tilbage",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} posteringer falder i dette datointerval. Vælg en kalendermåned for at fokusere på én måned.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} posteringer i hovedbogen for {monthLabel}.",
-	"{used} of {total} seats used" : "{used} af {total} brugte sæder"
+	"{used} of {total} seats used" : "{used} af {total} brugte sæder",
+	"sign_in_with_instance" : "Log ind med %s",
+	"kanban_done_drop_hint" : "Slip her for at markere som færdig",
+	"unknown_requester" : "Ukendt anmoder"
 	}
 );

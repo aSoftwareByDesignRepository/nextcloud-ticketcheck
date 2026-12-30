@@ -347,7 +347,7 @@ OC.L10N.register(
 	"back_to_guests" : "Konuk kullanıcılara dön",
 	"back_to_help_center" : "Yardım merkezine dön",
 	"back_to_knowledge_base" : "Bilgi bankasına dön",
-	"back_to_nextcloud" : "Nextcloud'a dön",
+	"back_to_nextcloud" : "%s sayfasına dön",
 	"back_to_nextcloud_nav_hint" : "Nextcloud'unuza dönün",
 	"back_to_portal" : "Portala dön",
 	"back_to_projects" : "Projelere dön",
@@ -3389,6 +3389,9 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} ek yuvası kaldı",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "{count} kayıt bu tarih aralığına denk geliyor. Tek bir aya odaklanmak için bir takvim ayı seçin.",
 	"{count} bookings in the ledger for {monthLabel}." : "{count} kayıt {monthLabel} için defterde.",
-	"{used} of {total} seats used" : "{used}\/{total} kullanıcı lisansı kullanılıyor"
+	"{used} of {total} seats used" : "{used}\/{total} kullanıcı lisansı kullanılıyor",
+	"sign_in_with_instance" : "%s ile oturum aç",
+	"kanban_done_drop_hint" : "Tamamlandı olarak işaretlemek için buraya bırak",
+	"unknown_requester" : "Bilinmeyen talep sahibi"
 	}
 );

@@ -347,7 +347,7 @@ OC.L10N.register(
 	"back_to_guests" : "Voltar para usuários convidados",
 	"back_to_help_center" : "Voltar à Central de Ajuda",
 	"back_to_knowledge_base" : "Voltar à base de conhecimento",
-	"back_to_nextcloud" : "Voltar para Nextcloud",
+	"back_to_nextcloud" : "Voltar para %s",
 	"back_to_nextcloud_nav_hint" : "Voltar ao seu Nextcloud",
 	"back_to_portal" : "Voltar ao Portal",
 	"back_to_projects" : "Voltar para Projetos",
@@ -3389,6 +3389,9 @@ OC.L10N.register(
 	"{count} attachment slots remaining" : "{count} espaços para anexos restantes",
 	"{count} bookings fall into this date range. Pick a calendar month to focus one month." : "As reservas {count} se enquadram neste intervalo de datas. Escolha um mês para focar em um mês.",
 	"{count} bookings in the ledger for {monthLabel}." : "Reservas {count} no razão para {monthLabel}.",
-	"{used} of {total} seats used" : "{used} de {total} assentos usados"
+	"{used} of {total} seats used" : "{used} de {total} assentos usados",
+	"sign_in_with_instance" : "Entrar com %s",
+	"kanban_done_drop_hint" : "Solte aqui para marcar como concluído",
+	"unknown_requester" : "Solicitante desconhecido"
 	}
 );

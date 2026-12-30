@@ -421,7 +421,7 @@
 		"back_to_guests": "Terug naar gastgebruikers",
 		"back_to_help_center": "Terug naar Helpcentrum",
 		"back_to_knowledge_base": "Terug naar Kennisbank",
-		"back_to_nextcloud": "Terug naar Nextcloud",
+		"back_to_nextcloud": "Terug naar %s",
 		"back_to_nextcloud_nav_hint": "Terug naar je Nextcloud",
 		"back_to_portal": "Terug naar Portal",
 		"back_to_projects": "Terug naar projecten",
@@ -3463,7 +3463,10 @@
 		"{count} attachment slots remaining": "{count} bevestigingsslots resterend",
 		"{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} boekingen vallen in dit datumbereik. Kies een kalendermaand waar u zich op één maand wilt concentreren.",
 		"{count} bookings in the ledger for {monthLabel}.": "{count} boekingen in het grootboek voor {monthLabel}.",
-		"{used} of {total} seats used": "{used} van {total} stoelen gebruikt"
+		"{used} of {total} seats used": "{used} van {total} stoelen gebruikt",
+		"sign_in_with_instance": "Inloggen met %s",
+		"kanban_done_drop_hint": "Hier neerzetten om als voltooid te markeren",
+		"unknown_requester": "Onbekende aanvrager"
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

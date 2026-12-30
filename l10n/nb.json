@@ -421,7 +421,7 @@
 		"back_to_guests": "Tilbake til Gjestene",
 		"back_to_help_center": "Tilbake til Hjelpesenteret",
 		"back_to_knowledge_base": "Tilbake til kunnskapsgrunnlaget",
-		"back_to_nextcloud": "Tilbake til Nextcloud",
+		"back_to_nextcloud": "Tilbake til %s",
 		"back_to_nextcloud_nav_hint": "Gå tilbake til Nextcloud",
 		"back_to_portal": "Tilbake til portalen",
 		"back_to_projects": "Tilbake til prosjekter",
@@ -3463,7 +3463,10 @@
 		"{count} attachment slots remaining": "{count} vedleggsplasser igjen",
 		"{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} posteringer faller innenfor dette datointervallet. Velg en kalendermåned for å fokusere på én måned.",
 		"{count} bookings in the ledger for {monthLabel}.": "{count} posteringer i hovedboken for {monthLabel}.",
-		"{used} of {total} seats used": "{used} av {total} seter brukt"
+		"{used} of {total} seats used": "{used} av {total} seter brukt",
+		"sign_in_with_instance": "Logg inn med %s",
+		"kanban_done_drop_hint": "Slipp her for å merke som fullført",
+		"unknown_requester": "Ukjent bestiller"
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

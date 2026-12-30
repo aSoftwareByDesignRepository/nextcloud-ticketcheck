@@ -421,7 +421,7 @@
 		"back_to_guests": "Volver a Usuarios Invitados",
 		"back_to_help_center": "Volver al Centro de Ayuda",
 		"back_to_knowledge_base": "Volver a la base de conocimientos",
-		"back_to_nextcloud": "Volver a Nextcloud",
+		"back_to_nextcloud": "Volver a %s",
 		"back_to_nextcloud_nav_hint": "Volver a su Nextcloud",
 		"back_to_portal": "Volver a Portal",
 		"back_to_projects": "Volver a Proyectos",
@@ -3463,7 +3463,10 @@
 		"{count} attachment slots remaining": "Quedan {count} espacios para archivos adjuntos",
 		"{count} bookings fall into this date range. Pick a calendar month to focus one month.": "{count} asientos se encuentran en este rango de fechas. Elija un mes calendario para concentrarse en un mes.",
 		"{count} bookings in the ledger for {monthLabel}.": "{count} asientos en el libro mayor para {monthLabel}.",
-		"{used} of {total} seats used": "{used} de {total} asientos utilizados"
+		"{used} of {total} seats used": "{used} de {total} asientos utilizados",
+		"sign_in_with_instance": "Iniciar sesión con %s",
+		"kanban_done_drop_hint": "Suelta aquí para marcar como hecho",
+		"unknown_requester": "Solicitante desconocido"
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

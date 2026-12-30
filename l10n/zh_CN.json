@@ -396,7 +396,7 @@
 		"back_to_guests": "返回访客用户",
 		"back_to_help_center": "返回帮助中心",
 		"back_to_knowledge_base": "返回知识库",
-		"back_to_nextcloud": "返回 Nextcloud",
+		"back_to_nextcloud": "返回 %s",
 		"back_to_nextcloud_nav_hint": "返回您的 Nextcloud",
 		"back_to_portal": "返回门户",
 		"back_to_projects": "返回项目",
@@ -3438,7 +3438,10 @@
 		"{count} attachment slots remaining": "剩余 {count} 个附件槽",
 		"{count} bookings fall into this date range. Pick a calendar month to focus one month.": "该日期范围内有 {count} 笔记账。选择一个日历月份以聚焦某个月。",
 		"{count} bookings in the ledger for {monthLabel}.": "台账中有 {count} 笔记账（{monthLabel}）。",
-		"{used} of {total} seats used": "已用 {used}/{total} 席位"
+		"{used} of {total} seats used": "已用 {used}/{total} 席位",
+		"sign_in_with_instance": "使用 %s 登录",
+		"kanban_done_drop_hint": "拖放到此处以标记为完成",
+		"unknown_requester": "未知请求者"
 	},
 	"pluralForm": "nplurals=1; plural=0;"
 }
