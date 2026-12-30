@@ -392,21 +392,31 @@ class TicketController extends Controller
                 : $teamIds;
         }
 
-        $doneStatusAliases = ['done', 'resolved', 'closed'];
-        $isFilteringByDone = in_array($status, $doneStatusAliases, true)
-            || (isset($filters['status']) && $filters['status'] === 'done')
-            || (isset($filters['status_in']) && in_array('done', $filters['status_in'], true));
+        // #42: "hide done" must exclude every closed-state key, not only the
+        // canonical "done": legacy rows may carry resolved/closed and custom
+        // closed statuses exist in the registry. Otherwise those tickets leak
+        // into the Kanban Done column and the collapsed rail never appears.
+        $closedKeys = $this->hideDoneClosedStatusKeys();
+        $explicitStatusKeys = [];
+        if (isset($filters['status'])) {
+            $explicitStatusKeys[] = (string) $filters['status'];
+        }
+        if (isset($filters['status_in'])) {
+            foreach ($filters['status_in'] as $explicit) {
+                $explicitStatusKeys[] = (string) $explicit;
+            }
+        }
+        $isFilteringByClosed = array_intersect($explicitStatusKeys, $closedKeys) !== [];
 
-        if ($hideDone === '1' && !$isFilteringByDone) {
+        if ($hideDone === '1' && !$isFilteringByClosed) {
             if (isset($filters['status_in'])) {
-                $filters['status_in'] = array_values(array_filter($filters['status_in'], static function ($s) {
-                    return $s !== 'done';
-                }));
+                $filters['status_in'] = array_values(array_diff($filters['status_in'], $closedKeys));
                 if ($filters['status_in'] === []) {
                     unset($filters['status_in']);
                 }
-            } else {
-                $filters['status_not'] = 'done';
+            }
+            if (!isset($filters['status_in'])) {
+                $filters['status_not_in'] = $closedKeys;
             }
         }
 
@@ -427,6 +437,30 @@ class TicketController extends Controller
             'status' => $status,
             'search' => $search,
         ];
+    }
+
+    /**
+     * Status keys that represent a closed/done ticket for the hide-done
+     * filter: the registry's closed-state keys (which includes the canonical
+     * done and any custom closed status) plus the legacy resolved/closed
+     * aliases. Falls back to the known static set if the registry is absent
+     * or unreadable.
+     *
+     * @return list<string>
+     */
+    private function hideDoneClosedStatusKeys(): array
+    {
+        $fallback = ['done', 'resolved', 'closed'];
+        if ($this->ticketStatuses === null) {
+            return $fallback;
+        }
+        try {
+            $keys = $this->ticketStatuses->closedKeys(true);
+            $keys = array_values(array_unique(array_map('strval', $keys)));
+            return $keys !== [] ? $keys : $fallback;
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
     }
 
     /**
