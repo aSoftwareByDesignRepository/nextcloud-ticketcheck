@@ -36,6 +36,9 @@ final class EnsureTicketcheckSchema implements IRepairStep
 		if ($missingBefore === []) {
 			$output->info('Ticketcheck: all ' . count(SchemaTableCatalog::EXPECTED_TABLES) . ' tables are present.');
 			$this->ensureBuiltinTicketCategories($output);
+			// The status table can exist while its builtin rows are missing
+			// (issue #39); the idempotent seeder must run on every repair pass.
+			$this->ensureBuiltinTicketStatuses($output);
 			return;
 		}
 

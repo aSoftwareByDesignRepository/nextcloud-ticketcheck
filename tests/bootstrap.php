@@ -21,6 +21,29 @@ if (!is_file($autoload)) {
 }
 require_once $autoload;
 
+// Linked-worktree support: when vendor/ is a symlink to another checkout,
+// Composer resolves its PSR-4 root through that symlink and would load the
+// OTHER checkout's lib/tests. Prepend a loader rooted at THIS app directory
+// so the code under test always wins. In a normal install these are the same
+// directories Composer already maps, making this a no-op. The Tests prefix
+// MUST be checked before the application prefix (it shares the prefix root).
+spl_autoload_register(static function (string $class): void {
+	$roots = [
+		'OCA\\Ticketcheck\\Tests\\' => dirname(__DIR__) . '/tests/',
+		'OCA\\Ticketcheck\\' => dirname(__DIR__) . '/lib/',
+	];
+	foreach ($roots as $prefix => $base) {
+		if (!str_starts_with($class, $prefix)) {
+			continue;
+		}
+		$file = $base . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+		if (is_file($file)) {
+			require_once $file;
+		}
+		return;
+	}
+}, true, true);
+
 $ncRoot = getenv('NEXTCLOUD_ROOT') ?: '';
 if ($ncRoot === '') {
 	$candidate = dirname(__DIR__, 3);
