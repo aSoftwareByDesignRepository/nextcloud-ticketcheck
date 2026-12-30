@@ -14,6 +14,7 @@
         "e2e:theme": "playwright test e2e/theme-responsive-a11y.spec.js --project=chromium-1280",
         "test:theme": "node --test --test-concurrency=1 tests/js/css-theme-guard.test.mjs",
         "test:kanban": "node --test --test-concurrency=1 tests/js/kanban-card-layout.test.mjs",
+        "test:contracts": "node --test --test-concurrency=1 tests/js/kanban-card-layout.test.mjs tests/js/kanban-transition-contract.test.mjs tests/js/select-chevron-contract.test.mjs tests/js/kanban-done-rail-contract.test.mjs tests/js/brand-copy-contract.test.mjs",
         "test:files-picker": "node --test --test-concurrency=1 tests/js/files-picker.test.cjs",
         "test:files-attach-boundary": "node --test --test-concurrency=1 tests/js/files-attach-boundary.test.cjs",
         "test:messaging": "node --test --test-concurrency=1 tests/js/messaging.test.cjs",
@@ -25,7 +26,7 @@
         "lint:e2e-i18n": "node ./scripts/lint-e2e-i18n.js",
         "verify:js-assets": "node ./scripts/verify-js-assets.js",
         "icons:generate": "php ./scripts/generate-icons-js.php",
-        "verify:ui": "npm run icons:generate && npm run lint:grep && npm run lint:css-imports && npm run lint:templates && npm run l10n:check && npm run lint:e2e-i18n && npm run verify:js-assets && npm run test:theme && npm run test:kanban && npm run test:files-picker && npm run test:kb-editor",
+        "verify:ui": "npm run icons:generate && npm run lint:grep && npm run lint:css-imports && npm run lint:templates && npm run l10n:check && npm run lint:e2e-i18n && npm run verify:js-assets && npm run test:theme && npm run test:contracts && npm run test:files-picker && npm run test:kb-editor",
         "l10n:runtime": "php ./scripts/check-l10n-runtime.php --all"
     },
     "keywords": [

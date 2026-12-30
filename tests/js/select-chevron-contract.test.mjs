@@ -155,3 +155,56 @@ test('select.helpdesk-form-control chevron rule keeps image + position + repeat 
 		assert.match(chevron.body, new RegExp(`${prop}\\s*:`), `chevron rule lost ${prop}`)
 	}
 })
+
+/**
+ * Regression for issue #43: when a template pairs a <select> with a custom
+ * chevron element, the select's own CSS must suppress the native arrow
+ * (appearance:none + background-image:none). A custom icon alone is not
+ * enough, the core/UA arrow paints underneath it.
+ */
+test('every select paired with a custom chevron resets the native arrow', () => {
+	const chevronSelectClasses = new Set()
+	const templateFiles = sourceFiles(join(appRoot, 'templates'), ['.php'])
+	for (const file of templateFiles) {
+		const src = readFileSync(file, 'utf8')
+		for (const m of src.matchAll(/<select\b/gi)) {
+			// Cover the whole select element plus the following sibling area,
+			// where the custom chevron span is rendered after </select>.
+			const closeIdx = src.toLowerCase().indexOf('</select>', m.index)
+			const end = closeIdx === -1 ? m.index + 4000 : closeIdx + '</select>'.length + 400
+			const segment = src.slice(m.index, end)
+			if (!/chevron/i.test(segment)) {
+				continue
+			}
+			// The class attribute is on the opening tag, before any nested PHP.
+			const openHead = src.slice(m.index, m.index + 1500)
+			const classMatch = openHead.match(/\bclass\s*=\s*["']([^"']+)["']/)
+			if (!classMatch) {
+				continue
+			}
+			for (const token of classMatch[1].split(/\s+/)) {
+				if (/^[A-Za-z_-][\w-]*$/.test(token)) {
+					chevronSelectClasses.add(token)
+				}
+			}
+		}
+	}
+	assert.ok(chevronSelectClasses.size > 0,
+		'expected at least one select paired with a chevron (the #43 kanban status select)')
+
+	const css = stripComments(readFileSync(join(cssRoot, 'app.css'), 'utf8'))
+	const allRules = [...rules(css)]
+	const missing = []
+	for (const cls of chevronSelectClasses) {
+		const escaped = cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+		const resetRule = allRules.find((r) =>
+			new RegExp(`(?<![\\w-])\\.${escaped}(?![\\w-])`).test(r.selector)
+			&& /appearance\s*:\s*none/.test(r.body)
+			&& /background-image\s*:\s*none/.test(r.body))
+		if (!resetRule) {
+			missing.push(`.${cls}`)
+		}
+	}
+	assert.deepEqual(missing, [],
+		`custom-chevron select classes missing appearance:none + background-image:none reset:\n${missing.join('\n')}`)
+})
