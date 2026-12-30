@@ -13,10 +13,12 @@ namespace OCA\Ticketcheck\Tests\Unit\Middleware;
 
 use OCA\Ticketcheck\Exception\AppAccessDeniedException;
 use OCA\Ticketcheck\Middleware\GuestSecurityMiddleware;
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IGroupManager;
 use OCP\IRequest;
@@ -32,10 +34,29 @@ class GuestSecurityMiddlewareDenyByDefaultTest extends TestCase
 	private function makeL10nFactory(): IFactory
 	{
 		$l10n = $this->createMock(IL10N::class);
-		$l10n->method('t')->willReturnCallback(static fn (string $key): string => $key);
+		// Emulate the parameterized catalog strings (#38): the real
+		// back_to_nextcloud/sign_in_with_instance values contain one %s.
+		$l10n->method('t')->willReturnCallback(
+			static function (string $key, array $params = []): string {
+				return match ($key) {
+					'back_to_nextcloud' => 'Back to ' . (string)($params[0] ?? InstanceBrandService::FALLBACK_NAME),
+					'sign_in_with_instance' => 'Sign in with ' . (string)($params[0] ?? InstanceBrandService::FALLBACK_NAME),
+					default => $key,
+				};
+			}
+		);
 		$factory = $this->createMock(IFactory::class);
 		$factory->method('get')->willReturn($l10n);
 		return $factory;
+	}
+
+	private function brandService(string $name): InstanceBrandService
+	{
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')
+			->with('theming', 'name', InstanceBrandService::FALLBACK_NAME)
+			->willReturn($name);
+		return new InstanceBrandService($config);
 	}
 
 	public function testGuestNonAllowlistedSettingsAdminIsBlocked(): void
@@ -191,6 +212,8 @@ class GuestSecurityMiddlewareDenyByDefaultTest extends TestCase
 		self::assertSame('/logout', $params['homeUrl'] ?? null);
 		self::assertSame('logout', $params['homeLabel'] ?? null);
 		self::assertSame('', $params['portalUrl'] ?? null);
+		// #38: instanceName is always supplied; absent brand dependency falls back.
+		self::assertSame('Nextcloud', $params['instanceName'] ?? null);
 	}
 
 	public function testAfterExceptionStaffAppAccessDenyIsTerminal403NotHomeRedirect(): void
@@ -225,7 +248,8 @@ class GuestSecurityMiddlewareDenyByDefaultTest extends TestCase
 			$request,
 			$this->createMock(LoggerInterface::class),
 			$permissionService,
-			$this->makeL10nFactory()
+			$this->makeL10nFactory(),
+			$this->brandService('Acme Workspace')
 		);
 
 		$response = $middleware->afterException(
@@ -239,7 +263,48 @@ class GuestSecurityMiddlewareDenyByDefaultTest extends TestCase
 		self::assertSame(TemplateResponse::RENDER_AS_USER, $response->getRenderAs());
 		$params = $response->getParams();
 		self::assertSame('/apps/files', $params['homeUrl'] ?? null);
-		self::assertSame('back_to_nextcloud', $params['homeLabel'] ?? null);
+		// #38 NEW contract: homeLabel is the translated, parameterized human
+		// label carrying the themed instance name (not the raw l10n key).
+		self::assertSame('Back to Acme Workspace', $params['homeLabel'] ?? null);
+		self::assertSame('Acme Workspace', $params['instanceName'] ?? null);
+	}
+
+	public function testStaffAccessDeniedLabelFallsBackToDefaultInstanceName(): void
+	{
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('agent2');
+		$userSession = $this->createMock(IUserSession::class);
+		$userSession->method('getUser')->willReturn($user);
+		$groupManager = $this->createMock(IGroupManager::class);
+		$groupManager->method('isInGroup')->with('agent2', 'helpdesk_customers')->willReturn(false);
+		$permissionService = $this->createMock(PermissionService::class);
+		$permissionService->method('canAccessApp')->willReturn(false);
+		$request = $this->createMock(IRequest::class);
+		$request->method('getPathInfo')->willReturn('/apps/ticketcheck/tickets');
+		$request->method('getMethod')->willReturn('GET');
+		$urlGenerator = $this->createMock(IURLGenerator::class);
+		$urlGenerator->method('linkToDefaultPageUrl')->willReturn('/apps/files');
+
+		// No brand dependency (legacy manual construction) → literal fallback.
+		$middleware = new GuestSecurityMiddleware(
+			$userSession,
+			$groupManager,
+			$urlGenerator,
+			$request,
+			$this->createMock(LoggerInterface::class),
+			$permissionService,
+			$this->makeL10nFactory()
+		);
+
+		$response = $middleware->afterException(
+			new \stdClass(),
+			'index',
+			new AppAccessDeniedException('denied')
+		);
+
+		$params = $response->getParams();
+		self::assertSame('Back to Nextcloud', $params['homeLabel'] ?? null);
+		self::assertSame('Nextcloud', $params['instanceName'] ?? null);
 	}
 
 	public function testAfterExceptionRedirectsGuestToPortalWhenOffAllowlistWithAppAccess(): void

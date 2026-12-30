@@ -97,6 +97,9 @@ class PortalAuthDoorTest extends TestCase
 		);
 		$this->request->method('getRemoteAddress')->willReturn('10.0.0.1');
 		$this->request->method('getHeader')->willReturn('');
+		// #37: login-unavailable renders build a safe core-login URL from the URI.
+		$this->request->method('getRequestUri')
+			->willReturn('/index.php/apps/ticketcheck/portal/login');
 
 		$this->actors->method('isGuest')->willReturn(false);
 		$this->actors->method('kind')->willReturn('anonymous');
@@ -371,6 +374,25 @@ class PortalAuthDoorTest extends TestCase
 		$params = $resp->getParams();
 		self::assertSame('portal_external_access_off', $params['reason'] ?? null);
 		self::assertArrayNotHasKey('token', $params);
+		// #37/#38: the unavailable page carries the core-login action and brand.
+		self::assertSame('link:core.login.showLoginForm', $params['ncLoginUrl'] ?? null);
+		self::assertSame('Nextcloud', $params['instanceName'] ?? null);
+	}
+
+	public function testHttpsRequiredUnavailableRenderAlsoCarriesLoginAction(): void
+	{
+		// Door open, but plain-HTTP non-loopback request → HTTPS-required
+		// render of the same unavailable template (pre-existing 200 status).
+		$this->request->method('getServerProtocol')->willReturn('http/1.1');
+
+		$resp = $this->doorOnController()->login();
+
+		self::assertInstanceOf(TemplateResponse::class, $resp);
+		self::assertSame('portal/login-unavailable', $resp->getTemplateName());
+		$params = $resp->getParams();
+		self::assertSame('portal_login_https_required', $params['reason'] ?? null);
+		self::assertSame('link:core.login.showLoginForm', $params['ncLoginUrl'] ?? null);
+		self::assertSame('Nextcloud', $params['instanceName'] ?? null);
 	}
 
 	public function testRevokeSessionAllowedWhenDoorOff(): void

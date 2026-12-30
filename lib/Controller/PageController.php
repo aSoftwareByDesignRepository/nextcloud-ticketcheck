@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace OCA\Ticketcheck\Controller;
 
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -39,6 +40,7 @@ class PageController extends Controller
 		private readonly PermissionService $permissionService,
 		private readonly IAppManager $appManager,
 		private readonly IFactory $l10nFactory,
+		private readonly ?InstanceBrandService $brand = null,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -93,12 +95,15 @@ class PageController extends Controller
 		}
 
 		$l = $this->l10nFactory->get('ticketcheck');
+		// #38: parameterized exit label naming the configured instance.
+		$brandName = $this->brand?->name() ?? InstanceBrandService::FALLBACK_NAME;
 		return new TemplateResponse($this->appName, 'needs-role', [
 			'l' => $l,
 			'message' => $l->t('needs_role_message'),
 			'hint' => $l->t('needs_role_hint'),
 			'homeUrl' => $this->urlGenerator->linkToDefaultPageUrl(),
-			'homeLabel' => $l->t('back_to_nextcloud'),
+			'homeLabel' => $l->t('back_to_nextcloud', [$brandName]),
+			'instanceName' => $brandName,
 		]);
 	}
 

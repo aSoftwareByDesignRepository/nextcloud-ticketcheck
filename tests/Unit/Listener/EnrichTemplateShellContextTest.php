@@ -8,11 +8,13 @@ use OCA\Ticketcheck\AppInfo\Application;
 use OCA\Ticketcheck\Listener\EnrichTemplateShellContext;
 use OCA\Ticketcheck\Service\CSPService;
 use OCA\Ticketcheck\Service\FrontEndAssetService;
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\NavigationContextService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -507,5 +509,85 @@ class EnrichTemplateShellContextTest extends TestCase
         $this->assertTrue($params['isNcManagedPortalUser']);
         $this->assertFalse($params['canViewStaff']);
         $this->assertSame('/mock', $params['staffViewUrl']);
+    }
+
+    private function brandService(string $name): InstanceBrandService
+    {
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')
+            ->with('theming', 'name', InstanceBrandService::FALLBACK_NAME)
+            ->willReturn($name);
+        return new InstanceBrandService($config);
+    }
+
+    /**
+     * #38: the brand name is guaranteed on every Ticketcheck response, even
+     * for templates in SKIP_TEMPLATES (access-denied returns before shell build).
+     */
+    public function testInjectsInstanceNameIntoSkippedAccessDeniedTemplate(): void
+    {
+        $response = new TemplateResponse(Application::APP_ID, 'access-denied', ['message' => 'denied']);
+        $event = new BeforeTemplateRenderedEvent(false, $response);
+
+        $listener = new EnrichTemplateShellContext(
+            $this->createMock(NavigationContextService::class),
+            $this->createMock(PermissionService::class),
+            $this->createMock(LocaleFormatService::class),
+            $this->createMock(FrontEndAssetService::class),
+            $this->createMock(CSPService::class),
+            $this->createMock(IURLGenerator::class),
+            $this->createMock(IFactory::class),
+            $this->createMock(IUserSession::class),
+            $this->createMock(IRequest::class),
+            $this->brandService('Acme Workspace'),
+        );
+        $listener->handle($event);
+
+        self::assertSame('Acme Workspace', $response->getParams()['instanceName']);
+    }
+
+    public function testInjectsDefaultInstanceNameWhenBrandDependencyAbsent(): void
+    {
+        $response = new TemplateResponse(Application::APP_ID, 'access-denied', []);
+        $event = new BeforeTemplateRenderedEvent(false, $response);
+
+        $listener = new EnrichTemplateShellContext(
+            $this->createMock(NavigationContextService::class),
+            $this->createMock(PermissionService::class),
+            $this->createMock(LocaleFormatService::class),
+            $this->createMock(FrontEndAssetService::class),
+            $this->createMock(CSPService::class),
+            $this->createMock(IURLGenerator::class),
+            $this->createMock(IFactory::class),
+            $this->createMock(IUserSession::class),
+            $this->createMock(IRequest::class),
+        );
+        $listener->handle($event);
+
+        self::assertSame('Nextcloud', $response->getParams()['instanceName']);
+    }
+
+    public function testPreservesExplicitControllerInstanceName(): void
+    {
+        $response = new TemplateResponse(Application::APP_ID, 'access-denied', [
+            'instanceName' => 'Controller Supplied Name',
+        ]);
+        $event = new BeforeTemplateRenderedEvent(false, $response);
+
+        $listener = new EnrichTemplateShellContext(
+            $this->createMock(NavigationContextService::class),
+            $this->createMock(PermissionService::class),
+            $this->createMock(LocaleFormatService::class),
+            $this->createMock(FrontEndAssetService::class),
+            $this->createMock(CSPService::class),
+            $this->createMock(IURLGenerator::class),
+            $this->createMock(IFactory::class),
+            $this->createMock(IUserSession::class),
+            $this->createMock(IRequest::class),
+            $this->brandService('Acme Workspace'),
+        );
+        $listener->handle($event);
+
+        self::assertSame('Controller Supplied Name', $response->getParams()['instanceName']);
     }
 }

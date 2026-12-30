@@ -19,11 +19,13 @@ use OCA\Ticketcheck\Db\GuestIdentityMapper;
 use OCA\Ticketcheck\Service\GuestAuthConfig;
 use OCA\Ticketcheck\Service\GuestMailOutboxService;
 use OCA\Ticketcheck\Service\GuestPortalPageService;
+use OCA\Ticketcheck\Service\InstanceBrandService;
 use OCA\Ticketcheck\Service\LocaleFormatService;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCA\Ticketcheck\Service\PortalOtpService;
 use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\PortalSessionService;
+use OCA\Ticketcheck\Support\LocalRedirect;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
@@ -58,6 +60,7 @@ class PortalAuthController extends Controller
         private readonly GuestPortalPageService $portalPages,
         private readonly ?LocaleFormatService $localeFormat = null,
         private readonly ?PermissionService $permissions = null,
+        private readonly ?InstanceBrandService $brand = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -93,7 +96,7 @@ class PortalAuthController extends Controller
             $l = $this->portalL10n();
             $r = $this->renderPortalPage('portal/login-unavailable', 'portal-login', [
                 'reason' => $l->t('portal_login_https_required'),
-            ], $l->t('portal_sign_in'), '');
+            ] + $this->unavailableViewParams(), $l->t('portal_sign_in'), '');
             return $r;
         }
         return $this->renderPortalPage('portal/login', 'portal-login', [
@@ -364,9 +367,33 @@ class PortalAuthController extends Controller
         $l = $this->portalL10n();
         $r = $this->renderPortalPage('portal/login-unavailable', 'portal-login', [
             'reason' => $reason,
-        ], $l->t('portal_sign_in'), '');
+        ] + $this->unavailableViewParams(), $l->t('portal_sign_in'), '');
         $r->setStatus(Http::STATUS_FORBIDDEN);
         return $r;
+    }
+
+    /**
+     * Additive view params shared by every login-unavailable render (#37/#38):
+     * the branded "Sign in with <instance>" action pointing at the core login
+     * route with a LocalRedirect-safe current URI, plus the instance name.
+     *
+     * @return array{ncLoginUrl:string, instanceName:string}
+     */
+    private function unavailableViewParams(): array
+    {
+        $target = LocalRedirect::safeTarget($this->request->getRequestUri());
+        return [
+            'ncLoginUrl' => $this->urlGenerator->linkToRoute(
+                'core.login.showLoginForm',
+                $target !== null ? ['redirect_url' => $target] : []
+            ),
+            'instanceName' => $this->brandName(),
+        ];
+    }
+
+    private function brandName(): string
+    {
+        return $this->brand?->name() ?? InstanceBrandService::FALLBACK_NAME;
     }
 
     private function invalidCode(): JSONResponse

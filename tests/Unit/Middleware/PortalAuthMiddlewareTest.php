@@ -27,18 +27,22 @@ use OCA\Ticketcheck\Exception\NcGuestLoginRetiredException;
 use OCA\Ticketcheck\Exception\PortalAuthRequiredException;
 use OCA\Ticketcheck\Exception\PortalDoorClosedException;
 use OCA\Ticketcheck\Middleware\PortalAuthMiddleware;
+use OCA\Ticketcheck\Service\InstanceBrandService;
+use OCA\Ticketcheck\Service\PermissionService;
 use OCA\Ticketcheck\Service\PortalActorResolver;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IConfig;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\L10N\IFactory;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class PortalAuthMiddlewareTest extends TestCase
 {
@@ -50,15 +54,69 @@ class PortalAuthMiddlewareTest extends TestCase
     {
         $this->request = $this->createMock(IRequest::class);
         $this->actors = $this->createMock(PortalActorResolver::class);
-        $url = $this->createMock(IURLGenerator::class);
-        $url->method('linkToRoute')->willReturnCallback(
-            static fn (string $route) => '/apps/ticketcheck/' . substr($route, strrpos($route, '.') + 1)
-        );
         $l10n = $this->createMock(IFactory::class);
         $l = $this->createMock(IL10N::class);
         $l->method('t')->willReturnArgument(0);
         $l10n->method('get')->willReturn($l);
-        $this->mw = new PortalAuthMiddleware($this->request, $this->actors, $url, $l10n);
+        $this->mw = new PortalAuthMiddleware($this->request, $this->actors, $this->routeAwareUrlGenerator(), $l10n);
+    }
+
+    /**
+     * Route-aware URL stub: core login gets a recognizable /login URL with
+     * the query string rendered, portalAuth.login keeps its real app path.
+     */
+    private function routeAwareUrlGenerator(): IURLGenerator&MockObject
+    {
+        $url = $this->createMock(IURLGenerator::class);
+        $url->method('linkToRoute')->willReturnCallback(
+            static function (string $route, array $parameters = []): string {
+                if ($route === 'core.login.showLoginForm') {
+                    return '/index.php/login' . ($parameters === [] ? '' : '?' . http_build_query($parameters));
+                }
+                if ($route === 'ticketcheck.portalAuth.login') {
+                    return '/index.php/apps/ticketcheck/portal/login';
+                }
+                return '/apps/ticketcheck/' . substr($route, strrpos($route, '.') + 1);
+            }
+        );
+        return $url;
+    }
+
+    private function brandService(string $name = 'Acme Workspace'): InstanceBrandService
+    {
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')
+            ->with('theming', 'name', InstanceBrandService::FALLBACK_NAME)
+            ->willReturn($name);
+        return new InstanceBrandService($config);
+    }
+
+    /**
+     * Door-off middleware with the route-aware generator and key-passthrough l10n.
+     *
+     * @return array{0:PortalAuthMiddleware,1:IURLGenerator&MockObject,2:IFactory&MockObject}
+     */
+    private function doorOffResponseMiddleware(
+        ?InstanceBrandService $brand = null,
+        ?LoggerInterface $logger = null,
+    ): array {
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('externalCustomerAccessEnabled')->willReturn(false);
+        $url = $this->routeAwareUrlGenerator();
+        $l10n = $this->createMock(IFactory::class);
+        $l = $this->createMock(IL10N::class);
+        $l->method('t')->willReturnArgument(0);
+        $l10n->method('get')->willReturn($l);
+        $mw = new PortalAuthMiddleware(
+            $this->request,
+            $this->actors,
+            $url,
+            $l10n,
+            $permissions,
+            $brand,
+            $logger,
+        );
+        return [$mw, $url, $l10n];
     }
 
     private function controller(): Controller
@@ -155,11 +213,209 @@ class PortalAuthMiddlewareTest extends TestCase
 
     // --- afterException ---------------------------------------------------
 
-    public function testRequiredGetRedirectsToLogin(): void
+    public function testRequiredGetRedirectsToPortalLoginWhenDoorStateUnknown(): void
     {
+        // Default middleware has no PermissionService (legacy construction) →
+        // door treated as ON → existing OTP portal login redirect unchanged.
         $this->path('/portal', 'GET');
         $r = $this->mw->afterException($this->controller(), 'index', new PortalAuthRequiredException());
         self::assertInstanceOf(RedirectResponse::class, $r);
+        self::assertSame('/index.php/apps/ticketcheck/portal/login', $r->getRedirectURL());
+    }
+
+    public function testDoorOnGetRedirectsToPortalLoginUnchanged(): void
+    {
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('externalCustomerAccessEnabled')->willReturn(true);
+        $l10n = $this->createMock(IFactory::class);
+        $l = $this->createMock(IL10N::class);
+        $l->method('t')->willReturnArgument(0);
+        $l10n->method('get')->willReturn($l);
+        $mw = new PortalAuthMiddleware(
+            $this->request,
+            $this->actors,
+            $this->routeAwareUrlGenerator(),
+            $l10n,
+            $permissions,
+        );
+        $this->path('/portal/tickets/create', 'GET');
+        $this->request->method('getRequestUri')
+            ->willReturn('/index.php/apps/ticketcheck/portal/tickets/create');
+
+        $r = $mw->afterException($this->controller(), 'create', new PortalAuthRequiredException());
+
+        self::assertInstanceOf(RedirectResponse::class, $r);
+        self::assertSame('/index.php/apps/ticketcheck/portal/login', $r->getRedirectURL());
+    }
+
+    public function testDoorOffAnonymousGetRedirectsToCoreLoginWithRedirectUrl(): void
+    {
+        $uri = '/index.php/apps/ticketcheck/portal/tickets/create?x=1';
+        $this->path('/portal/tickets/create', 'GET');
+        $this->request->method('getRequestUri')->willReturn($uri);
+        [$mw] = $this->doorOffResponseMiddleware();
+
+        $r = $mw->afterException($this->controller(), 'create', new PortalAuthRequiredException());
+
+        self::assertInstanceOf(RedirectResponse::class, $r);
+        $location = $r->getRedirectURL();
+        self::assertStringStartsWith('/index.php/login?', $location);
+        $query = parse_url($location, PHP_URL_QUERY);
+        self::assertIsString($query);
+        parse_str($query, $params);
+        self::assertSame($uri, $params['redirect_url'] ?? null);
+    }
+
+    public function testDoorOffAnonymousGetOnShortPortalPathAlsoRedirects(): void
+    {
+        $uri = '/apps/ticketcheck/portal';
+        $this->path('/portal', 'GET');
+        $this->request->method('getRequestUri')->willReturn($uri);
+        [$mw] = $this->doorOffResponseMiddleware();
+
+        $r = $mw->afterException($this->controller(), 'index', new PortalAuthRequiredException());
+
+        self::assertInstanceOf(RedirectResponse::class, $r);
+        $query = parse_url($r->getRedirectURL(), PHP_URL_QUERY);
+        parse_str((string)$query, $params);
+        self::assertSame($uri, $params['redirect_url'] ?? null);
+    }
+
+    public function testDoorOffNonGetStillReturnsJson401(): void
+    {
+        $this->path('/portal/tickets', 'POST');
+        $this->request->method('getRequestUri')
+            ->willReturn('/index.php/apps/ticketcheck/portal/tickets');
+        [$mw] = $this->doorOffResponseMiddleware();
+
+        $r = $mw->afterException($this->controller(), 'create', new PortalAuthRequiredException());
+
+        self::assertInstanceOf(JSONResponse::class, $r);
+        self::assertSame(Http::STATUS_UNAUTHORIZED, $r->getStatus());
+        self::assertSame(['ok' => false, 'error' => ['code' => 'AUTH_REQUIRED']], $r->getData());
+    }
+
+    public function testDoorOffApiGetStillReturnsJson401(): void
+    {
+        $this->path('/portal/api/v1/tickets', 'GET');
+        $this->request->method('getRequestUri')
+            ->willReturn('/index.php/apps/ticketcheck/portal/api/v1/tickets');
+        [$mw] = $this->doorOffResponseMiddleware();
+
+        $r = $mw->afterException($this->controller(), 'index', new PortalAuthRequiredException());
+
+        self::assertInstanceOf(JSONResponse::class, $r);
+        self::assertSame(Http::STATUS_UNAUTHORIZED, $r->getStatus());
+        self::assertSame(['ok' => false, 'error' => ['code' => 'AUTH_REQUIRED']], $r->getData());
+    }
+
+    /**
+     * @dataProvider maliciousRequestUris
+     */
+    public function testDoorOffMaliciousUriNeverReachesLoginRedirect(string $malicious): void
+    {
+        $this->path('/portal/tickets/create', 'GET');
+        $this->request->method('getRequestUri')->willReturn($malicious);
+        [$mw] = $this->doorOffResponseMiddleware();
+
+        $r = $mw->afterException($this->controller(), 'create', new PortalAuthRequiredException());
+
+        self::assertInstanceOf(RedirectResponse::class, $r);
+        $location = $r->getRedirectURL();
+        // Rejected targets produce the bare login URL — no redirect_url at all.
+        self::assertSame('/index.php/login', $location);
+        self::assertStringNotContainsString('redirect_url', $location);
+        self::assertStringNotContainsString('evil', $location);
+        self::assertDoesNotMatchRegularExpression('/[\r\n]/', $location);
+    }
+
+    /**
+     * @return array<string, array{0:string}>
+     */
+    public static function maliciousRequestUris(): array
+    {
+        return [
+            'protocol-relative' => ['//evil.example/x'],
+            'absolute scheme' => ['https://evil.example/x'],
+            'backslash escape' => ['/\\evil'],
+            'crlf injection' => ["/x\r\nY: z"],
+            'javascript scheme' => ['javascript:alert(1)'],
+            'empty uri' => [''],
+        ];
+    }
+
+    public function testDoorOffRedirectLogsExternalAccessOffReasonAndSanitizedTarget(): void
+    {
+        $uri = '/index.php/apps/ticketcheck/portal/tickets/create?x=1';
+        $this->path('/portal/tickets/create', 'GET');
+        $this->request->method('getRequestUri')->willReturn($uri);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('info')->with(
+            self::isType('string'),
+            self::callback(static function (array $context) use ($uri): bool {
+                return ($context['reason'] ?? null) === 'external_access_off'
+                    && ($context['target'] ?? null) === $uri;
+            }),
+        );
+
+        [$mw] = $this->doorOffResponseMiddleware(null, $logger);
+        $mw->afterException($this->controller(), 'create', new PortalAuthRequiredException());
+    }
+
+    public function testDoorOffRejectedUriLogsNullTarget(): void
+    {
+        $this->path('/portal/tickets/create', 'GET');
+        $this->request->method('getRequestUri')->willReturn('//evil.example/x');
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('info')->with(
+            self::isType('string'),
+            self::callback(static function (array $context): bool {
+                return ($context['reason'] ?? null) === 'external_access_off'
+                    && array_key_exists('target', $context)
+                    && $context['target'] === null;
+            }),
+        );
+
+        [$mw] = $this->doorOffResponseMiddleware(null, $logger);
+        $mw->afterException($this->controller(), 'create', new PortalAuthRequiredException());
+    }
+
+    public function testDoorClosedHtmlResponseCarriesLoginActionAndBrand(): void
+    {
+        $uri = '/index.php/apps/ticketcheck/portal/tickets/create';
+        $this->path('/portal/tickets/create', 'GET');
+        $this->request->method('getRequestUri')->willReturn($uri);
+        [$mw] = $this->doorOffResponseMiddleware($this->brandService('Acme Workspace'));
+
+        $r = $mw->afterException($this->controller(), 'create', new PortalDoorClosedException());
+
+        self::assertInstanceOf(TemplateResponse::class, $r);
+        self::assertSame(Http::STATUS_FORBIDDEN, $r->getStatus());
+        self::assertSame('portal/login-unavailable', $r->getTemplateName());
+        $params = $r->getParams();
+        self::assertSame('portal_external_access_off', $params['reason'] ?? null);
+        self::assertSame('Acme Workspace', $params['instanceName'] ?? null);
+        self::assertIsString($params['ncLoginUrl'] ?? null);
+        self::assertStringStartsWith('/index.php/login?', $params['ncLoginUrl']);
+        parse_str((string)parse_url($params['ncLoginUrl'], PHP_URL_QUERY), $query);
+        self::assertSame($uri, $query['redirect_url'] ?? null);
+    }
+
+    public function testDoorClosedHtmlFallsBackToDefaultBrandWhenNotInjected(): void
+    {
+        $this->path('/portal', 'GET');
+        $this->request->method('getRequestUri')->willReturn('/apps/ticketcheck/portal');
+        [$mw] = $this->doorOffResponseMiddleware();
+
+        $r = $mw->afterException($this->controller(), 'index', new PortalDoorClosedException());
+
+        self::assertInstanceOf(TemplateResponse::class, $r);
+        $params = $r->getParams();
+        self::assertSame('Nextcloud', $params['instanceName'] ?? null);
+        self::assertIsString($params['ncLoginUrl'] ?? null);
+        self::assertStringContainsString('/index.php/login', $params['ncLoginUrl']);
     }
 
     public function testRequiredNonGetReturnsJson401(): void
